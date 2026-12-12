@@ -135,7 +135,7 @@ export class CycleView {
       if (o.name.startsWith('Wheel') && o.userData.radius) this.wheels.push({ o, r: o.userData.radius });
     });
     if (!this.inst.missing && !FIT[model]) cleanLines(this.inst.root, color, this.power);
-    if (!this.inst.missing) revealMaterials(this.inst.root, this.reveal, new THREE.Color(color).multiplyScalar(0.9));
+    if (!this.inst.missing) revealMaterials(this.inst.root, this.reveal, new THREE.Color(color).multiplyScalar(0.9), 0.34);
     const fit = FIT[model];
     if (fit && !this.inst.missing) {
       const r = this.inst.root; r.scale.setScalar(fit.s); r.rotation.y = fit.turn;
@@ -152,7 +152,7 @@ export class CycleView {
     }
     const rk = riderKey ?? RIDER[model];
     // a seated rider is posed once and never animated again, so a far copy costs nothing but its own draw
-    const seat = (key: string) => { const r = ctx.assets.instance(key, { cloneMaterials: true }); revealMaterials(r.root, this.reveal, new THREE.Color(color), riderKey ? 0 : 0.9); r.play(this.inst.actions.CanopyClose ? 'RideClosed' : 'Ride', 0); if (SEAT[model]) r.root.position.set(...SEAT[model]); else if (this.inst.actions.CanopyClose) r.root.position.set(0, -0.12, -0.21); /* seated inside the canopy line */ r.mixer?.update(0.3); for (const n of ['PropDiscMesh', 'PropShieldMesh']) { const o = r.root.getObjectByName(n); if (o) o.visible = false; } this.body.add(r.root); return r; };
+    const seat = (key: string) => { const r = ctx.assets.instance(key, { cloneMaterials: true }); revealMaterials(r.root, this.reveal, new THREE.Color(color), riderKey ? 0.38 : 0.9); r.play(this.inst.actions.CanopyClose ? 'RideClosed' : 'Ride', 0); if (SEAT[model]) r.root.position.set(...SEAT[model]); else if (this.inst.actions.CanopyClose) r.root.position.set(0, -0.12, -0.21); /* seated inside the canopy line */ r.mixer?.update(0.3); for (const n of ['PropDiscMesh', 'PropShieldMesh']) { const o = r.root.getObjectByName(n); if (o) o.visible = false; } this.body.add(r.root); return r; };
     if (rk && ctx.assets.has(rk)) { this.riderKey = rk; this.rider = seat(riderKey ? rk : lodChar(ctx.assets, rk)); if (!riderKey && ctx.assets.has('lod2' + rk)) { this.riderLo = seat('lod2' + rk); this.riderLo.root.visible = false; } }
     // rivals read against a dark machine through a fresnel rim in their colour, computed in the rider's own shader: the
     // old back-face outline was a second skinned copy of every body, which doubled the riders' cost
@@ -442,7 +442,7 @@ function accentTint(root: THREE.Object3D, color: number, power: { value: number 
 let gt: THREE.Texture | null = null;
 function glowTex() { if (gt) return gt; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); gt = new THREE.CanvasTexture(c); gt.userData.shared = true; return gt; }
 
-const MAX_SEG = 640, WALL_H = 1.55, CAP_W = 0.16, FLOOR_W = 0.7, VPS = 12; // vertices per segment: face, top cap, floor strip
+const MAX_SEG = 640, WALL_H = 1.55, CAP_W = 0.16, FLOOR_W = 1.65, VPS = 12; // vertices per segment: face, top cap, floor strip
 /**
  * Hardlight wall built as one strip mesh per rider (never one mesh per segment). Each segment is three quads: the
  * vertical face, a lit cap along its top and a glowing strip on the floor at its foot. The face alone has no
@@ -460,8 +460,15 @@ export class WallTrail {
       // uv.y: 0 at the foot and 1 at the top of the face; the cap is drawn at 1 (brightest) and the floor strip at -1 (a
       // soft glow that fades across its width)
       fragmentShader: `uniform vec3 uColor; uniform float uOpacity, uTime; varying vec2 vUv; void main(){
-        if (vUv.y < -0.5) { gl_FragColor = vec4(uColor * 1.4, 0.55 * uOpacity); ${TONE} return; }
-        float top = smoothstep(0.86, 1.0, vUv.y), base = 1.0 - smoothstep(0.0, 0.14, vUv.y); float stripe = 0.5 + 0.5 * sin(vUv.x * 1.6 - uTime * 5.0); float body = 0.56 + 0.16 * vUv.y + 0.06 * stripe; float a = min(1.0, (body + top * 0.6 + base * 0.35) * uOpacity); gl_FragColor = vec4(uColor * (0.9 + top * 2.6 + base * 1.2 + 0.2 * stripe), a); ${TONE} }` });
+        if (vUv.y < -0.5) { float spill = 1.0 - abs(vUv.y + 2.0); gl_FragColor = vec4(uColor * 1.6, spill * spill * 0.72 * uOpacity); ${TONE} return; }
+        float y = vUv.y, edge = min(y, 1.0 - y);
+        float hot = 1.0 - smoothstep(0.005, 0.032, edge);
+        float halo = exp2(-edge * 14.0);
+        float bands = cos(y * 69.115) * (1.0 - smoothstep(0.012, 0.05, fwidth(y)));
+        float wave = pow(0.5 + 0.5 * cos(vUv.x * 0.55 - uTime * 3.0), 8.0);
+        vec3 light = uColor * (0.68 + halo * 1.6 + bands * 0.075 + wave * 0.23);
+        light += hot * (uColor * 1.7 + vec3(0.48));
+        gl_FragColor = vec4(light, min(1.0, 0.54 + y * 0.17 + halo * 0.42) * uOpacity); ${TONE} }` });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false;
   }
   private quad(v: number, a: number[], b: number[], c: number[], d: number[], ua: [number, number], ub: [number, number], uc: [number, number], ud: [number, number]) {
@@ -476,16 +483,27 @@ export class WallTrail {
     const y1 = y0 + WALL_H, yf = y0 + fy;
     this.quad(v, [ax, y0, az], [ax, y1, az], [bx, y0, bz], [bx, y1, bz], [u0, 0], [u0, 1], [u1, 0], [u1, 1]);
     this.quad(v + 4, [ax - nx * cw, y1, az - nz * cw], [ax + nx * cw, y1, az + nz * cw], [bx - nx * cw, y1, bz - nz * cw], [bx + nx * cw, y1, bz + nz * cw], [u0, 1], [u0, 1], [u1, 1], [u1, 1]);
-    this.quad(v + 8, [ax - nx * fw, yf, az - nz * fw], [ax + nx * fw, yf, az + nz * fw], [bx - nx * fw, yf, bz - nz * fw], [bx + nx * fw, yf, bz + nz * fw], [u0, -1], [u0, -1], [u1, -1], [u1, -1]);
+    this.quad(v + 8, [ax - nx * fw, yf, az - nz * fw], [ax + nx * fw, yf, az + nz * fw], [bx - nx * fw, yf, bz - nz * fw], [bx + nx * fw, yf, bz + nz * fw], [u0, -1], [u0, -3], [u1, -1], [u1, -3]);
     return u1;
   }
   /** pts: flat trail vertices; (hx,hz): current head position. Only the live segment is rewritten each frame. */
   /** lv: the level each vertex was laid on (raised decks), lvH: height of one level; the live segment uses the last vertex's level. */
   update(pts: number[], hx: number, hz: number, t: number, lv?: number[], lvH = 0, live = true) {
     const n = Math.min(MAX_SEG, pts.length / 2); let u = 0; const y = (i: number) => (lv?.[i] ?? 0) * lvH;
+    const first = n === this.built ? n - 1 : 0;
     if (n !== this.built) { for (let i = 0; i < n - 1; i++) u = this.seg(i, pts[i * 2], pts[i * 2 + 1], pts[i * 2 + 2], pts[i * 2 + 3], u, y(i)); this.built = n; this.uBuilt = u; } else u = this.uBuilt;
     if (n > 0) { if (live) this.seg(n - 1, pts[(n - 1) * 2], pts[(n - 1) * 2 + 1], hx, hz, u, y(n - 1)); else this.seg(n - 1, NaN, 0, NaN, 0, u); }
-    const g = this.mesh.geometry; g.attributes.position.needsUpdate = true; g.attributes.uv.needsUpdate = true; g.setDrawRange(0, n * 18); this.mat.uniforms.uTime.value = t;
+    const g = this.mesh.geometry;
+    // Preserve pending changes when several simulation updates precede a draw.
+    if (n) for (const key of ['position', 'uv']) {
+      const attr = g.getAttribute(key) as THREE.BufferAttribute;
+      const stride = VPS * attr.itemSize;
+      const start = Math.min(first * stride, attr.updateRanges[0]?.start ?? Infinity);
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(start, n * stride - start);
+      attr.needsUpdate = true;
+    }
+    g.setDrawRange(0, n * 18); this.mat.uniforms.uTime.value = t;
   }
 }
 

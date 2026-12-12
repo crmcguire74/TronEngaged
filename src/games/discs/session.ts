@@ -23,7 +23,7 @@ const GLYPH: Record<string, string> = { sentinel: '▲', guardian: '■', strike
  * Materialise-from-the-floor effect, plus an optional fresnel rim in the glow colour (`rim` > 0): the rim lets a dark
  * rider read against a dark machine at a distance, at no extra draw call or skinning pass.
  */
-export function revealMaterials(root: THREE.Object3D, uni: { value: number }, glow = new THREE.Color(0.4, 0.9, 1), rim = 0) {
+export function revealMaterials(root: THREE.Object3D, uni: { value: number }, glow = new THREE.Color(0.4, 0.9, 1), rim = 0.38) {
   root.traverse((o: any) => {
     if (!o.isMesh) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -34,7 +34,19 @@ export function revealMaterials(root: THREE.Object3D, uni: { value: number }, gl
         prev?.call(m, sh, r);
         sh.uniforms.uReveal = uni; sh.uniforms.uRevealGlow = { value: glow }; sh.uniforms.uRim = { value: rim };
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRY;').replace('#include <project_vertex>', '#include <project_vertex>\nvRY = (modelMatrix * vec4(transformed, 1.0)).y;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRY; uniform float uReveal, uRim; uniform vec3 uRevealGlow;').replace('#include <dithering_fragment>', 'if (vRY > uReveal) discard; gl_FragColor.rgb += uRevealGlow * smoothstep(0.22, 0.0, uReveal - vRY) * 3.0;\n' + (rim > 0 ? '#ifdef STANDARD\n gl_FragColor.rgb += uRevealGlow * pow(max(0.0, 1.0 - abs(dot(normalize(vViewPosition), normal))), 2.5) * uRim;\n#endif\n' : '') + '#include <dithering_fragment>');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vRY; uniform float uReveal, uRim; uniform vec3 uRevealGlow;')
+          .replace('#include <opaque_fragment>', `
+            if (vRY > uReveal) discard;
+            #ifdef STANDARD
+              // Narrow lacquer highlight over a softer coloured bounce, in linear space for both XR and desktop.
+              float grazing = 1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
+              float g2 = grazing * grazing;
+              outgoingLight += uRim * g2 * (uRevealGlow * (0.32 + 0.9 * g2) + vec3(0.13) * g2 * g2);
+            #endif
+            outgoingLight += uRevealGlow * (1.0 - smoothstep(0.0, 0.22, uReveal - vRY)) * 2.1;
+            #include <opaque_fragment>
+          `);
       };
       m.customProgramCacheKey = () => (prevKey ? prevKey() + '+' : '') + (rim > 0 ? 'reveal-rim' : 'reveal'); m.needsUpdate = true;
     }
@@ -149,7 +161,7 @@ export class DiscSession extends BaseSession {
     this.sky = suppliedSky(th, ctx.assets, tier.environment) ?? (city ? skyDome(th, ctx.assets.texture(CITY_PANO.dome), 1500, { lo: -34, hi: 52, gain: 0.6, mix: 0.9, tint: 0.6 }) : skyDome(th, ctx.assets.texture(PANORAMA))); W.add(this.sky); this.timed.push(this.sky.material as THREE.ShaderMaterial);
     const L = lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 34); L.key.position.set(10, 34, 16);
     // pit floor far below the platforms
-    this.floor = gridFloor(220, th, 3, { fade: 120, glow: 0.4 }); this.floor.position.y = A.floor; W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
+    this.floor = gridFloor(220, th, 3, { sky: this.sky, fade: 120, glow: 0.4 }); this.floor.position.y = A.floor; W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
     // chamber: translucent hardlight walls on a structural frame — every ricochet surface is real, visible geometry
     const H = A.ceiling - A.floor, side = 2 * A.radius * Math.tan(Math.PI / A.sides), R = A.radius;
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x070a11, roughness: 0.32, metalness: 0.85 });
@@ -231,7 +243,7 @@ export class DiscSession extends BaseSession {
     // ordinary rivals stand 10-25 m off and use the light rider; bosses and the player keep full detail
     const key = f.isPlayer ? 'char:' + this.ctx.settings.skin : f.arch.boss ? 'char:' + f.arch.model : lodChar(this.ctx.assets, 'char:' + f.arch.model);
     const inst = this.ctx.assets.instance(key, { cloneMaterials: true }); const root = new THREE.Group(); root.add(inst.root); inst.root.scale.setScalar(f.arch.scale);
-    const reveal = { value: f.isPlayer ? 50 : -5 }; if (!inst.missing) revealMaterials(inst.root, reveal, new THREE.Color(f.isPlayer ? ION : f.arch.tint).multiplyScalar(0.8));
+    const reveal = { value: f.isPlayer ? 50 : -5 }; if (!inst.missing) revealMaterials(inst.root, reveal, new THREE.Color(f.isPlayer ? ION : f.arch.tint).multiplyScalar(0.8), f.arch.boss ? 0.85 : 0.48);
     // rivals built on the pale runner carry their archetype colour in their circuit lines, so each type reads at a glance
     if (!f.isPlayer && f.arch.model === 'ivory' && !inst.missing) inst.root.traverse((o: any) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.emissive && (m.emissiveMap || m.emissive.getHex() !== 0)) { m.emissive.set(f.arch.tint); m.emissiveIntensity = Math.max(m.emissiveIntensity, 3); } else if (m.color) m.color.lerp(new THREE.Color(f.arch.tint), 0.14); });
     const props: FighterView['props'] = {}; inst.root.traverse((o) => { if (o.name === 'PropDiscMesh') props.hand = o; else if (o.name === 'PropDiscBackMesh') props.back = o; else if (o.name === 'PropShieldMesh') props.shield = o; });
@@ -463,6 +475,10 @@ export class DiscSession extends BaseSession {
       case 'hop': audio.sfx('jump', pos); if (mine) { audio.sfx('whoosh', undefined, 0.8); xr.pulse('both', 0.5, 90); } break;
       case 'land': audio.sfx('land', pos); if (f) { vfx.ring(f.x, f.y + 0.05, f.z, mine ? ION : f.arch.tint, 0.3, mine ? 2.6 : 1.6, 0.4); if (v && !mine && v.inst.actions.Land) { v.inst.play('Land', 0.06, true); v.hold = 0.28; } } if (mine) { vfx.motes(P.x, P.y, P.z, ION, 1.6, 0.6, 30); xr.pulse('both', 0.7, 70); } break;
       case 'dodge': audio.sfx('dodge', pos); break;
+      case 'chain': hud.toast(`${e.combo} HITS · AMPLIFIED THROW · 4s`, 'score'); audio.sfx('ready'); break;
+      case 'counterReady': hud.toast('COUNTERFLOW · THROW WITHIN 3s', 'good'); audio.sfx('ready'); break;
+      case 'counter': hud.toast('AMPLIFIED COUNTER', 'score'); break;
+      case 'rebound': hud.toast('REBOUND · +10 SHIELD', 'good'); break;
       case 'evade': if (mine) hud.toast('EVADED', 'good'); break;
       case 'fall': audio.sfx('platformDown', pos); audio.sfx('scream', mine ? undefined : pos); if (mine) { hud.toast('FALLING', 'danger'); this.fallCam = 0.001; if (this.xr) engine.fadeTo(1, 1.4); xr.pulse('both', 0.8, 700); input.rumble(0.8, 0.6, 700); } break;
       case 'respawn': if (mine) { this.fallCam = 0; engine.fadeTo(0, 2.5); } if (f) { vfx.motes(f.x, f.y, f.z, mine ? ION : f.arch.tint, 0.7, 2, 40); audio.sfx('spawn', pos); } if (mine) engine.derezTo(0, 2.2); break;

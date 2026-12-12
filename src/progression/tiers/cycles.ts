@@ -4,14 +4,34 @@ type P = Record<string, number | string>;
 const r = (type: string, count: number, difficulty: number): EnemySpawn => ({ type, count, difficulty });
 let n = 0;
 function combat(name: string, brief: string, enemies: EnemySpawn[], modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {
-  n++; return { id: n, mode: 'cycle-combat', name, brief, environment: env, enemies, modifiers, objective: 'last-rider-standing', unlocks, params: { half: 70, speed: 24, pillars: 0, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
+  n++;
+  if (n >= 3 && n <= 42) {
+    modifiers = [...modifiers, 'close-call'];
+    if (enemies.some(e => e.type === 'champion')) modifiers.push('adaptive');
+    if (n === 3) brief += ' Two close turns within ten seconds earn a phase charge.';
+    if ([5, 21, 33].includes(n)) {
+      const seconds = n === 5 ? 25 : n === 21 ? 35 : 45;
+      modifiers.push('survival');
+      params = { ...params, seconds };
+      brief = `Survive ${seconds}s or clear the field. ${brief}`;
+    }
+  }
+  return { id: n, mode: 'cycle-combat', name, brief, environment: env, enemies, modifiers, objective: modifiers.includes('survival') ? 'survival' : 'last-rider-standing', unlocks, params: { half: 70, speed: 24, pillars: 0, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 function race(name: string, brief: string, rivals: number, skill: number, modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {
-  n++; const format = String(params.format ?? 'circuit');
+  n++;
+  if (n <= 42) {
+    modifiers = [...modifiers, 'clean-run'];
+    if ([6, 16, 20, 28, 34, 36].includes(n)) {
+      modifiers.push('vault');
+      brief = 'Boost through gold gates to fly over obstacles. ' + brief;
+    }
+  }
+  const format = String(params.format ?? 'circuit');
   return { id: n, mode: 'cycle-race', name, brief, environment: env, enemies: [r('racer', rivals, skill)], modifiers, objective: format, unlocks, params: { format: 'circuit', laps: 2, radius: 190, wobble: 0.3, elevation: 0, width: 16, knots: 9, hazards: 0, pads: 3, passPlace: 3, stages: 1, seed: 1000 + n * 37, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 
-/** 42 Cycle tiers alternating Combat and Racing. Combat and Racing also keep independent unlock progress. */
+/** 84 Cycle tiers alternating Combat and Racing. Combat and Racing also keep independent unlock progress. */
 export const CYCLE_TIERS: readonly TierDefinition[] = [
   combat('Lattice Initiation', 'Your cycle never stops and leaves a solid wall behind it. Turn 90° to steer. Make the rival crash; do not hit any wall yourself.', [r('evader', 1, 0.12)], [], { half: 64, speed: 19 }, 'classic-grid'),
   race('Velocity Run', 'A circuit through the outer blocks against two riders. Finish in the top two. Your light wall derezzes a rival that rides into it; it re-forms a few seconds later, well behind you.', 2, 0.3, [], { laps: 2, wobble: 0.22, width: 18, passPlace: 2, lobes: 2, depth: 0.26, hills: 3.5, hillCount: 2, bank: 0.05, canyons: 1 }, 'neon-circuit'),
@@ -63,7 +83,86 @@ export const CYCLE_TIERS: readonly TierDefinition[] = [
   combat('Overpass', 'Two levels with discs live: a rider on a deck can throw down its line at riders on the same deck, and a wall only stops riders on its own level. Use the decks to break line, and the ramps to change level behind a rival.', [r('aggressor', 2, 0.86), r('container', 2, 0.84), r('opportunist', 1, 0.84)], ['two-level', 'discs'], { half: 74, speed: 28, pillars: 0 }, 'core-reactor'),
   race('Neon Blocks', 'A second town, tighter: narrow streets, short blocks and a junction every few seconds, with a storm rolling through. Every corner is a chance to pass, and to be passed.', 6, 0.9, ['lightwalls', 'discs', 'storm', 'aggressive'], { laps: 3, width: 13, town: 92, hazards: 4, pads: 4, passPlace: 3, hills: 2, hillCount: 3, bank: 0.04, canyons: 6 }, 'neon-circuit'),
   combat('Skyline Duel', 'The champion, on two levels, with jump ramps round the centre and power-ups on the floor. It changes level to cut you off: watch where it lands.', [r('champion', 1, 0.97), r('container', 2, 0.86), r('aggressor', 1, 0.86)], ['two-level', 'power-ups'], { half: 76, speed: 29, pillars: 0 }, 'championship'),
-  race('Grid City Grand Prix', 'The last event: elimination through the whole city, block by block, under air cover. The interceptor drops barriers at the junctions; the last rider at each cut is gone.', 7, 0.95, ['lightwalls', 'discs', 'interceptor', 'aggressive'], { format: 'elimination', laps: 4, width: 14, town: 115, hazards: 5, pads: 6, hills: 2, hillCount: 3, bank: 0.05, canyons: 6 }, 'metropolis'),
+  race('Grid City Grand Prix', 'City elimination through the whole city, block by block, under air cover. The interceptor drops barriers at the junctions; the last rider at each cut is gone.', 7, 0.95, ['lightwalls', 'discs', 'interceptor', 'aggressive'], { format: 'elimination', laps: 4, width: 14, town: 115, hazards: 5, pads: 6, hills: 2, hillCount: 3, bank: 0.05, canyons: 6 }, 'metropolis'),
+  duel('Reading the Grid', 'classic-grid', 'ramps power-ups', 'Change your turning pattern. Champions anticipate repeated turns.'),
+  run('High Road', 'skyway', 'circuit', 'vault', 'Boost through a gold gate to jump the next stretch and clear low obstacles.', ['cycle:agile']),
+  duel('Holding Pattern', 'data-tunnel', 'survival ion-lanes', 'Ride the ion lanes to outrun the hunters.'),
+  run('Intercept Course', 'outlands', 'pursuit', 'discs', 'Stall the runner and catch up before the line.'),
+  duel('Strata', 'fractured-grid', 'two-level discs', 'Use the lower route to break a line of fire.'),
+  run('Viaduct', 'skyway', 'sprint', 'vault sweepers', 'Choose the airborne shortcut or time a pass between the sweepers.'),
+
+  duel('Pressure Vessel', 'core-reactor', 'shrink power-ups discs', 'Save the middle lane for the closing boundary.', ['ability:capacitor']),
+  run('Conservation', 'metropolis', 'circuit', 'town discs', 'Brake at the junctions. The capacitor recovers boost while coasting.'),
+  duel('Sky Trap', 'championship', 'decks ramps survival', 'Hold the central platform or drop to the grid when surrounded.'),
+  run('Stratosphere', 'skyway', 'timetrial', 'vault storm', 'Beat par by flying over storm cells.'),
+  duel('Open Season', 'outlands', 'anomaly ion-lanes power-ups', 'Watch the pillar warnings and leave yourself an exit.'),
+  run('Last Exit', 'neon-circuit', 'elimination', 'vault aggressive', 'Avoid last place at each cut. The final pair race to the line.'),
+
+  duel('Dead Reckoning', 'classic-grid', 'collapse discs ramps', 'Use the ramps to escape falling sectors.'),
+  run('Razor Ridge', 'outlands', 'gauntlet', 'vault sweepers', 'Keep integrity through a field of moving hazards.'),
+  duel('Pincer', 'data-tunnel', 'two-level survival power-ups', 'Switch levels when the champions converge.'),
+  run('The Long Way', 'championship', 'circuit', 'endurance storm discs', 'Five laps. Draft on the straights and keep a boost for the final climb.', ['cycle:wraith']),
+  duel('Blind Corner', 'fractured-grid', 'anomaly discs shrink', 'Draw the pack into the rising pillars.'),
+  run('Freight Line', 'metropolis', 'pursuit', 'town discs', 'Cut tight corners to close the gap downtown.'),
+
+  duel('Aftershock', 'core-reactor', 'collapse survival ion-lanes', 'Keep moving between the surviving lanes.'),
+  run('Cloudbreak', 'skyway', 'sprint', 'vault interceptor discs', 'The interceptor tracks the leader. Spend your boost at a gate.'),
+  duel('Double Bind', 'championship', 'two-level discs power-ups', 'Stock a power on the lower level and strike from above.'),
+  run('Red Meridian', 'red-sector', 'circuit', 'series sweepers vault', 'Two stages. Average a podium score across both.'),
+  duel('Cascade', 'outlands', 'decks ramps anomaly discs', 'Cut a wall over the ramps, then change elevation.'),
+  run('Night Shift', 'metropolis', 'elimination', 'town storm aggressive discs', 'Avoid the cut on wet corners between the towers.'),
+
+  duel('Ignition Well', 'core-reactor', 'shrink ion-lanes survival discs', 'Avoid the boundary and keep a line open for a late turn.'),
+  run('Terminal Speed', 'neon-circuit', 'timetrial', 'vault sweepers', 'Spend your reserve on the gold gates to beat par.'),
+  duel('Deep Cut', 'fractured-grid', 'collapse shrink ramps power-ups', 'The safe area closes from the edges and breaks apart inside.'),
+  run('Running Target', 'red-sector', 'pursuit', 'vault discs storm', 'Choose between firing down the lane and taking the high route.'),
+  duel('Counterweight', 'championship', 'two-level power-ups ion-lanes discs', 'Draw a champion toward the outside ramp and reverse the trap.'),
+  run('Black Diamond', 'outlands', 'gauntlet', 'vault sweepers storm', 'Survive the storm and the sweeping barriers.', ['cycle:flynn']),
+
+  duel('Lockstep', 'data-tunnel', 'anomaly survival discs power-ups', 'Hold your line until the last moment to bait a turn.'),
+  run('Long Exposure', 'metropolis', 'circuit', 'town endurance aggressive discs', 'Five laps through tight blocks. Keep a reserve for the junctions.'),
+  duel('Event Horizon', 'core-reactor', 'shrink decks ramps discs', 'Leave the deck before the boundary catches you.'),
+  run('Double Vision', 'skyway', 'elimination', 'vault interceptor sweepers', 'Time the gates between cuts and aerial attacks.'),
+  duel('Lost Signal', 'outlands', 'collapse ion-lanes survival ramps discs', 'Jump out of closing lanes before they disappear.'),
+  run('Orbital Cup', 'championship', 'circuit', 'vault series discs aggressive', 'Three stages. Bank podium points before the hardest course.'),
+
+  duel('Vanishing Point', 'fractured-grid', 'shrink collapse power-ups discs ramps', 'Take the first safe opening before the arena fractures.'),
+  run('Shadow Chase', 'red-sector', 'pursuit', 'vault sweepers discs', 'Catch the champion before the last lap ends.'),
+  duel('Thin Air', 'championship', 'two-level survival discs power-ups', 'Keep changing levels as the pack reads your turns.'),
+  run('No Reserves', 'outlands', 'circuit', 'vault endurance storm interceptor', 'Endure five laps under air cover. Lead only when you can defend.'),
+  duel('Crown Lattice', 'championship', 'two-level shrink discs power-ups ion-lanes', 'Beat the final pack across two levels as the boundary closes.'),
+  run('Zenith Grand Prix', 'championship', 'elimination', 'vault aggressive discs interceptor sweepers', 'Survive every cut across the elevated circuit and reach the finish.', ['trail:zenith']),
 ];
 export const COMBAT_TIERS = CYCLE_TIERS.filter((t) => t.mode === 'cycle-combat');
 export const RACE_TIERS = CYCLE_TIERS.filter((t) => t.mode === 'cycle-race');
+
+// Seven sectors of three duels and three races. Each course also receives a unique seed.
+function duel(name: string, env: string, rules: string, brief: string, unlocks: string[] = []) {
+  const k = (n - 42) / 2, sector = Math.floor(k / 3), skill = 0.78 + sector * 0.026;
+  const mods = ['adaptive', 'close-call', ...rules.split(' ')];
+  const seconds = mods.includes('survival') ? 25 + sector * 4 : 0;
+  const enemies = [r('champion', sector >= 4 ? 2 : 1, skill + 0.05),
+    r(k % 2 ? 'container' : 'aggressor', 2, skill),
+    r(k % 3 ? 'opportunist' : 'evader', sector >= 2 ? 2 : 1, skill)];
+  return combat(name, seconds ? `Survive ${seconds}s or clear the field. ${brief}` : brief, enemies, mods,
+    { half: 74 + (k % 4) * 3, speed: 26 + sector * 0.6, seconds }, env, unlocks);
+}
+
+function run(name: string, env: string, format: string, rules: string, brief: string, unlocks: string[] = []) {
+  const k = (n - 43) / 2, sector = Math.floor(k / 3);
+  const mods = ['elite', 'clean-run', ...rules.split(' ')], town = mods.includes('town'), solo = ['gauntlet', 'timetrial'].includes(format);
+  const rivals = solo ? 0 : format === 'pursuit' ? 1 : 4 + Math.floor(sector / 2);
+  if (mods.includes('vault')) mods.push('charge-gates', 'charge-gates-4');
+  if (!solo) mods.push('lightwalls');
+  return race(name, brief, rivals, 0.76 + sector * 0.028, mods, {
+    // Course variants selected during the Apprentice playthrough.
+    seed: 1000 + (n + 1) * 37 + ([48, 62, 82].includes(n + 1) ? 1 : 0),
+    format, laps: mods.includes('endurance') ? 5 : format === 'elimination' ? 4 : format === 'sprint' ? 1 : 2 + k % 2,
+    stages: mods.includes('series') ? (sector < 4 ? 2 : 3) : 1,
+    width: 16 - k % 3, radius: 186 + 4 * (k % 8), length: 1900 + k * 32,
+    town: town ? 102 + k : 0, lobes: 2 + k % 3, depth: 0.28 + 0.012 * sector,
+    hills: town ? 2 : 7 + k % 6, hillCount: town ? 2 : 3 + k % 2, bank: town ? 0.04 : 0.105,
+    bridges: town ? 0 : 2, tunnels: town ? 0 : 1, canyons: town ? 5 : 1,
+    hazards: format === 'gauntlet' ? 12 : 3 + Math.floor(sector / 2), pads: 5 + k % 3,
+  }, env, unlocks);
+}

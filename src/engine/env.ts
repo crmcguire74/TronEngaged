@@ -66,7 +66,8 @@ export function skyDome(th: Theme, pano?: THREE.Texture, radius = 1500, band?: P
         gl_FragColor = vec4(col * uDim, 1.0); ${TONE}
       }`,
   });
-  const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), mat); m.frustumCulled = false; m.renderOrder = -100; m.name = 'sky';
+  // Draw after opaque geometry so depth rejection skips sky shading behind the arena.
+  const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), mat); m.frustumCulled = false; m.renderOrder = 1000; m.name = 'sky';
   m.onBeforeRender = (_r, _s, cam) => { m.position.setFromMatrixPosition(cam.matrixWorld); m.updateMatrixWorld(); };
   return m;
 }
@@ -81,11 +82,29 @@ export function suppliedSky(th: Theme, assets: { envPano(env: string): string | 
 }
 
 /** Glossy dark floor with anti-aliased grid lines, distance fade and a travelling scan pulse. */
-export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: number; glow?: number; offset?: number } = {}): THREE.Mesh {
+export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: number; glow?: number; offset?: number; sky?: THREE.Mesh } = {}): THREE.Mesh {
+  // Reuse the dome texture and projection for a soft per-eye reflection without a second scene render.
+  const sky = (opts.sky?.material as THREE.ShaderMaterial | undefined)?.uniforms;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uOffset: { value: opts.offset ?? 0 }, uReveal: { value: 1e6 }, uOrigin: { value: new THREE.Vector2() }, uLine: { value: new THREE.Color(th.line) }, uBase: { value: new THREE.Color(th.floor) }, uCell: { value: cell }, uFade: { value: opts.fade ?? size * 0.5 }, uTime: { value: 0 }, uGlow: { value: opts.glow ?? 1 }, uHalf: { value: size / 2 }, uPulse: { value: new THREE.Vector4(0, 0, -10, 0) } },
+    defines: sky?.uPano.value ? { REFLECT_CITY: 1 } : {},
+    uniforms: { ...sky, uOffset: { value: opts.offset ?? 0 }, uReveal: { value: 1e6 }, uOrigin: { value: new THREE.Vector2() }, uLine: { value: new THREE.Color(th.line) }, uBase: { value: new THREE.Color(th.floor) }, uCell: { value: cell }, uFade: { value: opts.fade ?? size * 0.5 }, uTime: { value: 0 }, uGlow: { value: opts.glow ?? 1 }, uHalf: { value: size / 2 }, uPulse: { value: new THREE.Vector4(0, 0, -10, 0) } },
     vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `
+      #ifdef REFLECT_CITY
+      uniform sampler2D uPano;
+      uniform vec4 uBand;
+      uniform float uTurn, uDim, uMix;
+      vec3 reflection(vec3 eye) {
+        float a = atan(-eye.z, -eye.x + 1e-7) / 6.2831853 + 0.5;
+        float el = asin(clamp(eye.y, 0.0, 1.0));
+        vec2 uv = vec2(1.0 - a, el / 3.14159265 + 0.5);
+        if (uBand.z > 0.5) {
+          uv.x = 1.0 - abs(2.0 * fract(a + uTurn) - 1.0);
+          uv.y = clamp((el - uBand.x) / (uBand.y - uBand.x), 0.0, 1.0);
+        }
+        return texture2D(uPano, uv, 1.6).rgb * uDim * uMix;
+      }
+      #endif
       uniform vec3 uLine, uBase; uniform float uCell, uFade, uTime, uGlow, uHalf, uOffset, uReveal; uniform vec2 uOrigin; uniform vec4 uPulse; varying vec3 vW;
       // anti-aliased lines that fade out (rather than smear into a haze) once a cell is smaller than a few pixels
       float grid(vec2 p, float c, float w){ vec2 g = abs(fract(p / c - 0.5) - 0.5) * c; vec2 fw = fwidth(p) * 1.2; vec2 l = 1.0 - smoothstep(vec2(w), vec2(w) + fw, g); l *= 1.0 - smoothstep(c * 0.12, c * 0.45, fw); return max(l.x, l.y); }
@@ -100,10 +119,17 @@ export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: numb
         float scan = smoothstep(0.985, 1.0, sin(length(p) * 0.045 - uTime * 0.9) * 0.5 + 0.5);
         float edge = smoothstep(uHalf - 3.0, uHalf, max(abs(p.x), abs(p.y)));
         float pr = length(p - uPulse.xy); float pulse = uPulse.w * exp(-abs(pr - uPulse.z) * 0.6);
-        vec3 col = uBase + uLine * ((minor * 0.2 + major * 0.5 + scan * 0.05) * shown + pulse * 0.8 + front * (0.35 + minor + major)) * uGlow * fade;
+        vec3 col = uBase + uLine * ((minor * 0.13 + major * 0.42 + scan * 0.05) * shown + pulse * 0.8 + front * (0.35 + minor + major)) * uGlow * fade;
         col += uLine * edge * 0.6 * shown;
         // cheap sheen so the floor reads glossy without a reflection pass
-        vec3 v = normalize(cameraPosition - vW); float fr = pow(1.0 - max(v.y, 0.0), 5.0); col += uLine * fr * 0.06 * fade;
+        vec3 v = normalize(cameraPosition - vW); float fr = pow(1.0 - max(v.y, 0.0), 5.0); col += uLine * fr * 0.025 * fade;
+        #ifdef REFLECT_CITY
+        vec3 city = reflection(v);
+        col += city * (0.16 + 0.24 * fr) * (0.55 + 0.45 * uLine) * shown * fade;
+        #endif
+        // Small luminous registration marks at the principal grid crossings.
+        vec2 q = abs(fract((p + uOffset) / (5.0 * uCell) + 0.5) - 0.5) * (5.0 * uCell);
+        col += (uLine + 0.25) * major * (1.0 - smoothstep(0.14, 0.24, max(q.x,q.y))) * shown * fade * uGlow;
         gl_FragColor = vec4(col, 1.0); ${TONE}
         #include <fog_fragment>
       }`.replace('#include <fog_fragment>', ''),

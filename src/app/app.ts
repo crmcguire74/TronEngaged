@@ -59,8 +59,8 @@ export class App {
     this.audio.onSubtitle = (t) => this.hud.subtitle(t);
     this.xr.onSupport = () => this.menuDom.render();
     this.xr.onError = (m) => this.note(m);
-    this.xr.onStart = () => { this.audio.unlock(); this.ui.style.visibility = 'hidden'; this.vr.setActive(true); this.vfx.setFlashLight(false); this.perf = 0; this.applyPerf(); };
-    this.xr.onEnd = () => { this.vfx.setFlashLight(true); this.ui.style.visibility = ''; this.vr.setActive(false); this.engine.rig.position.set(0, 0, 0); this.engine.rig.rotation.set(0, 0, 0); if (this.state === 'play') this.pause(); };
+    this.xr.onStart = () => { this.audio.unlock(); this.ui.style.visibility = 'hidden'; this.vr.setActive(true); this.vfx.setFlashLight(false); this.slowT = this.fastT = this.perf = 0; this.applyPerf(); };
+    this.xr.onEnd = () => { this.slowT = this.fastT = this.perf = 0; this.desktopDetail(); this.vfx.setFlashLight(true); this.ui.style.visibility = ''; this.vr.setActive(false); this.engine.rig.position.set(0, 0, 0); this.engine.rig.rotation.set(0, 0, 0); if (this.state === 'play') this.pause(); };
     const qa = new URLSearchParams(location.search).has('qa'); // QA runs drive frames manually in a background tab
     document.addEventListener('visibilitychange', () => { if (qa) return; if (document.hidden && this.state === 'play') this.pause(); this.audio.suspend(document.hidden); });
     addEventListener('pagehide', () => void this.store.flush());
@@ -200,22 +200,35 @@ export class App {
     this.vr.showInput = this.state === 'paused'; this.vr.update(dt, this.state === 'play');
     this.engine.render(dt);
   }
-  /**
-   * Frame-time governor (headset only). When frames run long for about a second, detail is pulled in: LOD distances
-   * shrink, effects thin out and foveation goes to maximum. It eases back once there is headroom again. Desktop keeps
-   * its quality setting, since a dropped frame there is a stutter rather than discomfort.
-   */
+  // Keep the user's quality selection while adapting distant models and effects to sustained load.
+  private desktopDetail() {
+    const level = this.engine.loadLevel;
+    this.engine.lodScale = [1, 0.88, 0.72, 0.55][level];
+    this.vfx.density = [1, 0.85, 0.65, 0.45][level];
+  }
   private slowT = 0; private fastT = 0; perf = 0;
   private govern(dt: number) {
-    const xr = this.xr.presenting, target = 1 / Math.max(60, (this.engine.renderer.xr.getSession() as any)?.frameRate ?? 72);
-    if (!xr) {
-      if (this.perf) { this.perf = 0; this.applyPerf(); }
-      // desktop: under ~40 fps for two seconds sheds a level (shadows, then pixel ratio, then bloom); over ~55 fps for
-      // ten seconds earns one back. Menus count too, so a slow machine is already stepped down when a game starts.
-      if (dt > 1 / 40) { this.slowT += dt; this.fastT = 0; } else if (dt < 1 / 55) { this.fastT += dt; this.slowT = Math.max(0, this.slowT - dt * 0.5); }
-      const L = this.engine.loadLevel; if (this.slowT > 2 && L < 3 && !this.hidden()) { this.engine.setLoad(L + 1); this.slowT = 0; } else if (this.fastT > 10 && L > 0) { this.engine.setLoad(L - 1); this.fastT = 0; }
+    if (this.state === 'loading' || document.hidden) return;
+    if (!this.xr.presenting) {
+      // Isolated hitches decay. Require sustained headroom before bringing detail back.
+      if (dt > 1 / 48) {
+        this.slowT += dt;
+        this.fastT = 0;
+      } else {
+        this.slowT = Math.max(0, this.slowT - dt * 0.5);
+        this.fastT = dt < 1 / 55 ? this.fastT + dt : Math.max(0, this.fastT - dt);
+      }
+      const level = this.engine.loadLevel;
+      const down = this.slowT > 1.25 && level < 3;
+      const up = this.fastT > 10 && level > 0;
+      if ((down || up) && !this.hidden()) {
+        this.engine.setLoad(level + (down ? 1 : -1));
+        this.desktopDetail();
+        this.slowT = this.fastT = 0;
+      }
       return;
     }
+    const target = 1 / Math.max(60, (this.engine.renderer.xr.getSession() as any)?.frameRate ?? 72);
     if (dt > target * 1.18) { this.slowT += dt; this.fastT = 0; } else if (dt < target * 1.05) { this.fastT += dt; this.slowT = Math.max(0, this.slowT - dt * 0.5); }
     if (this.slowT > 1 && this.perf < 2) { this.perf++; this.slowT = 0; this.applyPerf(); } else if (this.fastT > 8 && this.perf > 0) { this.perf--; this.fastT = 0; this.applyPerf(); }
   }

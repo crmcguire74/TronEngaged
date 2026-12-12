@@ -71,7 +71,7 @@ export class RaceSession extends BaseSession {
     // a camera drone paces the player, and a heavy carrier crosses the sky beyond the circuit
     this.drones = new Drones(ctx.assets, ctx.settings.quality === 'low' ? 1 : 2, th.accent); W.add(this.drones.group);
     this.carrier = new Carrier(ctx.assets, th.accent, { cx, cz, offset: R + 160, alt: minY + (tier.environment === 'outlands' ? 140 : 78), heading: 0.7, len: R * 2 + 1500, key: tier.environment === 'outlands' ? 'hauler' : 'recognizer', speed: tier.environment === 'outlands' ? 7 : 9 }); W.add(this.carrier.group);
-    const ground = gridFloor(6000, th, 10, { fade: 1400, glow: 0.5 }); ground.position.set(cx, groundY, cz); W.add(ground); this.timed.push(ground.material as THREE.ShaderMaterial);
+    const ground = gridFloor(6000, th, 10, { sky, fade: 1400, glow: 0.5 }); ground.position.set(cx, groundY, cz); W.add(ground); this.timed.push(ground.material as THREE.ShaderMaterial);
     // road ribbon: real geometry matching the simulated width exactly
     const road = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uLine: { value: new THREE.Color(th.accent) }, uAcc: { value: new THREE.Color(th.accent2) }, uTime: { value: 0 }, uW: { value: t.width } },
       vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -192,9 +192,11 @@ export class RaceSession extends BaseSession {
       case 'boost': if (e.on) audio.sfx('boost', mine ? undefined : this.pos(e.id)); break;
       case 'drift': if (e.on) audio.sfx('drift'); break;
       case 'driftBoost': hud.toast('DRIFT BOOST', 'good'); audio.sfx('pad'); break;
-      case 'charge': if (e.mine) { audio.sfx('pad'); audio.sfx('ready'); hud.toast('LIGHT WALL RECHARGED', 'good'); hud.flash('good'); xr.pulse('both', 0.5, 70); } break;
+      case 'vault': if (mine) { audio.sfx('boost'); hud.toast('VAULT · AIR ROUTE', 'good'); xr.pulse('both', 0.35, 60); } break;
+      case 'charge': if (e.mine && !this.sim.player.vaultTime) { audio.sfx('pad'); audio.sfx('ready'); hud.toast('LIGHT WALL RECHARGED', 'good'); hud.flash('good'); xr.pulse('both', 0.5, 70); } break;
       case 'pad': if (this.padT <= 0) { this.padT = 0.6; audio.sfx('pad'); hud.toast('BOOST PAD', 'good'); } break;
       case 'storm': this.storm = e.on; if (e.on) { audio.sfx('interfere'); hud.toast('STORM CELL — SPEED CUT', 'warn'); } break;
+      case 'cleanSector': hud.toast('CLEAN SECTOR · FASTER RECHARGE', 'good'); break;
       case 'checkpoint': audio.sfx('checkpoint'); hud.toast(`CHECKPOINT ${e.index}  ${fmtTime(e.time)}`, 'info'); break;
       case 'lap': audio.sfx('lap'); hud.toast(`LAP ${fmtTime(e.time)}`, 'score'); if (e.final) { hud.banner('FINAL LAP', '', 1600); audio.say('Final lap.'); } break;
       case 'overtake': hud.toast(`OVERTAKE — P${e.place}`, 'good'); if (e.place === 1) audio.cheer(0.8); break;
@@ -337,7 +339,7 @@ export class RaceSession extends BaseSession {
       const flag = (kind: 'hazard' | 'pad' | 'slow' | 'gate', text: string) => { if (this.noteT > -3 || this.seen[kind] >= 2) return; this.seen[kind]++; this.note = text; this.noteT = 4.5; };
       for (const h of sim.hazards) { const d = ahead(h.idx); if (d > 10 && d < 110) { flag('hazard', 'RED SENTRY AHEAD = HAZARD · HITTING ONE STALLS YOU · STEER ROUND IT'); break; } }
       for (const p of sim.pads) { const d = ahead(p.i0); if (d > 10 && d < 90) { flag('pad', 'GREEN ARROWS = SPEED STRIP · RIDE OVER THEM FOR FREE SPEED'); break; } }
-      for (const g of sim.gates) { const d = ahead(g.idx); if (d > 10 && d < 110) { flag('gate', 'GOLD HOOP = CHARGE GATE · RIDE THROUGH IT TO RECHARGE YOUR LIGHT WALL'); break; } }
+      for (const g of sim.gates) { const d = ahead(g.idx); if (d > 10 && d < 110) { flag('gate', sim.vault ? 'BOOST THROUGH THE GOLD HOOP TO VAULT OVER HAZARDS' : 'GOLD HOOP = CHARGE GATE · RIDE THROUGH IT TO RECHARGE YOUR LIGHT WALL'); break; } }
       for (const z of sim.slows) { const d = ahead(z.i0); if (d > 10 && d < 120) { flag('slow', 'PURPLE HAZE = STORM CELL · IT CUTS YOUR SPEED UNTIL YOU ARE THROUGH'); break; } }
       if (this.noteT > 0) tip = this.note; if (P.downT > 0) tip = `DEREZZED — RE-FORMING IN ${Math.ceil(P.downT)}`;
       if (sim.lightwalls) {

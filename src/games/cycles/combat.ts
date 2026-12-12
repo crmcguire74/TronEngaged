@@ -8,7 +8,7 @@ export const DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1
 export interface CycleIntent { turn: -1 | 0 | 1; accel: number; boost: boolean; ability: boolean; /** disc tiers: hurl a disc straight ahead */ disc?: boolean }
 export interface RivalDef { profile: CycleAi['profile']; skill: number; model: string }
 export interface CombatConfig {
-  half: number; seed: number; speed: number; rivals: readonly RivalDef[]; modifiers: readonly string[];
+  survivalSeconds?: number; half: number; seed: number; speed: number; rivals: readonly RivalDef[]; modifiers: readonly string[];
   pillars: number; aiSkill: number; hazardMul: number; resources: number;
 }
 /**
@@ -66,6 +66,8 @@ export class CombatSim {
   half: number; readonly half0: number; readonly gw: number; grid: Uint8Array; stamp: Uint32Array; stampId = 0;
   stats: CycleStats = { trapKills: 0, rivalsDown: 0, grindMeters: 0, nearMisses: 0, time: 0, score: 0, pickups: 0 };
   player!: Cycle;
+  turnBias = 0;
+  private nearUntil = 0;
   private shrinkOn: boolean; private shrinkWarned = false; private powerT = 5; private dynT = 6; private pid = 1; private nearCd = 0;
 
   constructor(cfg: CombatConfig) {
@@ -141,7 +143,7 @@ export class CombatSim {
     // head-on contact
     for (let i = 0; i < this.cycles.length; i++) for (let j = i + 1; j < this.cycles.length; j++) { const a = this.cycles[i], b = this.cycles[j]; if (a.alive && b.alive && a.phaseT <= 0 && b.phaseT <= 0 && a.airT <= 0 && b.airT <= 0 && a.lvl === b.lvl && Math.abs(a.x - b.x) < 0.9 && Math.abs(a.z - b.z) < 0.9) { this.crash(a, 'head', b.id); this.crash(b, 'head', a.id); } }
     if (!this.player.alive) { this.state = 'lost'; this.events.push({ type: 'lose' }); }
-    else if (this.aliveRivals() === 0) { this.state = 'won'; this.events.push({ type: 'win' }); }
+    else if (this.aliveRivals() === 0 || this.time >= (this.cfg.survivalSeconds ?? Infinity)) { this.state = 'won'; this.events.push({ type: 'win' }); }
   }
 
   /** Every trail vertex goes through here, so the level it was laid on is always recorded beside it. */
@@ -151,6 +153,7 @@ export class CombatSim {
     if (it.turn !== 0 && c.queue.length < 2) c.queue.push(it.turn);
     if (c.queue.length && c.sinceTurn >= MIN_TURN && c.airT <= 0) {
       const t = c.queue.shift()!, prev = c.dir; this.vtx(c, c.x, c.z); c.dir = (c.dir + t + 4) % 4; c.sinceTurn = 0; c.turnT = 0; this.noteTurn(c, prev);
+      if (c.isPlayer && this.cfg.modifiers.includes('adaptive')) this.turnBias = this.turnBias * 0.65 + t * 0.35;
       this.events.push({ type: 'turn', id: c.id, dir: c.dir, turn: t, x: c.x, z: c.z });
     }
     c.phaseT = Math.max(0, c.phaseT - dt); c.shockT = Math.max(0, c.shockT - dt);
@@ -158,7 +161,7 @@ export class CombatSim {
     // tactical speed control
     const canBoost = it.boost && c.boost > 0.02;
     if (canBoost !== c.boosting) { c.boosting = canBoost; this.events.push({ type: 'boost', id: c.id, on: canBoost }); }
-    if (c.boosting) c.boost = Math.max(0, c.boost - 0.46 * dt); else c.boost = Math.min(1, c.boost + 0.06 * dt);
+    if (c.boosting) c.boost = Math.max(0, c.boost - 0.46 * dt); else c.boost = Math.min(1, c.boost + (c.isPlayer && this.cfg.modifiers.includes('capacitor') ? 0.085 : 0.06) * dt);
     let ion = false; for (const ln of this.lanes) if (c.dir % 2 === ln.axis && (ln.axis === 0 ? Math.abs(c.z - ln.z) < ln.hw && Math.abs(c.x - ln.x) < ln.len : Math.abs(c.x - ln.x) < ln.hw && Math.abs(c.z - ln.z) < ln.len)) ion = true;
     if (ion !== c.ion) { c.ion = ion; if (c.isPlayer) this.events.push({ type: 'ion', on: ion }); }
     if (ion) c.boost = Math.min(1, c.boost + 0.22 * dt);
@@ -247,7 +250,18 @@ export class CombatSim {
   /** Registers a close call when the player turns with a wall very near ahead. */
   private noteTurn(c: Cycle, prevDir: number) {
     if (!c.isPlayer || this.nearCd > 0) return;
-    if (this.freeDist(c.x, c.z, prevDir, 4) <= 2) { this.nearCd = 1.5; this.stats.nearMisses++; this.stats.score += CYCLE_POINTS.boostNearMiss; c.boost = Math.min(1, c.boost + 0.12); this.events.push({ type: 'nearMiss' }); }
+    if (this.freeDist(c.x, c.z, prevDir, 4) <= 2) { this.nearCd = 1.5; this.stats.nearMisses++; this.stats.score += CYCLE_POINTS.boostNearMiss; c.boost = Math.min(1, c.boost + 0.12); this.events.push({ type: 'nearMiss' });
+      if (this.cfg.modifiers.includes('close-call') && !c.power) {
+        if (this.time < this.nearUntil) {
+          this.nearUntil = 0;
+          c.power = 'phase';
+          this.events.push({ type: 'phaseReady' });
+        } else {
+          this.nearUntil = this.time + 10;
+          this.events.push({ type: 'phaseChain' });
+        }
+      }
+    }
   }
 
   private sweep(c: Cycle, x0: number, z0: number, x1: number, z1: number): { kind: string; by: number } | null {

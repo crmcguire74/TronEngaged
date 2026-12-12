@@ -107,3 +107,37 @@ export const ARCHETYPES: Record<string, Archetype> = {
     ] },
   },
 };
+
+// Elite phase changes use the same telegraphs and recovery windows as the original bosses.
+const court: Archetype = {
+  ...base, label: 'Regent', role: 'Elite duelist', model: 'ivory', tint: 0xffaa44,
+  scale: 1.3, hp: 350, discs: 3, speed: 4, throwSpeed: 23, aimError: 0.044,
+  lead: 0.8, shieldUse: 0.62, dodgeUse: 0.48, hopRate: 0.28, bankShot: 0.6,
+};
+ARCHETYPES['boss-regent'] = {
+  ...court, label: 'Glass Regent',
+  boss: { title: 'GLASS REGENT', phases: [
+    { hpAbove: 0.67, name: 'Refraction', over: { bankShot: 0.9 }, onEnter: ['orbit:1'] },
+    { hpAbove: 0.34, name: 'Mirror Court', over: { burst: 2 }, onEnter: ['summon:ricochet:1', 'shift'] },
+    { hpAbove: 0, name: 'Shattered Crown', over: { burst: 3, homing: 0.75 }, onEnter: ['interfere', 'orbit:1'] },
+  ] },
+};
+ARCHETYPES['boss-ferry'] = {
+  ...court, label: 'Ferryman', model: 'crimson', disc: 'crimson', tint: 0xff4466, hp: 400,
+  boss: { title: 'THE FERRYMAN', phases: [
+    { hpAbove: 0.75, name: 'Undertow', over: { weapon: 'arc', burst: 2 }, onEnter: ['shift'] },
+    { hpAbove: 0.5, name: 'High Water', over: { weapon: 'lance', bankShot: 0, windup: 1 }, onEnter: ['collapse:on'] },
+    { hpAbove: 0.25, name: 'Rip Current', over: { homing: 1.15, burst: 2 }, onEnter: ['summon:hunter:1'] },
+    { hpAbove: 0, name: 'Flood', over: { burst: 3, cooldown: [2, 2.5] }, onEnter: ['surge:on', 'shift'] },
+  ] },
+};
+ARCHETYPES['boss-eclipse'] = {
+  ...court, label: 'Eclipse', tint: 0xc475ff, hp: 480, scale: 1.46, special: 'command',
+  boss: { title: 'ECLIPSE', phases: [
+    { hpAbove: 0.8, name: 'First Contact', over: {}, onEnter: ['summon:guardian:1'] },
+    { hpAbove: 0.6, name: 'Penumbra', over: { burst: 2, weapon: 'arc' }, onEnter: ['orbit:1', 'interfere'] },
+    { hpAbove: 0.4, name: 'Umbra', over: { weapon: 'lance', bankShot: 0, windup: 0.95 }, onEnter: ['collapse:on', 'shift'] },
+    { hpAbove: 0.2, name: 'Corona', over: { burst: 2, homing: 1.1 }, onEnter: ['summon:breaker:1', 'surge:on'] },
+    { hpAbove: 0, name: 'Totality', over: { burst: 3, cooldown: [1.8, 2.2], bankShot: 0.8 }, onEnter: ['orbit:1', 'shift', 'interfere'] },
+  ] },
+};

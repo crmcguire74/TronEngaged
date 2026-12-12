@@ -9,7 +9,17 @@ and in VR (WebXR):
 - **Light Cycles — Racing** — fluid steering, drifting, boost and checkpoints over hills, through bores, across
   suspension spans and down tower canyons; seven race formats and an air interceptor.
 
-42 authored tiers per game (84 total), endless seeded modes, four difficulties, local save.
+**168 campaign tiers** across Disc Arena (84) and Light Cycles (42 combat arenas and 42 races). Combat and Racing share their tier records with the alternating Cycle Campaign. Endless still opens after the original 42 Disc tiers or the original 21 events in each cycle discipline. Existing saves keep their progress.
+
+### Campaign progression
+
+- Every third combo hit in Disc Arena from tier 2 gives you four seconds to throw an amplified disc. From tier 9, frequent shielding makes rivals more likely to bank their shots.
+- In cycle combat from tier 3, turn within two metres of a wall twice in ten seconds to earn a phase charge if your power slot is empty. Survival events end when you beat the timer or clear the field.
+- Clean race sectors shorten cooldowns. In Vault events, boost through a gold gate above 65 km/h to jump over walls, hazards and storm cells for 1.4 seconds. Keep steering through the landing.
+- Elite events start at tier 43. Earn Counterflow at Disc 48, Rebound at Disc 60 and the Capacitor at Cycle 49. These passive upgrades activate automatically in their respective elite events. Earlier missions offer selected abilities as previews. New equipment includes two suit finishes, two trails and three unlockable racing machines.
+- Tier Select offers Shuffle after your first clear. It draws from completed events on that track. Endless randomizes encounters from a reproducible seed.
+
+For local QA, use `?play=discs:48` for the Glass Regent, `?play=cycles:45` for survival and `?play=cycles:44` for the first elite vault race. Direct play uses the active save, so use a separate browser profile for testing.
 
 Every authored tier has three-star mastery: the clear, plus two skill goals that point at what the mode rewards
 (Disc Arena: take little damage, play ricochets and parries; Combat: trap rivals on your wall, ride close calls; Racing:

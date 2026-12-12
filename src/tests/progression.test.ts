@@ -17,12 +17,12 @@ import { runCombatBot, runDiscBot } from './bots';
 
 describe('tier configuration', () => {
   it('ships the authored tiers for each game with sequential ids', () => {
-    expect(DISC_TIERS.length).toBe(42); expect(CYCLE_TIERS.length).toBe(42); expect(COMBAT_TIERS.length).toBe(21); expect(RACE_TIERS.length).toBe(21);
+    expect(DISC_TIERS.length).toBe(84); expect(CYCLE_TIERS.length).toBe(84); expect(COMBAT_TIERS.length).toBe(42); expect(RACE_TIERS.length).toBe(42);
     DISC_TIERS.forEach((t, i) => { expect(t.id).toBe(i + 1); expect(t.mode).toBe('discs'); }); CYCLE_TIERS.forEach((t, i) => { expect(t.id).toBe(i + 1); expect(t.mode).toBe(i % 2 ? 'cycle-race' : 'cycle-combat'); });
   });
   it('every enemy type referenced by a tier exists, and bosses have authored phases', () => {
     for (const t of DISC_TIERS) for (const e of [t.enemies, ...(t.waves ?? [])].flat()) expect(ARCHETYPES[e.type], e.type).toBeTruthy();
-    const bosses = DISC_TIERS.filter((t) => t.boss); expect(bosses.map((t) => t.id)).toEqual([5, 10, 20, 25, 30, 36]);
+    const bosses = DISC_TIERS.filter((t) => t.boss); expect(bosses.map((t) => t.id)).toEqual([5, 10, 20, 25, 30, 36, 48, 54, 60, 66, 72, 78, 82, 84]);
     for (const t of bosses) expect(ARCHETYPES[t.boss!].boss!.phases.length).toBeGreaterThanOrEqual(2);
   });
   it('every tier names an environment that has a theme', () => {
@@ -46,7 +46,7 @@ describe('scoring', () => {
 });
 
 describe('unlock progression', () => {
-  it('opens tiers one at a time and unlocks endless after the last tier', () => {
+  it('opens tiers one at a time and keeps Endless available after elite completion', () => {
     const s = defaultSave(); expect(unlockedCount(s, 'discs')).toBe(1); expect(endlessUnlocked(s, 'discs')).toBe(false);
     for (let i = 0; i < DISC_TIERS.length - 1; i++) { s.completed[tierKey(DISC_TIERS[i])] = { best: 1, difficulty: 'standard', time: 1, clears: 1, scoring: 1 }; expect(unlockedCount(s, 'discs')).toBe(i + 2); }
     s.completed[tierKey(DISC_TIERS[DISC_TIERS.length - 1])] = { best: 1, difficulty: 'master', time: 1, clears: 1, scoring: 1 }; expect(endlessUnlocked(s, 'discs')).toBe(true);

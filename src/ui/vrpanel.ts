@@ -13,6 +13,9 @@ interface Rect { x: number; y: number; w: number; h: number; i: number }
  * 3D space and operated by controller ray; the HUD is a small panel low in the comfortable field of view.
  */
 export class VRPanels {
+  private page = 0;
+  private gridId = '';
+  private gridFocus = -1;
   private canvas = document.createElement('canvas'); private tex: THREE.CanvasTexture; private panel: THREE.Mesh; private dot: THREE.Mesh; private hudMesh: THREE.Mesh; private mapMesh: THREE.Mesh; private m4 = new THREE.Matrix4(); private hudYaw = 0; private hudPlaced = false;
   private rects: Rect[] = []; private dirty = true; private active = false; private ray = new THREE.Raycaster(); private placedFor: object | null = null; private scroll = 0; private o = new THREE.Vector3(); private d = new THREE.Vector3(); private q = new THREE.Quaternion(); private e = new THREE.Euler();
   constructor(private engine: Engine, private xr: XRManager, private menu: Menu, private hud: Hud) {
@@ -58,7 +61,11 @@ export class VRPanels {
     if (r && r.i >= 0 && r.i !== this.menu.focus) { this.menu.setFocus(r.i); this.xr.pulse(side, 0.2, 15); }
     if (this.xr.uiTriggerEdge && r) {
       this.xr.pulse(side, 0.6, 30);
-      if (r.i === -1) this.menu.back(); else if (r.i === -2) { this.scroll = Math.max(0, this.scroll - 5); this.dirty = true; } else if (r.i === -3) { this.scroll += 5; this.dirty = true; }
+      if (r.i === -4 || r.i === -5) {
+        this.page += r.i === -4 ? -1 : 1;
+        this.menu.setFocus(0);
+        this.dirty = true;
+      } else if (r.i === -1) this.menu.back(); else if (r.i === -2) { this.scroll = Math.max(0, this.scroll - 5); this.dirty = true; } else if (r.i === -3) { this.scroll += 5; this.dirty = true; }
       else { const it = this.menu.all[r.i]; const adj = it && (it.kind === 'slider' || it.kind === 'choice'); this.menu.activate(r.i, adj ? (px > r.x + r.w * 0.78 ? 1 : px > r.x + r.w * 0.5 ? -1 : 1) : 0); }
     }
   }
@@ -77,7 +84,27 @@ export class VRPanels {
     const rowH = 66, visible = Math.floor((bottom - top) / rowH); const maxScroll = Math.max(0, nList - visible); if (m.focus < nList) { if (m.focus < this.scroll) this.scroll = m.focus; if (m.focus >= this.scroll + visible) this.scroll = m.focus - visible + 1; } this.scroll = Math.min(this.scroll, maxScroll);
     const tiles = s.tiles ?? []; const listRows = tiles.length ? Math.min(nList, 1) : visible;
     for (let i = this.scroll; i < nList && idx < listRows; i++, idx++) { this.row(c, all[i], i, 48, yy, W - 96, rowH - 8, i === m.focus); yy += rowH; }
-    if (tiles.length) { const cols = 8, tw = (W - 96 - (cols - 1) * 10) / cols, th = 96; tiles.forEach((t, k) => { const i = nList + k, x = 48 + (k % cols) * (tw + 10), ty = yy + 6 + Math.floor(k / cols) * (th + 10); if (ty + th > bottom + 60) return; this.tile(c, t, i, x, ty, tw, th, i === m.focus); }); m.gridCols = cols; }
+    if (tiles.length) {
+      const cols = 8, tw = (W - 96 - (cols - 1) * 10) / cols, th = 96;
+      const capacity = cols * Math.max(1, Math.floor((bottom - yy) / (th + 10)));
+      const pages = Math.ceil(tiles.length / capacity);
+      if (this.gridId !== s.id) { this.page = 0; this.gridId = s.id; this.gridFocus = -1; }
+      if (m.focus >= nList && m.focus !== this.gridFocus) this.page = Math.floor((m.focus - nList) / capacity);
+      this.gridFocus = m.focus;
+      this.page = Math.min(pages - 1, Math.max(0, this.page));
+      const start = this.page * capacity;
+      for (let k = 0; k < capacity && start + k < tiles.length; k++) {
+        const i = nList + start + k;
+        this.tile(c, tiles[start + k], i, 48 + (k % cols) * (tw + 10), yy + 6 + Math.floor(k / cols) * (th + 10), tw, th, i === m.focus);
+      }
+      m.gridCols = cols;
+      if (pages > 1) {
+        c.fillStyle = '#8fa6bd'; c.font = '28px "Share Tech Mono", monospace';
+        c.fillText(`PAGE ${this.page + 1} / ${pages}`, 620, H - 66);
+        if (this.page > 0) this.button(c, '‹ PREV', W - 420, H - 78, 176, 56, -4);
+        if (this.page < pages - 1) this.button(c, 'NEXT ›', W - 224, H - 78, 176, 56, -5);
+      }
+    }
     // footer controls
     const fy = H - 78; if (!s.noBack && (m.stack.length > 1 || s.back)) this.button(c, '‹ BACK', 48, fy, 220, 56, -1);
     if (!tiles.length && maxScroll > 0) { this.button(c, '▲', W - 48 - 250, fy, 120, 56, -2); this.button(c, '▼', W - 48 - 120, fy, 120, 56, -3); }

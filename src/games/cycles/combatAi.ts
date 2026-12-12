@@ -55,6 +55,12 @@ export function aiDrive(sim: CombatSim, c: Cycle, dt: number): CycleIntent {
     else if (ai.profile === 'container') { const side = ai.slot % 2 ? 1 : -1, lead = 12; tx = P.x + pdx * lead - pdz * side * 11; tz = P.z + pdz * lead + pdx * side * 11; w = 1.3; }
     else if (ai.profile === 'opportunist') { const pressed = sim.freeDist(P.x, P.z, P.dir, 30) < 16; tx = P.x + pdx * (pressed ? 9 : -6); tz = P.z + pdz * (pressed ? 9 : -6); w = pressed ? 2 : 0.7; }
   }
+  // Champions aim across the likely exit after repeated turns in one direction.
+  if (!c.isPlayer && ai.profile === 'champion' && Math.abs(sim.turnBias) > 0.5) {
+    const [dx, dz] = DIRS[(P.dir + Math.sign(sim.turnBias) + 4) % 4];
+    const offset = 14 * sk * Math.abs(sim.turnBias);
+    tx += dx * offset; tz += dz * offset;
+  }
   for (const pk of sim.pickups) if (pk.alive && Math.hypot(pk.x - c.x, pk.z - c.z) < 22 && sk > 0.35) { tx = pk.x; tz = pk.z; w = Math.max(w, 1.2); break; }
 
   const cap = Math.round(140 + 700 * sk);

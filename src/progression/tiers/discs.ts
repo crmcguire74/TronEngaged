@@ -6,12 +6,18 @@ const ENV = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-latt
 let n = 0;
 function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: string[], params: P, extra: Partial<TierDefinition> = {}): TierDefinition {
   n++;
-  // the last block runs to six tiers, so the index is clamped rather than running off the end of the table
+  if (n > 1) modifiers = [...modifiers, 'hit-chain'];
+  if (n === 2) brief += ' Chain three hits to charge your next throw.';
+  if (n >= 9 && n <= 42) modifiers.push('adaptive');
+  if (n === 9) brief = 'Rivals learn to bank around a held shield. ' + brief;
+  if ([5, 10, 20, 25, 30, 36].includes(n)) modifiers.push('counterflow');
+  if ([12, 19, 28, 35, 41].includes(n)) modifiers.push('rebound');
+  // The original ladder ends in Null Sector. Elite events supply their own environment.
   return { id: n, mode: 'discs', name, brief, environment: ENV[Math.min(ENV.length - 1, Math.floor((n - 1) / 5))], enemies, modifiers, objective: extra.boss ? 'defeat-boss' : 'eliminate-all-enemies', unlocks: [], params: { playerPlatforms: 1, enemyPlatforms: 1, heights: 'flat', maxAttackers: 1, discSpeed: 1, ...params }, scoreMul: 1 + (n - 1) * 0.08, ...extra };
 }
 
 /**
- * 42 authored Disc Arena tiers. Every fifth tier changes arena design, enemy behaviour or mechanics, and three
+ * 84 authored Disc Arena tiers. Every fifth tier changes arena design, enemy behaviour or mechanics, and three
  * fight-changing systems rotate through the ladder so consecutive tiers ask for different things:
  *   rally   - momentum: clean exchanges make your throws faster and harder, a hit taken resets it
  *   core    - a second way to win: break a shielded core through its turning gap, and the rival side goes with it
@@ -55,7 +61,7 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   tier('Elite Formation', 'Five specialists, each covering another\'s weakness. Rally is live: every parry and hit makes your throws faster and harder, up to 1.6×. Take a hit and it resets. A techno maze: solid pillars on both decks, and rivals take cover between throws. Flush them out with bank shots or move to a new angle.', [e('commander', 1, 0.85), e('guardian', 1, 0.82), e('striker', 1, 0.85), e('hunter', 1, 0.82), e('ricochet', 1, 0.85)], ['amp', 'crossfire', 'cover', 'rally', 'maze'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'vertical', maxAttackers: 3 }),
   tier('System Collapse', 'Rapid topology changes, collapsing platforms and surges together. Their discs now drag a cutting beam: crossing one costs you, so hop or dodge across it rather than walking through.', [e('striker', 2, 0.86), e('ricochet', 1, 0.86), e('disruptor', 1, 0.84)], ['rapid-shift', 'collapsing', 'energy-surge', 'cutter'], { playerPlatforms: 3, enemyPlatforms: 5, heights: 'steps', maxAttackers: 3 }),
   tier('Final Protocol', 'An elite gauntlet in three waves.', [e('striker', 2, 0.88), e('guardian', 1, 0.86)], ['crossfire', 'cover', 'rotating-shields'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'vertical', rotating: 1, maxAttackers: 3 }, { waves: [[e('hunter', 2, 0.88), e('ricochet', 1, 0.9), e('disruptor', 1, 0.86)], [e('commander', 1, 0.92), e('guardian', 1, 0.9), e('striker', 2, 0.9)]] }),
-  tier('Prime Kernel', 'The final authored encounter. Five phases.', [e('boss-prime', 1, 0.92)], ['cover'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'steps', maxAttackers: 3, shiftCapable: 1, collapseLater: 1 }, { boss: 'boss-prime', unlocks: ['arena:grand-colosseum', 'endless:discs', 'trail:prism'] }),
+  tier('Prime Kernel', 'The Prime encounter. Five phases.', [e('boss-prime', 1, 0.92)], ['cover'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'steps', maxAttackers: 3, shiftCapable: 1, collapseLater: 1 }, { boss: 'boss-prime', unlocks: ['arena:grand-colosseum', 'endless:discs', 'trail:prism'] }),
 
   // ---------------------------------------------------------------- Null Sector: breakable decks and armed rivals
   tier('Fracture Point', 'The decks are brittle here. Every disc that lands on one chips it, and a deck that fails is gone for the rest of the fight. Shoot the floor out from under them before they do it to you. A shielded core hangs behind their line: six hits through the turning gap in its shield derez the whole rival side.', [e('sentinel', 2, 0.78), e('striker', 1, 0.8)], ['fragile-platforms', 'core'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', maxAttackers: 2, platformHp: 5 }),
@@ -72,4 +78,68 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   tier('Vanguard Sweep', 'Vanguards re-arm as you wear them down: disc, then lance, then blade. Watch what each one is carrying and change how you fight it.', [e('vanguard', 2, 0.84), e('hunter', 1, 0.8)], ['roam', 'homing'], { maxAttackers: 2 }, { environment: 'fractured-lattice' }),
   tier('Pack Hunt', 'Five rivals hunting as a pack across the open floor, discs dragging cutting beams. Pick them off one at a time from cover.', [e('striker', 2, 0.86), e('lancer', 1, 0.84), e('breaker', 1, 0.84), e('hunter', 1, 0.84)], ['roam', 'cutter'], { maxAttackers: 3 }, { environment: 'corruption-zone' }),
   tier('Last Program Standing', 'Three waves of every armed rival on the Grid, on one floor with nowhere to hide for long. Survive them all.', [e('vanguard', 2, 0.88), e('lancer', 1, 0.86)], ['roam', 'cutter', 'rally'], { maxAttackers: 3 }, { environment: 'null-sector', waves: [[e('breaker', 2, 0.88), e('hunter', 1, 0.88)], [e('commander', 1, 0.9), e('striker', 2, 0.9), e('lancer', 1, 0.9)]] }),
+  // The second circuit. Each sector ends with a phase fight.
+  elite('Mirror Step', 'sentinel hunter', 'moving-both pickups', 'Track both moving lines. Hold your shield too long and the hunters will bank around it.'),
+  elite('Twin Apertures', 'guardian ricochet striker', 'amp cover', 'Line up a gold ring with a gap in the cover.'),
+  elite('Crack the Vault', 'lancer guardian', 'core rotating-shields', 'Pierce the turning gap or remove both guards.'),
+  elite('Broken Cadence', 'breaker striker hunter', 'collapsing pickups', 'Collect a node before its deck drops.'),
+  elite('Relay Station', 'ricochet hunter / vanguard sentinel', 'barriers rally', 'Bank through the first pair and carry your rally into the second.'),
+  elite('The Glass Regent', 'boss-regent', 'amp moving-platforms', 'The Regent bends shots behind your guard. Parry late to earn Counterflow.', ['ability:counterflow']),
+
+  elite('Riposte', 'striker striker guardian', 'cover rally', 'Parry to restore shield, then throw within three seconds for an amplified counter.'),
+  elite('Fault Lines', 'lancer breaker', 'fragile-platforms amp', 'Break the footing of the slower rival first.'),
+  elite('Slip Current', 'hunter ricochet sentinel', 'moving-both cutter', 'Move with the deck and jump across cutting trails.'),
+  elite('Crossfire', 'commander guardian / lancer striker', 'energy-surge pickups', 'Save a split throw for the second wave.'),
+  elite('Spiral Stair', 'vanguard hunter disruptor', 'shifting rotating-shields', 'Time your hops with the rotating cover.'),
+  elite('Siege Engine', 'boss-architect', 'amp pickups', 'The Architect returns. Shoot through the rings between rebuilds.', ['skin:aurora']),
+
+  elite('Shadow Run', 'lancer hunter striker', 'roam rally', 'Circle the pillars to isolate the lancer.'),
+  elite('Glass Labyrinth', 'vanguard hunter', 'maze cutter', 'Break sight before the cutting trails cross.'),
+  elite('Rising Noise', 'disruptor commander guardian', 'interference pickups', 'Take nodes while the commander is recovering.'),
+  elite('No Fixed Address', 'hunter hunter breaker', 'moving-both volatile', 'Use the moving deck to line up volatile blocks.'),
+  elite('Return Path', 'guardian striker / ricochet ricochet / vanguard', 'rally amp', 'Keep your streak through three waves of return fire.'),
+  elite('The Ferryman', 'boss-ferry', 'cover', 'Watch the floor as the Ferryman changes from heavy arcs to fast volleys.', ['ability:rebound']),
+
+  elite('Dead Channel', 'lancer disruptor hunter', 'midwall pickups', 'Dodge a disc at the last instant to recover your dash faster.'),
+  elite('Sundial', 'commander sentinel breaker', 'rotating-shields collapsing', 'Leave the red decks before the shield cuts off your line.'),
+  elite('Low Orbit', 'vanguard ricochet guardian', 'moving-platforms core', 'Take the high angle on the core or duel the guards.'),
+  elite('Cold Front', 'hunter lancer / striker breaker hunter', 'energy-surge amp', 'Jump the pulse and return fire through a ring.'),
+  elite('Five Corners', 'guardian lancer striker ricochet hunter', 'roam rally', 'Draw the pack around a pillar before turning to strike.'),
+  elite('Martial Law', 'boss-overseer', 'moving-platforms', 'Deny the Overseer a full squad. Take the reinforcements early.'),
+
+  elite('Loose Ends', 'lancer breaker vanguard', 'fragile-platforms pickups', 'Keep a spare deck available for the last exchange.'),
+  elite('Overtone', 'hunter hunter commander', 'rapid-shift amp amp-3', 'The deck shifts every ten seconds. There are three rings in play.'),
+  elite('The Narrows', 'guardian breaker / disruptor lancer striker', 'maze rally', 'Hold a corner and counter the second wave.'),
+  elite('Double Helix', 'vanguard vanguard', 'moving-both rotating-shields cutter', 'Offset the two rearming cycles by focusing one rival.'),
+  elite('Thin Ice', 'lancer guardian ricochet hunter', 'collapsing core', 'Time your core shots between falls.'),
+  elite('Glass Rebellion', 'boss-regent', 'fragile-platforms pickups cutter', 'The Regent now fights over breakable decks. Cross the beams with a dodge.'),
+
+  elite('Running Lights', 'breaker hunter / lancer striker / commander guardian', 'roam cutter', 'Three patrols share the open floor. Keep cover on one side.'),
+  elite('Polarity', 'disruptor ricochet vanguard', 'rapid-shift rally barriers', 'Break a firing lane through the barriers.'),
+  elite('Power Sink', 'hunter guardian commander lancer', 'energy-surge pickups moving-platforms', 'Chase the healing node only after the surge.'),
+  elite('Hard Reset', 'striker breaker / vanguard hunter lancer', 'volatile collapsing amp', 'Save the volatile blocks for the second squad.'),
+  elite('Narrow Window', 'guardian disruptor vanguard', 'rotating-shields core cutter', 'The core offers a quick exit if the guardian closes in.'),
+  elite('The Last Crossing', 'boss-ferry', 'moving-both amp cutter', 'Counter the Ferryman while both lines drift and the decks start to fall.', ['skin:solar']),
+
+  elite('Black Tide', 'hunter hunter breaker commander', 'roam cutter rally', 'Separate the hunters from their commander.'),
+  elite('Zero Margin', 'vanguard ricochet lancer', 'fragile-platforms energy-surge amp', 'Jump the surge and keep the central platform intact.'),
+  elite('Infinite Regression', 'striker guardian / breaker hunter / vanguard lancer / commander ricochet', 'moving-both pickups', 'Four waves. Save the healing nodes until you need them.'),
+  elite('Crown of Ash', 'boss-null', 'rally', 'Use rally to keep pace with five weapon changes.'),
+  elite('Last Firewall', 'vanguard hunter commander disruptor', 'collapsing rapid-shift cutter pickups', 'The floor reforms. Move before the warning rings close.'),
+  elite('Eclipse Protocol', 'boss-eclipse', 'amp rally', 'Five phases. Break the escort, read the shifts and save your counters for totality.', ['trail:eclipse']),
 ];
+
+// A slash separates waves. The factory keeps enemy budgets and arena dimensions bounded.
+function elite(name: string, roster: string, rules: string, brief: string, unlocks: string[] = []) {
+  const sector = Math.floor((n - 42) / 6);
+  const skill = 0.8 + 0.025 * sector;
+  const [enemies, ...waves] = roster.split(' / ').map(group => group.split(' ').map(type => e(type, 1, skill)));
+  const boss = roster.startsWith('boss-') ? roster : undefined;
+  const modifiers = ['adaptive', ...rules.split(' ')];
+  return tier(name, brief, enemies, modifiers, {
+    playerPlatforms: 3, enemyPlatforms: boss ? 6 : Math.max(4, enemies.length + 1),
+    heights: n % 3 === 0 ? 'vertical' : 'steps', maxAttackers: sector < 3 ? 2 : 3,
+    discSpeed: 1 + sector * 0.012, platformHp: 6, rotating: 2,
+    shiftCapable: boss ? 1 : 0, collapseLater: boss && boss !== 'boss-regent' ? 1 : 0,
+  }, { boss, waves, environment: ENV[sector], unlocks });
+}

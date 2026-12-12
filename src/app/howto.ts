@@ -11,6 +11,14 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
   const dev = app.xr.presenting ? 'xr' : app.input.lastPad ? 'pad' : 'kbm', L = app.xr.labels, mode = tier.mode, has = (m: string) => tier.modifiers.includes(m);
   const pick = (kbm: string, pad: string, xr: string) => (dev === 'xr' ? xr : dev === 'pad' ? pad : kbm);
   let goal = '', win = '', lose = ''; const controls: Row[] = [], know: Row[] = [];
+  if (has('hit-chain')) know.push(['Hit chain', 'Every third combo hit amplifies your next throw for four seconds.']);
+  if (has('close-call')) know.push(['Close calls', 'Turn twice within two metres of a wall in ten seconds to earn a phase charge. Use it to pass through trails.']);
+  if (has('clean-run')) know.push(['Clean sector', 'Reach a checkpoint without scraping a rail or taking a hazard hit to shorten power cooldowns.']);
+  if (has('adaptive')) know.push(['Adaptive rivals', mode === 'discs' ? 'Frequent shielding encourages bank shots. Mix in dodges.' : 'Champions anticipate your preferred turn. Alternate directions.']);
+  if (has('counterflow')) know.push(['Counterflow', 'Parry and throw within three seconds to amplify the next shot.']);
+  if (has('rebound')) know.push(['Rebound', 'Dodge through an incoming disc for 10 shield and a faster second dash.']);
+  if (has('capacitor')) know.push(['Capacitor', 'Your reserve recharges faster whenever boost is off.']);
+  if (has('vault')) know.push(['Vault', 'Boost through a gold hoop at speed to fly over walls, storm cells and hazards for 1.4 seconds. Keep steering.']);
   if (mode === 'discs') {
     goal = 'Hit every rival with your disc until they break apart.'; win = 'All rivals (and every wave) defeated.'; lose = 'Your integrity reaches zero, or you run out of platforms.';
     controls.push(
@@ -36,6 +44,7 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     if (has('maze')) know.push(['Techno maze', 'Pillars break up the floor and rivals hide behind them. Bank throws off the pillars, and use them as cover yourself.']);
   } else if (mode === 'cycle-combat') {
     goal = 'Be the last rider running. Every cycle leaves a solid light wall behind it.'; win = 'Every rival has crashed.'; lose = 'You hit a light wall, the arena boundary, an obstacle or a rival head-on.';
+    if (has('survival')) { goal = `Stay alive for ${tier.params.seconds} seconds.`; win = 'Reach the timer or clear every rival first.'; }
     controls.push(['Turn 90°', pick('A / D or ← →', 'Left stick or d-pad ◄ ►', 'Flick either stick ◄ ►')], ['Faster', pick('W', 'RT', 'Any trigger or grip')], ['Slower', pick('S', 'LT', `Pull the ${L.move.toLowerCase()} back`)],
       ['Super speed', pick('Shift', 'A', L.surge)], ['Use a collected power', pick('E', 'B', L.ability)], ['Cockpit / chase view', pick('C', 'RB', L.view)]);
     know.push(['Trapping', 'Cut across a rival so their only way forward is your wall.'], ['Boost reserve', 'Refills slowly, faster when you ride close alongside a wall.'], ['The map', 'Shows every wall and rider from above. Move or hide it under Settings.']);
@@ -54,7 +63,7 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     if (f !== 'timetrial' && f !== 'gauntlet') know.push(['Light wall', 'Lays a wall behind you for two seconds. Anyone who rides into a light wall, you included, is derezzed and re-forms a few seconds later, behind the pack. The dash shows when yours is on, ready or charging.'], ['Ramming', 'Ride alongside a rival and steer into it. A firm lean, a side swipe or super speed shoves it across the road; shoved into a rail, it is derezzed. Rivals can ram you too, but need a harder hit.']);
     know.push(['Drift boost', 'Hold a drift through a corner to bank extra boost.'], ['Slipstream', 'Sit behind a rider to gain speed and boost.']);
     if (has('storm')) know.push(['Storm cells', 'Cut your speed and visibility while you are inside one.']);
-    if (has('charge-gates')) know.push(['Gold hoops', 'Charge gates. Ride through the middle of one and your light wall is ready again at once.']);
+    if (has('charge-gates') && !['timetrial', 'gauntlet'].includes(f)) know.push(['Gold hoops', 'Charge gates. Ride through the middle of one and your light wall is ready again at once.']);
     if (has('discs') || has('discs-lite')) { controls.push(['Throw a disc', pick('Q', 'Y', 'Reach over your shoulder, squeeze grip, swing forward and let go')]); know.push(['Discs', 'Your disc locks onto the nearest rider ahead within 70 m and stalls them; it recharges in 4 seconds. When a rival disc locks onto you, an alarm beeps faster as it closes and it shows on the map: steer out of its lane.']); }
   }
   const row = (r: Row): Item => ({ kind: 'row', label: r[0], value: r[1] });

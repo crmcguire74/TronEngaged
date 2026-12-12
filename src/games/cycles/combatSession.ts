@@ -37,7 +37,7 @@ export class CombatSession extends BaseSession {
     const sky = suppliedSky(th, ctx.assets, tier.environment) ?? skyDome(th, ctx.assets.texture(CITY_PANO.arteries), 1500, { lo: -28, hi: 42, gain: ctx.xr.presenting ? 0.4 : 0.5, mix: 0.92, tint: 0.7 }); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
     // the floor outside the arena is dropped and dimmed so the play space reads as a bounded deck
     const outer = gridFloor(3000, th, 12, { fade: 700, glow: 0.1 }); outer.position.y = -5; W.add(outer); this.timed.push(outer.material as THREE.ShaderMaterial);
-    this.floor = gridFloor(H * 2, th, 4, { fade: H * 3, glow: 1, offset: 2 }); W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
+    this.floor = gridFloor(H * 2, th, 4, { sky, fade: H * 3, glow: 1, offset: 2 }); W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
     // boundary: a tall lattice barrier that is unmistakable with or without bloom
     for (let i = 0; i < 4; i++) { const m = boundaryWall(th.accent, H * 2, 9); this.timed.push(m); const w = new THREE.Mesh(new THREE.PlaneGeometry(1, 9), m); w.rotation.y = i >= 2 ? Math.PI / 2 : 0; W.add(w); this.walls.push(w); }
     // the grid sits in a stadium: grandstand modules along each side, a pylon at each corner (scripts/blender/build_arena_kit.py)
@@ -156,7 +156,7 @@ export class CombatSession extends BaseSession {
     audio.engine(false); audio.intensity = 0.2;
     if (won) { audio.sfx('win'); audio.cheer(1.5); this.crowd?.excite(1.6); audio.vo('winner', 'Arena cleared.'); } else { audio.sfx('lose'); audio.vo('game_over', this.tier.id > 4 ? TAUNTS[Math.floor(this.sim.time * 7) % TAUNTS.length] : 'Ribbon severed. Try again.'); }
     this.ctx.hud.coach(null);
-    return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? 'ARENA CLEARED' : 'RIBBON SEVERED', detail: won ? this.tier.name : this.crashCause(),
+    return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? (this.sim.aliveRivals() ? 'SURVIVED' : 'ARENA CLEARED') : 'RIBBON SEVERED', detail: won ? this.tier.name : this.crashCause(),
       stats: [['Traps', String(s.trapKills)], ['Rivals down', String(s.rivalsDown)], ['Wall riding', Math.round(s.grindMeters) + ' m'], ['Close calls', String(s.nearMisses)], ['Survived', s.time.toFixed(1) + ' s']] };
   }
 
@@ -182,6 +182,8 @@ export class CombatSession extends BaseSession {
       case 'cdiscSpent': vfx.sparks(e.x, 1, e.z, 0xffffff, 14, 5, 0.3); audio.sfx('ricochet', { x: e.x, y: 1, z: e.z }); break;
       case 'jump': audio.sfx('boost', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); vfx.sparks(e.x, 0.3, e.z, col, 24, 6, 0.4, { x: 0, y: 1, z: 0 }); if (mine) { hud.toast('AIRBORNE — NO WALL BEHIND YOU', 'info'); xr.pulse('both', 0.6, 90); input.rumble(0.5, 0.5, 90); } break;
       case 'land': vfx.ring(e.x, 0.05, e.z, col, 0.4, 5, 0.4); vfx.sparks(e.x, 0.1, e.z, 0xffffff, 30, 7, 0.4); audio.sfx('land', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); if (mine) { engine.addShake(0.45); xr.pulse('both', 0.9, 140); input.rumble(0.9, 0.7, 160); } break;
+      case 'phaseChain': hud.toast('ONE MORE CLOSE CALL IN 10s FOR PHASE', 'info'); break;
+      case 'phaseReady': hud.toast('PHASE READY · USE POWER TO CROSS WALLS', 'good'); audio.sfx('ready'); break;
       case 'nearMiss': audio.sfx('nearMiss'); hud.toast('CLOSE CALL  +60', 'good'); break;
       case 'boost': if (e.on) audio.sfx('boost', mine ? undefined : pos); break;
       case 'grind': break;
@@ -264,10 +266,13 @@ export class CombatSession extends BaseSession {
     }
     this.lines.update(px, 0, pz, yaw, P.speed, t, this.phase === 'play' && !engine.reducedMotion && !this.xr ? clamp((sp01 - 0.55) * 2.2, 0, 1) : 0);
     // coaching: goal first, then the one control that matters, until the player has used it
-    if (this.phase === 'play' && this.early && P.alive) {
+    if (this.phase === 'play' && this.early && !sim.cfg.survivalSeconds && P.alive) {
       const st = sim.time;
       hud.coach(st < 4 ? 'GOAL: OUTLAST EVERY RIVAL — YOUR CYCLE LEAVES A WALL, MAKE THEM HIT IT' : !this.turned ? 'TURN 90°:  ' + ctl(dev, 'A / D   or   ← →', 'LEFT STICK or D-PAD  ◄ ►', 'FLICK EITHER STICK  ◄ ►') : st < 20 && this.tier.id === 1 ? ctl(dev, 'W faster · S slower · SHIFT boost', 'RT faster · LT slower · A boost', 'ANY TRIGGER or GRIP faster · ' + xr.labels.move + ' BACK slower · ' + xr.labels.surge + ' = SUPER SPEED') : null);
-    } else if (this.phase === 'play') hud.coach(null);
+    } else if (this.phase === 'play') {
+      const limit = sim.cfg.survivalSeconds;
+      hud.coach(limit ? `SURVIVE · ${Math.max(0, Math.ceil(limit - sim.time))}s   /   OR CLEAR THE FIELD` : null);
+    }
     cam.getWorldPosition(this.v); cam.getWorldDirection(this.v2); audio.listener(this.v.x, this.v.y, this.v.z, this.v2.x, this.v2.y, this.v2.z);
     if (this.phase === 'play' || this.phase === 'countdown') audio.engineSet(this.phase === 'play' ? sp01 * 1.5 : 0.1, P.boosting, sp01);
     if (this.phase === 'play') audio.intensity = damp(audio.intensity, clamp(0.55 + (wall < 14 ? 0.25 : 0) + sim.aliveRivals() * 0.05 + (P.boosting ? 0.1 : 0), 0, 1), 2, dt);

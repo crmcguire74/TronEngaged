@@ -35,15 +35,15 @@ export class Vfx {
       vertexShader: 'attribute vec3 color; attribute vec2 life; attribute float size; varying vec3 vC; varying float vA; void main(){ vC = color; float k = clamp(life.x / max(life.y, 0.001), 0.0, 1.0); vA = k; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * (0.35 + 0.65 * k) * (320.0 / max(0.5, -mv.z)); gl_Position = projectionMatrix * mv; if (life.x <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }',
       fragmentShader: `varying vec3 vC; varying float vA; void main(){ vec2 p = gl_PointCoord - 0.5; float d = length(p); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vC * (1.0 + 2.5 * vA), a * a * vA); ${TONE} }`,
     });
-    const pts = new THREE.Points(this.pGeo, pm); pts.frustumCulled = false; this.group.add(pts);
+    const pts = new THREE.Points(this.pGeo, pm); pts.frustumCulled = false; this.pGeo.setDrawRange(0, 0); this.group.add(pts);
     const sg = new THREE.TetrahedronGeometry(0.16); const sm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.shards = new THREE.InstancedMesh(sg, sm, MAX_SHARDS); this.shards.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SHARDS * 3), 3); this.shards.frustumCulled = false; this.shards.count = MAX_SHARDS;
+    this.shards = new THREE.InstancedMesh(sg, sm, MAX_SHARDS); this.shards.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SHARDS * 3), 3); this.shards.frustumCulled = false; this.shards.visible = false;
     this.m4.makeScale(0, 0, 0); for (let i = 0; i < MAX_SHARDS; i++) this.shards.setMatrixAt(i, this.m4);
     this.group.add(this.shards);
     const rg = new THREE.RingGeometry(0.93, 1, 64);
     for (let i = 0; i < MAX_RINGS; i++) { const mesh = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); mesh.visible = false; this.group.add(mesh); this.rings.push({ mesh, t: 0, dur: 1, from: 0, to: 1 }); }
     this.group.add(this.light);
-    this.cubes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_CUBES); this.cubes.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CUBES * 3), 3); this.cubes.frustumCulled = false;
+    this.cubes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_CUBES); this.cubes.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CUBES * 3), 3); this.cubes.frustumCulled = false; this.cubes.visible = false;
     this.m4.makeScale(0, 0, 0); for (let i = 0; i < MAX_CUBES; i++) this.cubes.setMatrixAt(i, this.m4); this.group.add(this.cubes);
     const pg = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true); pg.translate(0, 0.5, 0);
     for (let i = 0; i < MAX_PILLARS; i++) {
@@ -76,6 +76,7 @@ export class Vfx {
       this.cHome[k * 4] = x; this.cHome[k * 4 + 1] = y; this.cHome[k * 4 + 2] = z; this.cHome[k * 4 + 3] = o.floorR ?? 5;
       const pick = Math.random(); this.cubes.setColorAt(k, pick < 0.22 ? hot : pick < 0.5 ? dim : this.c);
     }
+    this.cubes.visible = true;
     this.cubes.instanceColor!.needsUpdate = true;
     // glassy slivers and sparks ride out with the cubes
     for (let i = 0; i < (big ? 90 : 45); i++) {
@@ -84,6 +85,7 @@ export class Vfx {
       this.sRot[k * 4] = Math.random() * 6; this.sRot[k * 4 + 1] = Math.random() * 6; this.sRot[k * 4 + 2] = (Math.random() - 0.5) * 20; this.sRot[k * 4 + 3] = (Math.random() - 0.5) * 20;
       const lf = 0.6 + Math.random() * 0.8; this.sLife[k * 2] = lf; this.sLife[k * 2 + 1] = lf; this.sScale[k] = 0.5 + Math.random() * 1.4; this.shards.setColorAt(k, this.c);
     }
+    this.shards.visible = true;
     this.shards.instanceColor!.needsUpdate = true;
     this.sparks(x, y + h * 0.55, z, 0xffffff, big ? 110 : 60, pw * 2.2, 0.45, undefined, 4, 0.45); this.sparks(x, y + h * 0.5, z, color, big ? 140 : 80, pw * 1.3, 1.1, { x: dx, y: 0.4, z: dz }, 9, 0.6);
     this.flash(x, y + h * 0.6, z, color, big ? 70 : 44); this.pillar(x, y, z, color, big ? 70 : 36, big ? 1.7 : 0.95, big ? 1.8 : 1.15);
@@ -131,6 +133,7 @@ export class Vfx {
       const lf = 0.7 + Math.random() * 0.9; this.sLife[k * 2] = lf; this.sLife[k * 2 + 1] = lf; this.sScale[k] = 0.6 + Math.random() * 1.6;
       this.shards.setColorAt(k, this.c);
     }
+    this.shards.visible = true;
     this.shards.instanceColor!.needsUpdate = true;
     this.sparks(x, y + height * 0.5, z, color, 50, power * 1.4, 0.8);
     this.ring(x, y + 0.1, z, color, 0.4, 6, 0.6);
@@ -147,7 +150,7 @@ export class Vfx {
   update(dt: number) {
     if (this.queue.length) { for (const q of this.queue) q.t -= dt; const due = this.queue.filter((q) => q.t <= 0); if (due.length) { this.queue = this.queue.filter((q) => q.t > 0); for (const q of due) q.fn(); } }
     let live = false;
-    for (let k = 0; k < MAX_CUBES; k++) {
+    if (this.cubes.visible) for (let k = 0; k < MAX_CUBES; k++) {
       const l = this.cLife[k * 2]; if (l <= 0) continue; live = true; const nl = l - dt, f = nl / this.cLife[k * 2 + 1]; this.cLife[k * 2] = nl; const i3 = k * 3, hx = this.cHome[k * 4], hy = this.cHome[k * 4 + 1], hz = this.cHome[k * 4 + 2], s0 = this.cScale[k];
       if (f < 0.34) { // the last third: gravity lets go and the pieces are drawn back up the pillar
         const pull = 5 * dt; this.cVel[i3] += (hx - this.cPos[i3]) * pull * 3 - this.cVel[i3] * 2.5 * dt; this.cVel[i3 + 2] += (hz - this.cPos[i3 + 2]) * pull * 3 - this.cVel[i3 + 2] * 2.5 * dt; this.cVel[i3 + 1] += 30 * dt;
@@ -159,6 +162,7 @@ export class Vfx {
       const sc = nl <= 0 ? 0 : s0 * Math.min(1, f / 0.2);
       this.q.setFromEuler(this.e.set(this.cRot[k * 4], this.cRot[k * 4 + 1], 0)); this.m4.compose(this.v.set(this.cPos[i3], this.cPos[i3 + 1], this.cPos[i3 + 2]), this.q, this.s.set(sc, sc, sc)); this.cubes.setMatrixAt(k, this.m4);
     }
+    this.cubes.visible = live;
     if (live) this.cubes.instanceMatrix.needsUpdate = true;
     for (const p of this.pillars) { if (!p.mesh.visible) continue; p.t += dt / p.dur; if (p.t >= 1) { p.mesh.visible = false; continue; } const u = (p.mesh.material as THREE.ShaderMaterial).uniforms; u.uAmt.value = Math.min(1, p.t * 14) * (1 - p.t) * (1 - p.t); u.uTime.value += dt; const r = p.r * (0.25 + 0.75 * (1 - p.t) * (1 - p.t)); p.mesh.scale.set(r, p.h * Math.min(1, p.t * 7), r); }
     // particles: skipped entirely (no loop, no upload) once every one has expired
@@ -168,20 +172,21 @@ export class Vfx {
       this.pVel[k * 3 + 1] -= this.pGrav[k] * dt; const d = 1 - 1.6 * dt; this.pVel[k * 3] *= d; this.pVel[k * 3 + 2] *= d;
       this.pPos[k * 3] += this.pVel[k * 3] * dt; this.pPos[k * 3 + 1] += this.pVel[k * 3 + 1] * dt; this.pPos[k * 3 + 2] += this.pVel[k * 3 + 2] * dt;
     }
-    if (this.pLive) { this.pGeo.attributes.position.needsUpdate = true; this.pGeo.attributes.life.needsUpdate = true; this.pGeo.attributes.color.needsUpdate = true; this.pGeo.attributes.size.needsUpdate = true; this.pLive = pAny; }
+    if (this.pLive) { this.pGeo.setDrawRange(0, pAny ? MAX_P : 0); this.pGeo.attributes.position.needsUpdate = true; this.pGeo.attributes.life.needsUpdate = true; this.pGeo.attributes.color.needsUpdate = true; this.pGeo.attributes.size.needsUpdate = true; this.pLive = pAny; }
     let any = false;
-    for (let k = 0; k < MAX_SHARDS; k++) {
+    if (this.shards.visible) for (let k = 0; k < MAX_SHARDS; k++) {
       const l = this.sLife[k * 2]; if (l <= 0) continue; any = true; const nl = l - dt; this.sLife[k * 2] = nl;
       this.sVel[k * 3 + 1] -= 13 * dt; this.sPos[k * 3] += this.sVel[k * 3] * dt; this.sPos[k * 3 + 1] += this.sVel[k * 3 + 1] * dt; this.sPos[k * 3 + 2] += this.sVel[k * 3 + 2] * dt;
       this.sRot[k * 4] += this.sRot[k * 4 + 2] * dt; this.sRot[k * 4 + 1] += this.sRot[k * 4 + 3] * dt;
       const sc = nl <= 0 ? 0 : this.sScale[k] * Math.min(1, nl / (this.sLife[k * 2 + 1] * 0.6));
       this.q.setFromEuler(this.e.set(this.sRot[k * 4], this.sRot[k * 4 + 1], 0)); this.m4.compose(this.v.set(this.sPos[k * 3], this.sPos[k * 3 + 1], this.sPos[k * 3 + 2]), this.q, this.s.set(sc, sc, sc)); this.shards.setMatrixAt(k, this.m4);
     }
+    this.shards.visible = any;
     if (any) this.shards.instanceMatrix.needsUpdate = true;
     for (const r of this.rings) { if (!r.mesh.visible) continue; r.t += dt / r.dur; if (r.t >= 1) { r.mesh.visible = false; continue; } const e = 1 - (1 - r.t) * (1 - r.t); r.mesh.scale.setScalar(r.from + (r.to - r.from) * e); (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - r.t) * 0.6; }
     if (this.lightT > 0) { this.lightT -= dt; this.light.intensity *= Math.exp(-14 * dt); if (this.lightT <= 0) this.light.intensity = 0; this.pLive = true; }
   }
-  clear() { this.queue.length = 0; this.cLife.fill(0); for (let i = 0; i < MAX_CUBES; i++) this.cubes.setMatrixAt(i, this.m4.makeScale(0, 0, 0)); this.cubes.instanceMatrix.needsUpdate = true; for (const p of this.pillars) p.mesh.visible = false; this.pLife.fill(0); this.sLife.fill(0); this.m4.makeScale(0, 0, 0); for (let i = 0; i < MAX_SHARDS; i++) this.shards.setMatrixAt(i, this.m4); this.shards.instanceMatrix.needsUpdate = true; for (const r of this.rings) r.mesh.visible = false; this.light.intensity = 0; this.pLive = true; }
+  clear() { this.shards.visible = this.cubes.visible = false; this.pGeo.setDrawRange(0, 0); this.queue.length = 0; this.cLife.fill(0); for (let i = 0; i < MAX_CUBES; i++) this.cubes.setMatrixAt(i, this.m4.makeScale(0, 0, 0)); this.cubes.instanceMatrix.needsUpdate = true; for (const p of this.pillars) p.mesh.visible = false; this.pLife.fill(0); this.sLife.fill(0); this.m4.makeScale(0, 0, 0); for (let i = 0; i < MAX_SHARDS; i++) this.shards.setMatrixAt(i, this.m4); this.shards.instanceMatrix.needsUpdate = true; for (const r of this.rings) r.mesh.visible = false; this.light.intensity = 0; this.pLive = true; }
 }
 
 /** Fading luminous ribbon that follows a moving point (disc trails, racing light tails). */

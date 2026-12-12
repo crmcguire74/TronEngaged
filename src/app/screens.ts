@@ -3,7 +3,7 @@ import type { Item, Screen } from '../ui/menu';
 import { ACTION_LABELS, keyLabel } from '../input/input';
 import { DEFAULT_BINDINGS, defaultSave } from '../persistence/store';
 import { DIFFICULTIES, DIFFICULTY_ORDER, type DifficultyId, type GameMode, type TierDefinition } from '../progression/types';
-import { ACHIEVEMENTS, COSMETICS, TRACKS, endlessUnlocked, isComplete, tierKey, unlockedCount, type TrackId } from '../progression/rewards';
+import { abilities, withAbilities, ACHIEVEMENTS, COSMETICS, TRACKS, endlessUnlocked, isComplete, tierKey, unlockedCount, type TrackId } from '../progression/rewards';
 import { VEHICLES } from '../games/cycles/race';
 import { ARCHETYPES } from '../games/discs/archetypes';
 import { fmtTime, type SessionResult } from './context';
@@ -38,11 +38,11 @@ export function cycleScreen(app: App): Screen {
     id: 'cycles', kicker: 'Light Cycles', title: 'Combat or Racing', text: 'Combat is classic: exact 90° turns and permanent hardlight walls. Racing is fluid: steering, drifting, boost and checkpoints. Each keeps its own progress.',
     items: [
       { kind: 'button', label: 'Campaign', sub: `All ${TRACKS.cycles.tiers.length} tiers, alternating Combat and Racing`, tag: n('cycles'), primary: true, action: () => app.playNext('cycles') },
-      { kind: 'button', label: 'Combat', sub: `Last rider standing — ${TRACKS.combat.tiers.length} tiers`, tag: n('combat'), action: () => app.playNext('combat') },
+      { kind: 'button', label: 'Combat', sub: `Duels and survival — ${TRACKS.combat.tiers.length} tiers`, tag: n('combat'), action: () => app.playNext('combat') },
       { kind: 'button', label: 'Racing', sub: `Circuits, sprints, eliminations — ${TRACKS.race.tiers.length} tiers`, tag: n('race'), action: () => app.playNext('race') },
       { kind: 'button', label: 'Tier Select', action: () => app.menu.open(() => tierScreen(app, 'cycles')) },
-      { kind: 'button', label: 'Endless Combat', sub: endlessUnlocked(s, 'cycle-combat') ? 'Seeded, escalating arenas' : 'Clear all Combat tiers to unlock', disabled: !endlessUnlocked(s, 'cycle-combat'), action: () => app.startEndless('cycle-combat') },
-      { kind: 'button', label: 'Endless Racing', sub: endlessUnlocked(s, 'cycle-race') ? 'Seeded events without a final tier' : 'Clear all Racing tiers to unlock', disabled: !endlessUnlocked(s, 'cycle-race'), action: () => app.startEndless('cycle-race') },
+      { kind: 'button', label: 'Endless Combat', sub: endlessUnlocked(s, 'cycle-combat') ? 'Seeded, escalating arenas' : 'Clear the first 21 Combat tiers', disabled: !endlessUnlocked(s, 'cycle-combat'), action: () => app.startEndless('cycle-combat') },
+      { kind: 'button', label: 'Endless Racing', sub: endlessUnlocked(s, 'cycle-race') ? 'Seeded events without a final tier' : 'Clear the first 21 Racing tiers', disabled: !endlessUnlocked(s, 'cycle-race'), action: () => app.startEndless('cycle-race') },
     ],
   };
 }
@@ -55,18 +55,25 @@ export function tierScreen(app: App, track: TrackId): Screen {
   const s = app.store.data, T = TRACKS[track], open = unlockedCount(s, track);
   const tiles: Item[] = T.tiers.map((t, i) => { const rec = s.completed[tierKey(t)]; return { kind: 'tile' as const, no: String(t.id).padStart(2, '0'), label: t.name, icon: MODE_ICON[t.mode], tag: rec ? `${starText(rec.stars ?? 0)} ${rec.best.toLocaleString()}` : i < open ? 'OPEN' : 'LOCKED', state: rec ? 'done' : i < open ? 'open' : 'locked', boss: !!t.boss, action: () => app.startTier(track, t) }; });
   for (const m of T.endless) { const ok = endlessUnlocked(s, m), e = s.endless[m]; tiles.push({ kind: 'tile', no: '∞', label: 'Endless ' + MODE_LABEL[m].replace('Cycle ', ''), icon: MODE_ICON[m], tag: ok ? (e ? 'WAVE ' + e.bestWave : 'OPEN') : 'LOCKED', state: ok ? 'open' : 'locked', action: () => app.startEndless(m) }); }
+  const cleared = T.tiers.filter(t => isComplete(s, t));
+  if (cleared.length) tiles.unshift({
+    kind: 'tile', no: '↻', label: 'Shuffle', tag: 'REPLAY', state: 'open',
+    action: () => app.startTier(track, cleared[Math.floor(Math.random() * cleared.length)]),
+  });
   const got = app.store.stars(T.tiers.map((t) => tierKey(t)));
-  return { id: 'tiers-' + track, kicker: 'Tier Select', title: T.label, wide: true, text: `Every fifth tier changes the rules. Clear a tier to open the next; clear them all to unlock Endless. Mastery: ${got} / ${T.tiers.length * 3} ★`, items: [difficultyItem(app)], tiles,
+  return { id: 'tiers-' + track, kicker: 'Tier Select', title: T.label, wide: true, text: `Clear the original tiers through 42 for Endless in each mode. Elite starts at 43. Mastery: ${got} / ${T.tiers.length * 3} ★`, items: [difficultyItem(app)], tiles,
     side: { title: 'Legend', rows: [['◎', 'Disc Arena'], ['▚', 'Cycle Combat'], ['»', 'Cycle Racing'], ['Red frame', 'Boss encounter'], ['∞', 'Endless (seeded)']] } };
 }
 
 const difficultyItem = (app: App): Item => ({ kind: 'choice', label: 'Difficulty', get: () => app.store.data.settings.difficulty, set: (v) => { app.store.data.settings.difficulty = v as DifficultyId; app.applySettings(); }, options: DIFFICULTY_ORDER.map((d) => [d, DIFFICULTIES[d].label] as [string, string]) });
 
 export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefinition): Screen {
+  t = withAbilities(t, app.store.data.unlocks);
   const mode = MODE_LABEL[t.mode]; const rows: [string, string][] = [['Mode', mode], ['Environment', t.environment.replace(/-/g, ' ')]];
   if (t.mode === 'discs') { const names = [t.enemies, ...(t.waves ?? [])].flat().map((e) => `${e.count > 1 ? e.count + '× ' : ''}${ARCHETYPES[e.type]?.label ?? e.type}`); rows.push(['Opposition', names.join(', ')]); }
   else if (t.mode === 'cycle-combat') rows.push(['Rivals', String(t.enemies.reduce((a, e) => a + e.count, 0))]);
   else rows.push(['Format', String(t.params.format)], ['Field', String((t.enemies[0]?.count ?? 0) + 1)]);
+  if (t.unlocks.length) rows.push(['Rewards', t.unlocks.map(id => COSMETICS.find(c => c.id === id)?.label ?? id.split(':')[1]).join(', ')]);
   if (t.modifiers.length) rows.push(['Modifiers', t.modifiers.join(', ').replace(/-/g, ' ')]);
   rows.push(['Score multiplier', '×' + (t.scoreMul * DIFFICULTIES[app.store.data.settings.difficulty].scoreMul).toFixed(2)]);
   // mastery goals, with the stars already earned on this tier
@@ -85,6 +92,8 @@ export function loadoutScreen(app: App): Screen {
       { kind: 'choice', label: 'Disc', get: () => st.disc, set: (v) => { st.disc = v; app.applySettings(); }, options: opts('disc') },
       { kind: 'choice', label: 'Trail finish', get: () => st.trail, set: (v) => { st.trail = v; app.applySettings(); }, options: opts('trail') },
       { kind: 'row', label: 'Top speed', value: Math.round(veh.top * 3.6) + ' km/h' }, { kind: 'row', label: 'Acceleration', value: veh.accel.toFixed(0) }, { kind: 'row', label: 'Handling', value: veh.handling.toFixed(2) },
+      { kind: 'title', label: 'Elite abilities · automatic from tier 43' },
+      ...abilities.map(a => ({ kind: 'row' as const, label: a.label, value: s.unlocks.includes('ability:' + a.id) ? a.effect : 'Locked' })),
       { kind: 'title', label: `Locked: ${COSMETICS.filter((c) => !s.unlocks.includes(c.id)).map((c) => c.label).join(' · ') || 'nothing — all finishes unlocked'}` },
     ] };
 }

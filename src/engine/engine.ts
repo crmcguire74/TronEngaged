@@ -64,6 +64,10 @@ export class Engine {
         gl_FragColor = vec4(1.0, 0.08, 0.04, edge * side * uAmt * 0.85); }` });
     this.hurtMesh = new THREE.Mesh(new THREE.SphereGeometry(0.27, 24, 16), hm); this.hurtMesh.renderOrder = 9997; this.hurtMesh.frustumCulled = false; this.hurtMesh.visible = false; this.camera.add(this.hurtMesh);
     this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+    // RenderPass draws into readBuffer. The guard and OutputPass swap twice per frame,
+    // so the fullscreen work always lands on the same single-sample target.
+    this.composer.writeBuffer.samples = 0;
+    this.composer.writeBuffer.depthBuffer = false;
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     // Guard: one NaN or infinite pixel (a shader edge case on some GPUs) is smeared by the bloom blur across the whole
     // frame, which turns the screen black and flickering. Any non-finite pixel is zeroed before bloom sees it.
@@ -78,7 +82,7 @@ export class Engine {
   private base = { dpr: 1, bloom: true, shadows: true }; private load = 0;
   applySettings(s: Settings) {
     const q = QUALITY[s.quality]; this.base = { dpr: Math.min(devicePixelRatio, q.dpr), bloom: q.bloom && s.bloom > 0.01, shadows: q.shadows };
-    this.bloom.strength = 0.38 * s.bloom; this.reducedMotion = s.reducedMotion; this.applyLoad();
+    this.bloom.strength = 0.27 * s.bloom; this.reducedMotion = s.reducedMotion; this.applyLoad();
   }
   /**
    * Desktop load shedding, driven by the app's frame-time governor: 0 = the chosen quality; 1 = no shadows; 2 = also
@@ -93,7 +97,10 @@ export class Engine {
   }
   resize() {
     if (this.renderer.xr.isPresenting) return;
-    const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.composer.setSize(w, h);
+    const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); // The composer has its own pixel ratio. Bound blur cost on large displays.
+    this.composer.setSize(w, h);
+    const scale = Math.min(this.load >= 2 ? 0.5 : 0.75, 1080 / Math.max(w, h));
+    this.bloom.setSize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
   /** Swaps the world group, disposing GPU resources of the previous scene so tier changes do not leak. */
@@ -118,7 +125,7 @@ export class Engine {
   reducedFlashes = false;
 
   render(dt: number) {
-    this.elapsed += dt; this.stats = { ...this.renderer.info.render }; this.renderer.info.reset();
+    this.elapsed += dt; this.stats.calls = this.renderer.info.render.calls; this.stats.triangles = this.renderer.info.render.triangles; this.renderer.info.reset();
     this.fade += Math.sign(this.fadeTarget - this.fade) * Math.min(Math.abs(this.fadeTarget - this.fade), dt * this.fadeSpeed);
     (this.fadeMesh.material as THREE.MeshBasicMaterial).opacity = this.fade; this.fadeMesh.visible = this.fade > 0.003;
     this.derez += Math.sign(this.derezTarget - this.derez) * Math.min(Math.abs(this.derezTarget - this.derez), dt * this.derezSpeed);
@@ -139,7 +146,8 @@ export class Engine {
 export function disposeTree(root: THREE.Object3D) {
   root.traverse((o: any) => {
     if (o.userData?.shared) return;
-    o.geometry?.dispose?.();
+    if (!o.geometry?.userData?.shared) o.geometry?.dispose?.();
+    if (o.isInstancedMesh) o.dispose();
     const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of mats) { if (m.userData?.shared) continue; for (const k of Object.keys(m)) { const v = (m as any)[k]; if (v && v.isTexture && !v.userData?.shared) v.dispose(); } m.dispose?.(); }
   });

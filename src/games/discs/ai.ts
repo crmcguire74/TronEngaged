@@ -55,7 +55,7 @@ export function planThrow(sim: DiscSim, f: Fighter, ai: AiState): { x: number; y
   let tx = P.x + P.vx * tt * lead, ty = P.y + 1.15, tz = P.z + P.vz * tt * lead;
   const direct = !sim.blocked(ox, oy, oz, tx, ty, tz);
   let bank = false;
-  if (!direct || sim.rng.chance(arch.bankShot * (0.6 + 0.4 * ai.skill))) { const b = planBank(sim, ox, oy, oz, tx, ty, tz, 6); if (b) { tx = b.x; ty = b.y; tz = b.z; bank = true; } }
+  if (!direct || sim.rng.chance(Math.min(0.95, arch.bankShot * (0.6 + 0.4 * ai.skill) + sim.guardHabit * ai.skill * 0.8))) { const b = planBank(sim, ox, oy, oz, tx, ty, tz, 6); if (b) { tx = b.x; ty = b.y; tz = b.z; bank = true; } }
   let dx = tx - ox, dy = ty - oy, dz = tz - oz; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
   // aim error shrinks with skill but never vanishes
   const err = arch.aimError * (1.6 - ai.skill), yaw = sim.rng.range(-err, err), c = Math.cos(yaw), s = Math.sin(yaw);

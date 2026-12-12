@@ -1,3 +1,4 @@
+import { withAbilities } from '../progression/rewards';
 import type { Settings } from '../persistence/store';
 import type { DifficultyId, TierDefinition } from '../progression/types';
 import type { BaseSession, Ctx } from './context';
@@ -13,6 +14,7 @@ export function sessionAssets(tier: TierDefinition, s: Settings): string[] {
   return [...RaceSession.assets(tier, s.cycle), 'char:' + s.skin];
 }
 export function createSession(ctx: Ctx, tier: TierDefinition, diff: DifficultyId, salt: number, stage: number): BaseSession {
+  tier = withAbilities(tier, ctx.store.data.unlocks);
   if (tier.mode === 'discs') return new DiscSession(ctx, tier, diff, salt);
   if (tier.mode === 'cycle-combat') return new CombatSession(ctx, tier, diff, salt);
   return new RaceSession(ctx, tier, diff, salt, stage);

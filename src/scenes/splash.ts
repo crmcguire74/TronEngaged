@@ -2,11 +2,13 @@ import type { Ctx } from '../app/context';
 import type { Actions } from '../input/input';
 import type { MenuScene } from './menuScene';
 
+import { TRACKS } from '../progression/rewards';
+
 const BOOT = [
   '> uplink ……………………… established',
   '> grid kernel 7.3 ………… ok',
   '> hardlight emitters … ok',
-  '> arena registry ……… 72 tiers',
+  `> arena registry ……… ${TRACKS.discs.tiers.length + TRACKS.cycles.tiers.length} tiers`,
   '> rider profile ………… loaded',
   '> engaging',
 ];

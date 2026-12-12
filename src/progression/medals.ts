@@ -16,7 +16,7 @@ const rivals = (t: TierDefinition) => t.enemies.reduce((a, e) => a + e.count, 0)
 
 function goals(t: TierDefinition): [string, Test][] {
   if (t.mode === 'discs') return [['Clear the arena', () => true], ['Take 35 damage or less', (s) => s.damageTaken <= 35], ['Land 3 ricochets or parries', (s) => s.ricochetHits + s.parries >= 3]];
-  if (t.mode === 'cycle-combat') { const n = Math.max(1, Math.floor(rivals(t) / 2)); return [['Be the last rider standing', () => true], [`Trap ${n} rival${n > 1 ? 's' : ''} on your wall`, (s) => s.trapKills >= n], ['Ride 3 close calls', (s) => s.nearMisses >= 3]]; }
+  if (t.mode === 'cycle-combat') { const n = Math.max(1, Math.floor(rivals(t) / 2)); return [[t.objective === 'survival' ? 'Survive or clear the field' : 'Be the last rider standing', () => true], [`Trap ${n} rival${n > 1 ? 's' : ''} on your wall`, (s) => s.trapKills >= n], ['Ride 3 close calls', (s) => s.nearMisses >= 3]]; }
   const f = String(t.params.format ?? 'circuit'), solo = f === 'timetrial' || f === 'gauntlet' || f === 'pursuit';
   return [
     ['Complete the event', () => true],

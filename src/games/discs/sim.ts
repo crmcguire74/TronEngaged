@@ -152,10 +152,16 @@ export class DiscSim {
   disc(id: number) { return this.discs.find((d) => d.id === id); }
   activeAttackers() { let n = 0; for (const f of this.fighters) if (f.team === 1 && f.alive && (f.winding || (f.ai && f.ai.burstLeft > 0))) n++; return n; }
 
+  // Recent shield usage decays when the player switches tactics.
+  guardHabit = 0;
+  counterUntil = 0;
   // ---------------------------------------------------------------- step
   step(dt: number, playerIntent: DiscIntent) {
     if (this.state !== 'active') { for (const f of this.fighters) { f.px = f.x; f.py = f.y; f.pz = f.z; } this.stepDiscs(dt); return; }
     this.time += dt; this.stats.time = this.time;
+    if (this.cfg.modifiers.includes('adaptive')) {
+      this.guardHabit += (Number(this.player.shieldUp) - this.guardHabit) * Math.min(1, dt / 3);
+    }
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     this.stepArena(dt);
     for (const a of this.amps) { a.x = a.bx + Math.sin(this.time * 0.42 + a.phase) * a.sway; a.flash = Math.max(0, a.flash - dt); }
@@ -400,6 +406,12 @@ export class DiscSim {
     const vk = w === 'lance' ? 1.55 : w === 'arc' ? 0.62 : 1;
     d.vx = f.ax * speed * vk; d.vy = f.ay * speed * vk; d.vz = f.az * speed * vk;
     d.homing = w === 'lance' ? 0 : f.arch.homing; d.target = f.isPlayer ? 0 : this.player.id;
+    if (f.isPlayer && this.counterUntil > this.time) {
+      this.counterUntil = 0;
+      d.amped = true;
+      d.vx *= AMP_SPEED; d.vy *= AMP_SPEED; d.vz *= AMP_SPEED;
+      this.events.push({ type: 'counter', id: f.id });
+    }
     f.throwCd = 0.22;
     if (f.isPlayer) this.stats.throws++;
     this.events.push({ type: 'throw', id: f.id, disc: d.id, x: d.x, y: d.y, z: d.z, homing: d.homing > 0, charge, weapon: w });
@@ -610,7 +622,17 @@ export class DiscSim {
 
   private hitFighter(d: Disc, f: Fighter) {
     const sp = Math.hypot(d.vx, d.vy, d.vz) || 1, dx = d.vx / sp, dz = d.vz / sp;
-    if (f.invuln > 0) { d.hit.add(f.id); if (f.dodgeT > 0 || f.dodgeCd > 0.5) this.events.push({ type: 'evade', id: f.id }); return; }
+    if (f.invuln > 0) {
+      d.hit.add(f.id);
+      if (f.isPlayer && f.dodgeT > 0 && f.dodgeCd > 0.35 && this.cfg.modifiers.includes('rebound')) {
+        f.dodgeCd = 0.35;
+        f.shield = Math.min(f.maxShield, f.shield + 10);
+        this.events.push({ type: 'rebound', id: f.id });
+        return;
+      }
+      if (f.dodgeT > 0 || f.dodgeCd > 0.5) this.events.push({ type: 'evade', id: f.id });
+      return;
+    }
     const frontal = -(dx * f.ax + dz * f.az) > 0.5;
     // a lance cannot be parried or blocked: the shield turns it aside into a graze, and that is all. Its long wind-up
     // is the tell, so the answer to it is to move, not to hold the shield up.
@@ -628,6 +650,10 @@ export class DiscSim {
         d.vx = (tx / tl) * ns; d.vy = (ty / tl) * ns; d.vz = (tz / tl) * ns; d.team = f.team; d.parried = true; d.bounces = 0; d.age = 0; d.homing = 0;
         f.shield = Math.min(f.maxShield, f.shield + 15);
         this.events.push({ type: 'parry', id: f.id, x: d.x, y: d.y, z: d.z });
+        if (f.isPlayer && this.cfg.modifiers.includes('counterflow')) {
+          this.counterUntil = Math.max(this.counterUntil, this.time + 3);
+          this.events.push({ type: 'counterReady', id: f.id });
+        }
         if (f.isPlayer) { this.stats.parries++; this.addScore(DISC_POINTS.parry, 'Parry'); this.raiseRally(0.1); }
       } else {
         const dot = d.vx * f.ax + d.vy * f.ay + d.vz * f.az; d.vx -= 2 * dot * f.ax; d.vy -= 2 * dot * f.ay; d.vz -= 2 * dot * f.az; d.bounces++; d.homing = 0;
@@ -647,6 +673,10 @@ export class DiscSim {
     if (byPlayer && f.team === 1) {
       this.stats.hits++; if (d.bounces > 0) this.stats.ricochetHits++;
       this.combo++; this.comboT = DISC_POINTS.comboWindow; this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
+      if (this.combo % 3 === 0 && this.cfg.modifiers.includes('hit-chain')) {
+        this.counterUntil = this.time + 4;
+        this.events.push({ type: 'chain', combo: this.combo });
+      }
       this.addScore(Math.round(discHitScore(d.bounces, this.combo) * (d.amped ? 1.5 : 1)), d.amped ? 'Amplified hit' : d.bounces > 0 ? `Ricochet ×${d.bounces}` : 'Direct hit'); this.raiseRally(0.07);
     }
     this.damage(f, dmg, dx * 6.5, dz * 6.5, 'disc');

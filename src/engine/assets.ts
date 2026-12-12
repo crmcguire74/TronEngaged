@@ -3,6 +3,9 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
+// Elite suit finishes share the ivory rig and maps. Tint only the instance materials.
+const suitColors: Record<string, number> = { 'char:aurora': 0x46ffbd, 'char:solar': 0xffad3c };
+const sourceKey = (key: string) => suitColors[key] ? 'char:ivory' : key;
 const BASE = import.meta.env.BASE_URL + 'game-assets/';
 export const ASSET_PATHS: Record<string, string> = {
   'char:azure': 'characters/player/runner-azure.glb', 'char:cobalt': 'characters/player/runner-cobalt.glb', 'char:ivory': 'characters/enemies/runner-ivory.glb', 'char:crimson': 'characters/bosses/runner-crimson.glb',
@@ -39,7 +42,7 @@ export class Assets {
   constructor() { this.loader.setMeshoptDecoder(MeshoptDecoder); }
 
   load(keys: string[], onProgress?: (done: number, total: number) => void): Promise<void> {
-    let done = 0; const uniq = [...new Set(keys)];
+    let done = 0; const uniq = [...new Set(keys.map(sourceKey))];
     return Promise.all(uniq.map((k) => this.one(k).then(() => onProgress?.(++done, uniq.length)))).then(() => undefined);
   }
   private one(key: string): Promise<GLTF | null> {
@@ -59,7 +62,7 @@ export class Assets {
       }
     });
   }
-  has(key: string) { return !!this.ready.get(key); }
+  has(key: string) { return !!this.ready.get(sourceKey(key)); }
   texture(path: string): THREE.Texture {
     let t = this.tex.get(path);
     if (!t) { t = new THREE.TextureLoader().load(BASE + path, undefined, undefined, () => console.warn('[assets] missing texture', path)); t.colorSpace = THREE.SRGBColorSpace; t.userData.shared = true; this.tex.set(path, t); }
@@ -68,13 +71,36 @@ export class Assets {
 
   /** Clones a loaded model (skeleton-safe) with its own materials and an animation controller. */
   instance(key: string, opts: { cloneMaterials?: boolean } = {}): Instance {
-    const g = this.ready.get(key);
+    const g = this.ready.get(sourceKey(key));
     // a LOD copy carries geometry only: materials (by name) and clips come from the full model it was built from
     const lc = /^lod2?char:(.+)$/.exec(key), src = lc ? this.ready.get('char:' + lc[1]) : null;
     if (!g) { const root = new THREE.Group(); const ph = new THREE.Mesh(new THREE.OctahedronGeometry(0.6), new THREE.MeshBasicMaterial({ color: 0xff00aa, wireframe: true })); ph.position.y = 0.8; root.add(ph); return { root, mixer: null, actions: {}, current: '', play() {}, missing: true }; }
     const root = SkeletonUtils.clone(g.scene);
     if (src) { const mats = new Map<string, THREE.Material>(); src.scene.traverse((o: any) => { if (o.isMesh) mats.set(o.material.name, o.material); }); root.traverse((o: any) => { if (o.isMesh) { const m = mats.get(o.material?.name); if (m) o.material = m; } }); }
-    if (opts.cloneMaterials) root.traverse((o: any) => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone(); o.userData.shared = false; o.geometry.userData = { shared: true }; } });
+    const tint = suitColors[key] ? new THREE.Color(suitColors[key]) : null;
+    if (opts.cloneMaterials || tint) {
+      // Material.clone copies userData, including the cache flag. Only the maps and geometry remain shared.
+      const clone = (source: THREE.Material) => {
+        const copy = source.clone();
+        copy.userData.shared = false;
+        if (tint && copy instanceof THREE.MeshStandardMaterial) {
+          if (copy.emissiveMap || copy.emissive.getHex()) {
+            copy.emissive.copy(tint);
+            copy.emissiveIntensity = 2.8;
+          } else {
+            copy.color.multiplyScalar(0.3).lerp(tint, 0.09);
+            copy.metalness = 0.65;
+          }
+        }
+        return copy;
+      };
+      root.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.material = Array.isArray(o.material) ? o.material.map(clone) : clone(o.material);
+        o.userData.shared = false;
+        o.geometry.userData.shared = true;
+      });
+    }
     root.traverse((o: any) => { if (o.isMesh) { const gd = o.geometry.dispose.bind(o.geometry); void gd; o.geometry.dispose = () => {}; } });
     cullSkinned(root);
     const clips = g.animations.length ? g.animations : src?.animations ?? [];
