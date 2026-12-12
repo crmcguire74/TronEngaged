@@ -81,15 +81,7 @@ export function suppliedSky(th: Theme, assets: { envPano(env: string): string | 
   const band = assets.envPano(env + '-band'); return band ? skyDome(th, assets.texture(band), 1500, { lo: -28, hi: 42, gain: env === 'menu' ? 0.95 : 0.7, mix: 0.95 }) : null;
 }
 
-/** Glossy dark floor with anti-aliased grid lines, distance fade and a travelling scan pulse. */
-export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: number; glow?: number; offset?: number; sky?: THREE.Mesh } = {}): THREE.Mesh {
-  // Reuse the dome texture and projection for a soft per-eye reflection without a second scene render.
-  const sky = (opts.sky?.material as THREE.ShaderMaterial | undefined)?.uniforms;
-  const mat = new THREE.ShaderMaterial({
-    defines: sky?.uPano.value ? { REFLECT_CITY: 1 } : {},
-    uniforms: { ...sky, uOffset: { value: opts.offset ?? 0 }, uReveal: { value: 1e6 }, uOrigin: { value: new THREE.Vector2() }, uLine: { value: new THREE.Color(th.line) }, uBase: { value: new THREE.Color(th.floor) }, uCell: { value: cell }, uFade: { value: opts.fade ?? size * 0.5 }, uTime: { value: 0 }, uGlow: { value: opts.glow ?? 1 }, uHalf: { value: size / 2 }, uPulse: { value: new THREE.Vector4(0, 0, -10, 0) } },
-    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `
+export const CITY_REFLECTION = `
       #ifdef REFLECT_CITY
       uniform sampler2D uPano;
       uniform vec4 uBand;
@@ -105,6 +97,18 @@ export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: numb
         return texture2D(uPano, uv, 1.6).rgb * uDim * uMix;
       }
       #endif
+`;
+
+/** Glossy dark floor with anti-aliased grid lines, distance fade and a travelling scan pulse. */
+export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: number; glow?: number; offset?: number; sky?: THREE.Mesh } = {}): THREE.Mesh {
+  // Reuse the dome texture and projection for a soft per-eye reflection without a second scene render.
+  const sky = (opts.sky?.material as THREE.ShaderMaterial | undefined)?.uniforms;
+  const mat = new THREE.ShaderMaterial({
+    defines: sky?.uPano.value ? { REFLECT_CITY: 1 } : {},
+    uniforms: { ...sky, uOffset: { value: opts.offset ?? 0 }, uReveal: { value: 1e6 }, uOrigin: { value: new THREE.Vector2() }, uLine: { value: new THREE.Color(th.line) }, uBase: { value: new THREE.Color(th.floor) }, uCell: { value: cell }, uFade: { value: opts.fade ?? size * 0.5 }, uTime: { value: 0 }, uGlow: { value: opts.glow ?? 1 }, uHalf: { value: size / 2 }, uPulse: { value: new THREE.Vector4(0, 0, -10, 0) } },
+    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `
+      ${CITY_REFLECTION}
       uniform vec3 uLine, uBase; uniform float uCell, uFade, uTime, uGlow, uHalf, uOffset, uReveal; uniform vec2 uOrigin; uniform vec4 uPulse; varying vec3 vW;
       // anti-aliased lines that fade out (rather than smear into a haze) once a cell is smaller than a few pixels
       float grid(vec2 p, float c, float w){ vec2 g = abs(fract(p / c - 0.5) - 0.5) * c; vec2 fw = fwidth(p) * 1.2; vec2 l = 1.0 - smoothstep(vec2(w), vec2(w) + fw, g); l *= 1.0 - smoothstep(c * 0.12, c * 0.45, fw); return max(l.x, l.y); }

@@ -20,6 +20,7 @@ export type TierDefinition = Readonly<{
   scoreMul: number;
   boss?: string;
   endless?: boolean;
+  trialNumber?: number;
 }>;
 
 export interface DifficultyDef {
@@ -39,3 +40,8 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
   master: { id: 'master', label: 'Master', blurb: 'Rivals plan, bait and punish.', aiSkill: 0.28, resources: 0.7, hazards: 1.5, scoreMul: 2 },
 };
 export const DIFFICULTY_ORDER: DifficultyId[] = ['apprentice', 'standard', 'veteran', 'master'];
+
+export function eventLabel(t: TierDefinition) {
+  if (t.trialNumber) return 'TRIAL ' + String(t.trialNumber).padStart(2, '0');
+  return t.endless ? 'ENDLESS ' + (t.id - 1000) : 'TIER ' + String(t.id).padStart(2, '0');
+}

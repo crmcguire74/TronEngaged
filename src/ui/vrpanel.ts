@@ -1,3 +1,4 @@
+import concourse from './concourse.webp';
 import * as THREE from 'three';
 import type { Engine } from '../engine/engine';
 import type { XRManager } from '../engine/xr';
@@ -13,12 +14,15 @@ interface Rect { x: number; y: number; w: number; h: number; i: number }
  * 3D space and operated by controller ray; the HUD is a small panel low in the comfortable field of view.
  */
 export class VRPanels {
+  private art = new Image();
   private page = 0;
   private gridId = '';
   private gridFocus = -1;
   private canvas = document.createElement('canvas'); private tex: THREE.CanvasTexture; private panel: THREE.Mesh; private dot: THREE.Mesh; private hudMesh: THREE.Mesh; private mapMesh: THREE.Mesh; private m4 = new THREE.Matrix4(); private hudYaw = 0; private hudPlaced = false;
   private rects: Rect[] = []; private dirty = true; private active = false; private ray = new THREE.Raycaster(); private placedFor: object | null = null; private scroll = 0; private o = new THREE.Vector3(); private d = new THREE.Vector3(); private q = new THREE.Quaternion(); private e = new THREE.Euler();
   constructor(private engine: Engine, private xr: XRManager, private menu: Menu, private hud: Hud) {
+    this.art.onload = () => { this.dirty = true; };
+    this.art.src = concourse;
     this.canvas.width = W; this.canvas.height = H; this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.userData.shared = true;
     this.panel = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, toneMapped: false })); this.panel.renderOrder = 9000; this.panel.visible = false; this.panel.userData.shared = true; engine.rig.add(this.panel);
     this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.012, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, toneMapped: false })); this.dot.renderOrder = 9001; this.dot.visible = false; this.panel.add(this.dot);
@@ -112,30 +116,49 @@ export class VRPanels {
     if (this.message) { c.fillStyle = '#ffb62e'; c.font = '24px "Share Tech Mono", monospace'; c.textAlign = 'center'; c.fillText(this.message.slice(0, 84), W / 2, H - 26); c.textAlign = 'left'; }
     this.tex.needsUpdate = true;
   }
-  /** Home screen: the same two game cards and link row as the desktop menu. */
+  /** Home screen: the same trials, game cards and link row as the desktop menu. */
   private home(c: CanvasRenderingContext2D, s: NonNullable<Menu['screen']>) {
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = 'rgba(2,9,16,.92)'; c.fillRect(24, 18, W - 48, 144);
     const m = this.menu, all = m.all; c.fillStyle = '#f4fbff'; c.font = '700 60px "Syncopate", sans-serif'; c.fillText('TRON', 48, 44); const w = c.measureText('TRON ').width; c.fillStyle = '#4fe3ff'; c.fillText('ENGAGED', 48 + w, 44);
-    c.fillStyle = '#8fa6bd'; c.font = '26px "Share Tech Mono", monospace'; c.fillText('CHOOSE A GAME  ·  POINT AND PULL THE TRIGGER', 48, 126);
-    const cards = all.filter((x) => x.kind === 'button' && x.card), cw = (W - 96 - 28) / 2, ch = 470, cy = 190;
+    c.fillStyle = '#8fa6bd'; c.font = '26px "Share Tech Mono", monospace'; c.fillText('POINT AND PULL THE TRIGGER', 48, 124);
+    const cards = all.filter((x) => x.kind === 'button' && x.card), cw = (W - 96 - 28) / 2, ch = 430, cy = 334;
     all.forEach((it, i) => {
       if (it.kind !== 'button') return; const focus = i === m.focus;
+      if (it.feature) {
+        const y = 176, h = 132;
+        c.fillStyle = focus ? '#40230f' : '#1f1613'; c.fillRect(48, y, W - 96, h);
+        c.strokeStyle = focus ? '#ffd593' : '#bf763d'; c.lineWidth = focus ? 4 : 2; c.strokeRect(48, y, W - 96, h);
+        c.beginPath(); c.arc(118, y + 66, 38, 0, 2 * Math.PI); c.stroke();
+        c.fillStyle = '#ffe3b4'; c.font = '700 44px "Syncopate", sans-serif'; c.fillText(it.label.toUpperCase(), 186, y + 22);
+        c.font = '500 30px "Saira Condensed", sans-serif'; c.fillText(it.sub ?? '', 188, y + 78);
+        c.textAlign = 'right'; c.font = '26px "Share Tech Mono", monospace'; c.fillText((it.tag ?? '').toUpperCase(), W - 48, 124);
+        c.fillText('PLAY  »', W - 90, y + 54); c.textAlign = 'left';
+        this.rects.push({ x: 48, y, w: W - 96, h, i });
+      }
       if (it.card) {
         const k = cards.indexOf(it), x = 48 + k * (cw + 28), cd = it.card;
-        c.fillStyle = focus ? 'rgba(79,227,255,0.16)' : 'rgba(150,215,255,0.05)'; c.fillRect(x, cy, cw, ch); c.strokeStyle = focus ? '#4fe3ff' : 'rgba(150,215,255,0.35)'; c.lineWidth = focus ? 4 : 2; c.strokeRect(x, cy, cw, ch);
-        // glyph
-        c.strokeStyle = focus ? '#4fe3ff' : '#8fa6bd'; c.lineWidth = 3; const gx = x + 70, gy = cy + 76;
-        if (cd.glyph === 'disc') { for (const r of [38, 24]) { c.beginPath(); c.arc(gx, gy, r, 0, 6.3); c.stroke(); } c.fillStyle = c.strokeStyle; c.beginPath(); c.arc(gx, gy, 7, 0, 6.3); c.fill(); }
-        else { for (const dx of [-26, 26]) { c.beginPath(); c.arc(gx + dx, gy + 14, 15, 0, 6.3); c.stroke(); } c.beginPath(); c.moveTo(gx - 26, gy + 14); c.lineTo(gx - 8, gy - 16); c.lineTo(gx + 16, gy - 16); c.lineTo(gx + 26, gy + 14); c.stroke(); }
-        c.textAlign = 'right'; c.fillStyle = '#8fa6bd'; c.font = '26px "Share Tech Mono", monospace'; c.fillText(`${cd.done} / ${cd.total}`, x + cw - 30, cy + 34); c.textAlign = 'left';
-        c.fillStyle = '#fff'; c.font = '700 44px "Syncopate", sans-serif'; c.fillText(it.label.toUpperCase(), x + 30, cy + 150);
-        c.fillStyle = '#8fa6bd'; c.font = '500 30px "Saira Condensed", sans-serif'; this.wrap(c, it.sub ?? '', x + 30, cy + 212, cw - 60, 36, 2);
-        c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x + 30, cy + 340, cw - 60, 5); c.fillStyle = '#4fe3ff'; c.fillRect(x + 30, cy + 340, Math.max(6, (cw - 60) * (cd.done / cd.total)), 5);
-        c.fillStyle = '#e8f4ff'; c.font = '500 30px "Saira Condensed", sans-serif'; c.fillText(cd.next.slice(0, 30), x + 30, cy + 368);
+        const size = this.art.naturalWidth / 2, edge = focus ? '#4fe3ff' : '#7da8bf';
+        c.fillStyle = '#051526'; c.fillRect(x, cy, cw, ch);
+        if (size) c.drawImage(this.art, cd.glyph === 'disc' ? 0 : size, size, size, size * ch / cw, x, cy, cw, ch);
+        const shade = c.createLinearGradient(0, cy + 96, 0, cy + ch);
+        shade.addColorStop(0, 'rgba(1,9,16,0)'); shade.addColorStop(.7, 'rgba(1,9,16,.96)'); shade.addColorStop(1, '#010910');
+        c.fillStyle = shade; c.fillRect(x, cy, cw, ch);
+        c.strokeStyle = edge; c.lineWidth = focus ? 5 : 2; c.strokeRect(x, cy, cw, ch);
+        c.fillStyle = '#fff'; c.font = '700 41px "Syncopate", sans-serif';
+        c.fillText(it.label.toUpperCase(), x + 28, cy + 236, cw - 56);
+        c.font = '500 27px "Saira Condensed", sans-serif'; c.fillStyle = '#cae6ef';
+        c.fillText(cd.next, x + 28, cy + 294, cw - 56);
+        c.fillStyle = focus ? edge : '#092436'; c.fillRect(x + 28, cy + 346, cw - 56, 58);
+        c.strokeRect(x + 28, cy + 346, cw - 56, 58);
+        c.fillStyle = focus ? '#01131b' : '#fff'; c.font = '600 30px "Saira Condensed", sans-serif';
+        c.fillText('PLAY   ›', x + 54, cy + 359); c.textAlign = 'right';
+        c.fillText(`${cd.done} / ${cd.total}`, x + cw - 54, cy + 359); c.textAlign = 'left';
         this.rects.push({ x, y: cy, w: cw, h: ch, i });
       }
     });
-    const links = all.map((it, i) => ({ it, i })).filter((q) => q.it.kind === 'button' && !q.it.card), lw = (W - 96 - (links.length - 1) * 16) / links.length, ly = cy + ch + 40;
-    for (const [k, q] of links.entries()) { const x = 48 + k * (lw + 16), focus = q.i === m.focus, it = q.it as any; c.fillStyle = focus ? 'rgba(79,227,255,0.2)' : 'rgba(150,215,255,0.06)'; c.fillRect(x, ly, lw, 84); c.strokeStyle = focus ? '#4fe3ff' : 'rgba(150,215,255,0.3)'; c.lineWidth = 2; c.strokeRect(x, ly, lw, 84); c.fillStyle = focus ? '#fff' : '#c9d8e6'; c.font = '500 32px "Saira Condensed", sans-serif'; c.textAlign = 'center'; c.fillText(String(it.label).toUpperCase(), x + lw / 2, ly + 24); c.textAlign = 'left'; this.rects.push({ x, y: ly, w: lw, h: 84, i: q.i }); }
+    const links = all.map((it, i) => ({ it, i })).filter((q) => q.it.kind === 'button' && q.it.link), lw = (W - 96 - (links.length - 1) * 16) / links.length, ly = cy + ch + 40;
+    for (const [k, q] of links.entries()) { const x = 48 + k * (lw + 16), focus = q.i === m.focus, it = q.it as any; c.fillStyle = focus ? 'rgba(79,227,255,0.2)' : 'rgba(2,12,24,.94)'; c.fillRect(x, ly, lw, 84); c.strokeStyle = focus ? '#4fe3ff' : 'rgba(150,215,255,0.3)'; c.lineWidth = 2; c.strokeRect(x, ly, lw, 84); c.fillStyle = focus ? '#fff' : '#c9d8e6'; c.font = '500 32px "Saira Condensed", sans-serif'; c.textAlign = 'center'; c.fillText(String(it.label).toUpperCase(), x + lw / 2, ly + 24); c.textAlign = 'left'; this.rects.push({ x, y: ly, w: lw, h: 84, i: q.i }); }
     if (this.message) { c.fillStyle = '#ffb62e'; c.font = '24px "Share Tech Mono", monospace'; c.textAlign = 'center'; c.fillText(this.message.slice(0, 84), W / 2, H - 40); c.textAlign = 'left'; }
   }
   /** Shown at the foot of the panel: runtime errors are otherwise invisible inside a headset. */

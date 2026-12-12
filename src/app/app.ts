@@ -1,3 +1,4 @@
+import { TRIALS } from '../progression/trials';
 import * as THREE from 'three';
 import { Engine } from '../engine/engine';
 import { Assets } from '../engine/assets';
@@ -19,10 +20,10 @@ import { RACE_PLACE_POINTS } from '../progression/scoring';
 import { medalResult, starCount, type Goal } from '../progression/medals';
 import type { BaseSession, Ctx, SessionResult } from './context';
 import { createSession, sessionAssets } from './sessions';
-import { briefingScreen, cycleScreen, mainScreen, pauseScreen, resultsScreen } from './screens';
+import { briefingScreen, cycleScreen, mainScreen, pauseScreen, resultsScreen, trialsScreen } from './screens';
 
 type State = 'boot' | 'splash' | 'menu' | 'loading' | 'play' | 'paused' | 'results';
-export interface Current { track: TrackId | 'endless'; tier: TierDefinition; stage: number; stagePoints: number; salt: number; endless?: { mode: GameMode; wave: number; seed: number; score: number } }
+export interface Current { trial?: number; carried?: number; track: TrackId | 'endless'; tier: TierDefinition; stage: number; stagePoints: number; salt: number; endless?: { mode: GameMode; wave: number; seed: number; score: number } }
 
 /** Application shell: boot, state machine, save/progression bookkeeping and the frame loop shared by desktop and VR. */
 /** A supplied logo usually sits in a wide empty canvas. This crops it to its visible pixels so it fills the space it is given. */
@@ -48,9 +49,9 @@ export class App {
     this.engine = new Engine(canvas); this.input = new Input(canvas); this.xr = new XRManager(this.engine);
     this.hud = new Hud(ui); this.menuDom = new MenuDom(this.menu, ui); this.vr = new VRPanels(this.engine, this.xr, this.menu, this.hud);
     this.vfx.group.traverse((o) => (o.userData.shared = true));
-    this.loadingEl = document.createElement('div'); this.loadingEl.className = 'loading'; this.loadingEl.innerHTML = '<div class="lbl">Initialising Lattice</div><div class="lbar"><i></i></div>'; ui.appendChild(this.loadingEl);
+    this.loadingEl = document.createElement('div'); this.loadingEl.className = 'loading'; this.loadingEl.innerHTML = '<div class="lbl">Tron Engaged  /  Eclipse</div><div class="lbar"><i></i></div>'; ui.appendChild(this.loadingEl);
     this.menu.onSound = (n) => this.audio.sfx(n);
-    this.menuDom.topRight = () => `${this.xr.supported ? '<button class="chip xr" data-top="vr">◈ Enter VR</button>' : '<span class="chip">VR: headset not detected</span>'}<button class="chip" data-top="fs">⛶ Fullscreen</button>`;
+    this.menuDom.topRight = () => `${this.xr.supported ? '<button class="chip xr" data-top="vr">◈ Enter VR</button>' : '<span class="chip">Desktop</span>'}<button class="chip" data-top="fs">⛶ Fullscreen</button>`;
     this.menuDom.onTop = (id) => { if (id === 'vr') void this.xr.enter(); else if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); };
     this.input.onAnyInput = () => this.audio.unlock();
     addEventListener('pointerdown', () => this.audio.unlock(), { capture: true }); // menu clicks are gestures too
@@ -59,8 +60,8 @@ export class App {
     this.audio.onSubtitle = (t) => this.hud.subtitle(t);
     this.xr.onSupport = () => this.menuDom.render();
     this.xr.onError = (m) => this.note(m);
-    this.xr.onStart = () => { this.audio.unlock(); this.ui.style.visibility = 'hidden'; this.vr.setActive(true); this.vfx.setFlashLight(false); this.slowT = this.fastT = this.perf = 0; this.applyPerf(); };
-    this.xr.onEnd = () => { this.slowT = this.fastT = this.perf = 0; this.desktopDetail(); this.vfx.setFlashLight(true); this.ui.style.visibility = ''; this.vr.setActive(false); this.engine.rig.position.set(0, 0, 0); this.engine.rig.rotation.set(0, 0, 0); if (this.state === 'play') this.pause(); };
+    this.xr.onStart = () => { this.audio.unlock(); this.ui.style.visibility = 'hidden'; this.vr.setActive(true); this.hud.immersive = true; this.vfx.setFlashLight(false); this.slowT = this.fastT = this.perf = 0; this.applyPerf(); };
+    this.xr.onEnd = () => { this.slowT = this.fastT = this.perf = 0; this.desktopDetail(); this.vfx.setFlashLight(true); this.ui.style.visibility = ''; this.vr.setActive(false); this.hud.immersive = false; this.engine.rig.position.set(0, 0, 0); this.engine.rig.rotation.set(0, 0, 0); if (this.state === 'play') this.pause(); };
     const qa = new URLSearchParams(location.search).has('qa'); // QA runs drive frames manually in a background tab
     document.addEventListener('visibilitychange', () => { if (qa) return; if (document.hidden && this.state === 'play') this.pause(); this.audio.suspend(document.hidden); });
     addEventListener('pagehide', () => void this.store.flush());
@@ -73,8 +74,8 @@ export class App {
     await Promise.all([this.store.load(), this.assets.loadDropins()]); const s = this.store.data;
     this.ctx = { engine: this.engine, assets: this.assets, audio: this.audio, input: this.input, xr: this.xr, vfx: this.vfx, store: this.store, hud: this.hud, settings: s.settings };
     this.applySettings(false);
-    // owner-supplied interface art: a logo replaces the lettered wordmark, key art sits behind the loading bar
-    const logo = this.assets.ui('logo'); if (logo) void trimmed(logo).then((u) => { this.menuDom.logoUrl = u; this.menuDom.render(); }); const art = this.assets.ui('key-art'); if (art) { this.loadingEl.style.backgroundImage = `linear-gradient(rgba(3,5,9,0.72), rgba(3,5,9,0.9)), url("${art}")`; this.loadingEl.style.backgroundSize = 'cover'; this.loadingEl.style.backgroundPosition = 'center'; }
+    // Retain the supplied logo on secondary screens.
+    const logo = this.assets.ui('logo'); if (logo) void trimmed(logo).then((u) => { this.menuDom.logoUrl = u; this.menuDom.render(); });
     this.engine.renderer.setAnimationLoop((t) => this.frame(t));
     await Promise.all([this.assets.load([...MenuScene.assets(s.settings.skin), 'hands'], (d, n) => this.progress(d / n)), (document as any).fonts?.ready ?? Promise.resolve()]);
     this.xr.attachGloves(this.assets);
@@ -82,15 +83,15 @@ export class App {
     const q = new URLSearchParams(location.search), play = q.get('play');
     this.showMenuScene();
     if (play) { const [track, id] = play.split(':'); if (this.playTier(track, Number(id))) { s.seenSplash = true; return; } }
-    this.splash = new Splash(this.ctx, this.ui, this.menuScene!, !s.seenSplash && !q.has('nosplash'), () => { this.splash = null; s.seenSplash = true; this.store.save(); this.enterMenu(); });
-    this.state = 'splash';
+    // Go straight to the playable concourse. The classic cinematic stays available in Settings.
+    this.enterMenu();
   }
   private progress(k: number) { (this.loadingEl.querySelector('i') as HTMLElement).style.width = Math.round(k * 100) + '%'; }
   note(text: string, ms = 5000) { this.noteEl?.remove(); const n = (this.noteEl = document.createElement('div')); n.className = 'note'; n.textContent = text; this.ui.appendChild(n); setTimeout(() => n.remove(), ms); this.hud.subtitle(text); }
 
   applySettings(save = true) {
     const s = this.store.data.settings; this.ctx.settings = s; this.engine.applySettings(s); this.audio.applySettings(s); this.input.setSettings(s); this.xr.setSettings(s);
-    this.hud.mapPlace = s.vr.map ?? 'left'; this.hud.subtitles = s.subtitles; this.hud.threatShapes = s.threatShapes; this.vfx.flashes = !s.reducedFlashes; this.engine.reducedFlashes = s.reducedFlashes; document.body.classList.toggle('reduced-flashes', s.reducedFlashes);
+    this.hud.mapPlace = s.vr.map ?? 'left'; this.hud.subtitles = s.subtitles; this.hud.threatShapes = s.threatShapes; this.hud.reducedFlashes = s.reducedFlashes; this.vfx.flashes = !s.reducedFlashes; this.engine.reducedFlashes = s.reducedFlashes; document.body.classList.toggle('reduced-flashes', s.reducedFlashes);
     if (save) this.store.save();
   }
 
@@ -102,12 +103,20 @@ export class App {
   }
   toMenu(modeSelect = false) {
     this.session?.dispose(); this.session = null; this.engine.derez = this.engine.derezTarget = 0; this.menuScene = null; this.showMenuScene();
-    this.enterMenu(modeSelect && this.current?.tier.mode !== 'discs'); this.store.save();
+    const trials = modeSelect && this.current?.trial !== undefined;
+    this.enterMenu(modeSelect && !trials && this.current?.tier.mode !== 'discs');
+    if (trials) this.menu.open(() => trialsScreen(this));
+    this.store.save();
   }
   replaySplash() { this.menu.close(); if (this.menuScene) this.menuScene.calm = false; this.splash = new Splash(this.ctx, this.ui, this.menuScene!, true, () => { this.splash = null; this.enterMenu(); }); this.state = 'splash'; }
 
   /** Starts the next unlocked tier of a track (or its briefing). */
   playNext(track: TrackId) { const list = TRACKS[track].tiers, n = unlockedCount(this.store.data, track); this.startTier(track, list[Math.min(n, list.length) - 1]); }
+  startTrial(index: number, carried = 0) {
+    const tier = TRIALS[index], track = tier.mode === 'discs' ? 'discs' : 'cycles';
+    this.current = { track, tier, stage: 0, stagePoints: 0, salt: 0, trial: index, carried };
+    this.menu.open(() => briefingScreen(this, track, tier, index));
+  }
   startTier(track: TrackId, tier: TierDefinition) { this.current = { track, tier, stage: 0, stagePoints: 0, salt: 0 }; this.menu.open(() => briefingScreen(this, track, tier)); }
   startEndless(mode: GameMode, wave = 1, seed = hashSeed(Date.now(), Math.random()), score = 0) {
     const tier = endlessTier(mode, wave, seed); this.current = { track: 'endless', tier, stage: 0, stagePoints: 0, salt: seed, endless: { mode, wave, seed, score } };
@@ -129,7 +138,7 @@ export class App {
       try { this.session = createSession(this.ctx, c.tier, diff, c.salt, c.stage); } catch (e) { console.error(e); this.note('This tier failed to initialise. Returning to the command centre.'); this.loadingEl.style.display = 'none'; this.toMenu(); return; }
       this.prewarm();
       this.loadingEl.style.display = 'none'; this.state = 'play'; this.playClock = 0;
-      if (c.track !== 'endless') { this.store.data.last = { game: c.tier.mode === 'discs' ? 'discs' : 'cycles', track: c.track, tier: c.tier.id }; this.store.save(); }
+      if (c.trial === undefined && c.track !== 'endless') { this.store.data.last = { game: c.tier.mode === 'discs' ? 'discs' : 'cycles', track: c.track, tier: c.tier.id }; this.store.save(); }
       if (this.assets.errors.length) this.note('Some assets failed to load; placeholders are in use.');
     });
   }
@@ -151,7 +160,18 @@ export class App {
     const c = this.current!, ses = this.session!, r = ses.result!, st = this.store, data = st.data, diff = data.settings.difficulty, tier = c.tier;
     // the loss derez is pinned near full at the end of the outro: dissolve it away so the results read clearly
     this.engine.derezTo(0, 1.6);
-    this.state = 'results'; this.hud.show(null); this.input.setPointerLock(false); data.totals.playSeconds += this.playClock;
+    this.state = 'results'; this.hud.show(null); this.input.setPointerLock(false);
+    if (c.trial !== undefined) {
+      const i = c.trial, total = (c.carried ?? 0) + r.score, next = TRIALS[i + 1];
+      this.menu.reset(() => resultsScreen(this, r, {
+        kicker: `Eclipse Trials · ${i + 1} / ${TRIALS.length}`, unlocks: [], best: 0,
+        extra: [],
+        next: r.won && next ? () => { this.toMenu(true); this.startTrial(i + 1, total); } : null,
+        nextLabel: 'Next trial', nextSub: next?.name,
+      }));
+      return;
+    }
+    data.totals.playSeconds += this.playClock;
     const stages = Number(tier.params.stages ?? 1); let won = r.won; const extra: [string, string][] = []; let score = r.score, next: (() => void) | null = null, nextLabel = '', nextSub = '', kicker = c.track === 'endless' ? `Endless · wave ${c.endless!.wave}` : `${TRACKS[c.track].label} · tier ${tier.id}`;
     // multi-stage championships: placement points accumulate across stages
     if (tier.mode === 'cycle-race' && stages > 1) {
@@ -189,7 +209,7 @@ export class App {
     const xr = this.xr.presenting; this.input.xr = xr ? this.xr.actions : this.qaActions;
     const a = this.input.update(dt);
     if (this.state === 'splash') this.splash?.update(dt, a);
-    else if (this.state === 'menu') { this.menuScene?.update(dt); if (xr) this.xr.update(dt, true); this.menu.handle(a); }
+    else if (this.state === 'menu') { if (xr || this.menu.screen?.layout !== 'home') this.menuScene?.update(dt); if (xr) this.xr.update(dt, true); this.menu.handle(a); }
     else if (this.state === 'loading') { /* keep last frame */ }
     else if (this.state === 'play' && this.session) {
       this.playClock += dt;
@@ -198,7 +218,8 @@ export class App {
     } else if (this.state === 'paused') { if (xr) this.xr.update(dt, false); this.menu.handle(a); if (a.pause) this.resume(); }
     else if (this.state === 'results' && this.session) { this.session.update(dt, a); this.menu.handle(a); }
     this.vr.showInput = this.state === 'paused'; this.vr.update(dt, this.state === 'play');
-    this.engine.render(dt);
+    // Full-screen desktop artwork covers WebGL. Keep input responsive without drawing a hidden world.
+    if (xr || !(this.state === 'boot' || this.state === 'loading' || this.menu.screen?.layout === 'home')) this.engine.render(dt);
   }
   // Keep the user's quality selection while adapting distant models and effects to sustained load.
   private desktopDetail() {
@@ -208,7 +229,7 @@ export class App {
   }
   private slowT = 0; private fastT = 0; perf = 0;
   private govern(dt: number) {
-    if (this.state === 'loading' || document.hidden) return;
+    if (this.state !== 'play' || document.hidden) return;
     if (!this.xr.presenting) {
       // Isolated hitches decay. Require sustained headroom before bringing detail back.
       if (dt > 1 / 48) {

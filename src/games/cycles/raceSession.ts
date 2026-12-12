@@ -1,9 +1,10 @@
+import { eventLabel } from '../../progression/types';
 import * as THREE from 'three';
 import { BaseSession, ctl, fmtTime, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
 import type { SimEvent } from '../../engine/events';
 import { CITY_PANO, tuneEmissive } from '../../engine/assets';
-import { TONE, edgeBlock, gridFloor, hardlight, lights, skyDome, suppliedSky, skyline, theme, type Theme } from '../../engine/env';
+import { CITY_REFLECTION, TONE, edgeBlock, gridFloor, hardlight, lights, skyDome, suppliedSky, skyline, theme, type Theme } from '../../engine/env';
 import { Ribbon } from '../../engine/vfx';
 import { Ambient } from '../../engine/ambient';
 import { Carrier, Drones, Patrol } from '../../engine/patrol';
@@ -73,9 +74,11 @@ export class RaceSession extends BaseSession {
     this.carrier = new Carrier(ctx.assets, th.accent, { cx, cz, offset: R + 160, alt: minY + (tier.environment === 'outlands' ? 140 : 78), heading: 0.7, len: R * 2 + 1500, key: tier.environment === 'outlands' ? 'hauler' : 'recognizer', speed: tier.environment === 'outlands' ? 7 : 9 }); W.add(this.carrier.group);
     const ground = gridFloor(6000, th, 10, { sky, fade: 1400, glow: 0.5 }); ground.position.set(cx, groundY, cz); W.add(ground); this.timed.push(ground.material as THREE.ShaderMaterial);
     // road ribbon: real geometry matching the simulated width exactly
-    const road = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uLine: { value: new THREE.Color(th.accent) }, uAcc: { value: new THREE.Color(th.accent2) }, uTime: { value: 0 }, uW: { value: t.width } },
+    const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
+    const road = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: skyUniforms.uPano.value ? { REFLECT_CITY: 1 } : {}, uniforms: { ...skyUniforms, uLine: { value: new THREE.Color(th.accent) }, uAcc: { value: new THREE.Color(th.accent2) }, uTime: { value: 0 }, uW: { value: t.width } },
       vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `uniform vec3 uLine, uAcc; uniform float uTime, uW; varying vec2 vUv; varying vec3 vW;
+      fragmentShader: `${CITY_REFLECTION}
+      uniform vec3 uLine, uAcc; uniform float uTime, uW; varying vec2 vUv; varying vec3 vW;
         void main(){ float x = (vUv.x - 0.5) * uW, v = vUv.y; float aw = fwidth(x) * 1.5;
           float edge = smoothstep(uW * 0.5 - 0.55, uW * 0.5 - 0.25, abs(x)); float lane = 1.0 - smoothstep(0.06, 0.06 + aw, abs(abs(x) - uW * 0.25));
           float dash = (1.0 - smoothstep(0.09, 0.09 + aw, abs(x))) * step(0.5, fract(v / 8.0)); float bar = 1.0 - smoothstep(0.03, 0.03 + fwidth(v) * 1.5, abs(fract(v / 16.0) - 0.5) * 16.0);
@@ -85,6 +88,11 @@ export class RaceSession extends BaseSession {
           float run = smoothstep(0.86, 1.0, fract(v / 70.0 - uTime * 1.15)) + 0.6 * smoothstep(0.93, 1.0, fract(v / 23.0 - uTime * 2.3));
           vec3 col = vec3(0.012, 0.016, 0.026) + uLine * (edge * (1.6 + run * 1.6) + lane * (0.3 + run * 0.5) * fade + bar * 0.06 * fade) + vec3(0.85) * dash * 0.5 * fade + vec3(1.0) * start * 0.7;
           vec3 vd = normalize(cameraPosition - vW); col += uLine * pow(1.0 - max(vd.y, 0.0), 6.0) * 0.08;
+          #ifdef REFLECT_CITY
+          vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
+          vec3 reflected = -reflect(-vd, n);
+          col += reflection(vec3(reflected.x, abs(reflected.y), reflected.z)) * (0.16 + 0.22 * (1.0 - abs(dot(vd, n)))) * fade;
+          #endif
           gl_FragColor = vec4(col, 1.0); ${TONE} }` });
     W.add(new THREE.Mesh(ribbonGeo(t, -hw, hw, 0, 0), road)); this.timed.push(road);
     const under = new THREE.Mesh(ribbonGeo(t, -hw - 0.6, hw + 0.6, -0.35, -0.35), new THREE.MeshStandardMaterial({ color: 0x06080d, roughness: 0.4, metalness: 0.8, side: THREE.DoubleSide })); W.add(under);
@@ -110,9 +118,11 @@ export class RaceSession extends BaseSession {
       const fill = new THREE.MeshBasicMaterial({ color: GATE, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }); g.add(new THREE.Mesh(new THREE.CircleGeometry(r - 0.1, 48), fill));
       const chev = new THREE.Shape(); chev.moveTo(0, 0); chev.lineTo(-0.42, 0.5); chev.lineTo(-0.22, 0.5); chev.lineTo(0, 0.24); chev.lineTo(0.22, 0.5); chev.lineTo(0.42, 0.5); chev.closePath();
       const cg = new THREE.ShapeGeometry(chev); cg.translate(0, r - 0.85, 0); const cm = new THREE.MeshBasicMaterial({ color: GATE, side: THREE.DoubleSide });
-      for (let k = 0; k < 8; k++) { const m = new THREE.Mesh(cg, cm); m.rotation.z = (k / 8) * Math.PI * 2; spin.add(m); } g.add(spin);
+      for (let k = 0; k < 8; k++) { const m = new THREE.Mesh(cg, cm); m.rotation.z = (k / 8) * Math.PI * 2; spin.add(m); } g.add(mergeStatic(spin));
       // two feet on the road so it stands, not floats
-      for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.2, 0.5), new THREE.MeshStandardMaterial({ color: 0x0a0d12, metalness: 0.9, roughness: 0.3 })); leg.position.set(sx * r * 0.62, -r * 0.82, 0); g.add(leg); }
+      const legs = new THREE.Group(), metal = new THREE.MeshStandardMaterial({ color: 0x0a0d12, metalness: 0.9, roughness: 0.3 });
+      for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.2, 0.5), metal); leg.position.set(sx * r * 0.62, -r * 0.82, 0); legs.add(leg); }
+      g.add(mergeStatic(legs));
       const i = wrapIdx(t, gt.idx); g.position.set(t.x[i] - t.tz[i] * gt.d, t.y[i] + r + 0.35, t.z[i] + t.tx[i] * gt.d); g.rotation.y = Math.atan2(t.tx[i], t.tz[i]);
       W.add(g); this.gv.push({ g, spin, fill });
     }
@@ -141,7 +151,7 @@ export class RaceSession extends BaseSession {
     W.add(ctx.vfx.group); ctx.vfx.clear(); eng.setWorld(W); eng.scene.fog = this.fog;
     ctx.hud.show('race'); ctx.audio.playMusic('race'); ctx.audio.ambience(tier.environment); ctx.audio.intensity = 0.3; ctx.audio.setCrowdBed(0);
     const stages = Number(tier.params.stages ?? 1);
-    ctx.hud.banner(`TIER ${tier.endless ? '∞' : String(tier.id).padStart(2, '0')} — ${tier.name.toUpperCase()}${stages > 1 ? ` · STAGE ${stage + 1}/${stages}` : ''}`, `${FORMAT_LABEL[cfg.format]} — ${this.goal()}`, this.introDur * 1000 - 400);
+    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}${stages > 1 ? ` · STAGE ${stage + 1}/${stages}` : ''}`, `${FORMAT_LABEL[cfg.format]} — ${this.goal()}`, this.introDur * 1000 - 400);
     ctx.xr.discGesture = sim.discsOn; this.cv[sim.racers.indexOf(sim.player)].prepareCockpit(); this.camYaw = this.yawPrev = sim.player.h; this.view(0, 1, ctx.input.actions); this.start = new StartSequence(ctx, this.cv, this.colors, sim.racers.indexOf(sim.player));
   }
   private goal() { const c = this.sim.cfg; return c.format === 'timetrial' ? `beat ${fmtTime(this.sim.parTime)}` : c.format === 'pursuit' ? 'catch the runner before it finishes' : c.format === 'gauntlet' ? 'finish with integrity remaining' : c.format === 'elimination' ? 'last place is cut at intervals — survive' : `finish in the top ${c.passPlace}`; }

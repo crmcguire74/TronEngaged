@@ -36,6 +36,7 @@ export class AudioEngine {
   private buf = new Map<string, AudioBuffer>(); private fetching = false; private voiceBus!: GainNode;
   private mus: { src: AudioBufferSourceNode; g: GainNode; f: BiquadFilterNode; key: string } | null = null;
   private engS: { src: AudioBufferSourceNode; g: GainNode } | null = null; private bedS: { src: AudioBufferSourceNode; g: GainNode } | null = null; private cheerS: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+  private requestMusic: () => void = () => {};
   private loadSamples() {
     if (this.fetching || !this.ctx) return; this.fetching = true; const c = this.ctx;
     const load = (k: string, f: string) => fetch(AUDIO_BASE + f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((b) => c.decodeAudioData(b)).then((a) => {
@@ -45,15 +46,38 @@ export class AudioEngine {
     // Owner-supplied files (see assets/ASSET-GUIDE.md): the file name without its extension is the key, and a supplied
     // file always wins over a built-in clip with the same key. `sfx_<effect>[_2…]` replaces a synthesised effect,
     // `vo_<caption_in_snake_case>` voices a caption, `mus_<track>` is a music bed, `amb_<environment>` an ambience loop.
-    const builtIn = () => { for (const [k, f] of Object.entries(SAMPLES)) if (!this.buf.has(k) && !this.supplied.has(k)) void load(k, f); };
-    void fetch(AUDIO_BASE + '../dropins.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
-      // a supplied file that shares a built-in clip's name (any extension) takes that clip's place
-      const known = new Set(Object.values(SAMPLES)), alias: Record<string, string> = {}; for (const [k, f] of Object.entries(SAMPLES)) alias[f.replace(/\.[^.]+$/, '').toLowerCase()] = k;
-      for (const f of (d?.audio ?? []) as string[]) { if (known.has(f)) continue; const base = f.replace(/\.[^.]+$/, '').toLowerCase(), k = alias[base] ?? base; this.supplied.add(k); void load(k, f); }
-      builtIn();
-    }).catch(builtIn);
+    const prepare = (files: string[]) => {
+      const clips = new Map(Object.entries(SAMPLES));
+      const alias = new Map(Object.entries(SAMPLES).map(([k, f]) => [f.replace(/\.[^.]+$/, '').toLowerCase(), k]));
+      for (const f of files) {
+        const base = f.replace(/\.[^.]+$/, '').toLowerCase();
+        clips.set(alias.get(base) ?? base, f);
+      }
+      // Long music beds cost tens of MB each once decoded. Only fetch the active score.
+      const requested = new Set<string>();
+      this.requestMusic = () => {
+        if (!this.trackId) return;
+        const preferred = 'mus_' + this.trackId, fallback = this.trackId === 'menu' ? 'mus_hub' : 'mus_combat';
+        const key = clips.has(preferred) ? preferred : fallback;
+        if (requested.has(key)) return;
+        requested.add(key);
+        void load(key, clips.get(key)!).then(() => {
+          if (!this.buf.has(key) && !requested.has(fallback)) {
+            requested.add(fallback);
+            return load(fallback, clips.get(fallback)!);
+          }
+        });
+      };
+      this.requestMusic();
+      // Bound simultaneous downloads and decodes so game models still have network and CPU headroom.
+      const effects = [...clips].filter(([k]) => !k.startsWith('mus_')).values();
+      const worker = async () => { for (const [k, f] of effects) await load(k, f); };
+      for (let i = 0; i < 3; i++) void worker();
+    };
+    void fetch(AUDIO_BASE + '../dropins.json').then(r => r.ok ? r.json() : null)
+      .then(d => prepare(d?.audio ?? [])).catch(() => prepare([]));
   }
-  private supplied = new Set<string>(); private ambWant = ''; private ambS: { src: AudioBufferSourceNode; g: GainNode; key: string } | null = null;
+  private ambWant = ''; private ambS: { src: AudioBufferSourceNode; g: GainNode; key: string } | null = null;
   /** Background ambience for an environment: plays `amb_<environment>` on a loop if the owner has supplied one. */
   ambience(env: string) {
     this.ambWant = env; const c = this.ctx, key = 'amb_' + env; if (!c || this.ambS?.key === key) return;
@@ -278,7 +302,7 @@ export class AudioEngine {
   }
 
   // ------------------------------------------------------------ adaptive music
-  playMusic(id: string) { if (id === this.trackId) return; this.trackId = id; this.track = TRACKS[id] ?? null; this.step = 0; if (this.ctx) this.nextT = this.ctx.currentTime + 0.1; this.startMusicSample(); if (this.mus) this.track = null; }
+  playMusic(id: string) { if (id === this.trackId) return; this.trackId = id; this.requestMusic(); this.track = TRACKS[id] ?? null; this.step = 0; if (this.ctx) this.nextT = this.ctx.currentTime + 0.1; this.startMusicSample(); if (this.mus) this.track = null; }
   stopMusic() { this.trackId = ''; this.track = null; if (this.mus && this.ctx) { const o = this.mus; this.mus = null; o.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4); setTimeout(() => { try { o.src.stop(); } catch { /* stopped */ } }, 2000); } }
   private schedule() {
     const c = this.ctx, tr = this.track; if (!c || c.state !== 'running') return;

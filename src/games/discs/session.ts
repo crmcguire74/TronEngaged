@@ -1,3 +1,6 @@
+import { eventLabel } from '../../progression/types';
+import { concourse } from '../../engine/concourse';
+import { mergeStatic } from '../../engine/merge';
 import * as THREE from 'three';
 import { BaseSession, ctl, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
@@ -155,7 +158,6 @@ export class DiscSession extends BaseSession {
     this.sim = new DiscSim(buildDiscConfig(tier, diff, seedSalt)); this.th = theme(tier.environment);
     this.totalEnemies = this.sim.enemiesRemaining(); this.lastHp = this.sim.player.hp; this.early = !tier.endless && tier.id <= 4; ctx.hud.vrMode = 'belt';
     const A = this.sim.cfg.arena, W = this.world, th = this.th, eng = ctx.engine;
-    eng.scene.fog = new THREE.FogExp2(th.fog, th.fogDensity);
     // alternate arenas sit under the supplied domed-city panorama instead of the original stadium sphere
     const city = ['vertical-chamber', 'fractured-lattice', 'grand-colosseum'].includes(tier.environment);
     this.sky = suppliedSky(th, ctx.assets, tier.environment) ?? (city ? skyDome(th, ctx.assets.texture(CITY_PANO.dome), 1500, { lo: -34, hi: 52, gain: 0.6, mix: 0.9, tint: 0.6 }) : skyDome(th, ctx.assets.texture(PANORAMA))); W.add(this.sky); this.timed.push(this.sky.material as THREE.ShaderMaterial);
@@ -164,19 +166,24 @@ export class DiscSession extends BaseSession {
     this.floor = gridFloor(220, th, 3, { sky: this.sky, fade: 120, glow: 0.4 }); this.floor.position.y = A.floor; W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
     // chamber: translucent hardlight walls on a structural frame — every ricochet surface is real, visible geometry
     const H = A.ceiling - A.floor, side = 2 * A.radius * Math.tan(Math.PI / A.sides), R = A.radius;
+    const frame = new THREE.Group(), m = hardlight(th.accent, 0.5, 1.2, 0.01);
+    this.wallMats.push(m); this.timed.push(m);
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x070a11, roughness: 0.32, metalness: 0.85 });
     const trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent).multiplyScalar(1.8) });
     for (let i = 0; i < A.sides; i++) {
-      const a = ((i + 0.5) / A.sides) * Math.PI * 2, m = hardlight(th.accent, 0.5, 1.2, 0.01); this.wallMats.push(m); this.timed.push(m);
-      const wall = new THREE.Mesh(new THREE.PlaneGeometry(side, H), m); wall.position.set(Math.cos(a) * R, A.floor + H / 2, Math.sin(a) * R); wall.lookAt(0, wall.position.y, 0); W.add(wall);
+      const a = ((i + 0.5) / A.sides) * Math.PI * 2;
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(side, H), m); wall.position.set(Math.cos(a) * R, A.floor + H / 2, Math.sin(a) * R); wall.lookAt(0, wall.position.y, 0); frame.add(wall);
       const ca = (i / A.sides) * Math.PI * 2, cr = R / Math.cos(Math.PI / A.sides);
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.9, H + 6, 0.9), frameMat); post.position.set(Math.cos(ca) * cr, A.floor + H / 2, Math.sin(ca) * cr); post.rotation.y = -ca; W.add(post);
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, H, 0.08), trim); strip.position.set(Math.cos(ca) * (cr - 0.5), A.floor + H / 2, Math.sin(ca) * (cr - 0.5)); W.add(strip);
-      for (const [y, t] of [[A.ceiling, 0.5], [A.floor + 0.2, 0.3], [2.5, 0.12]] as const) { const beam = new THREE.Mesh(new THREE.BoxGeometry(side + 0.6, t, 0.5), y === 2.5 ? trim : frameMat); beam.position.set(Math.cos(a) * (R + 0.2), y, Math.sin(a) * (R + 0.2)); beam.lookAt(0, y, 0); W.add(beam); }
+      // Leave a sight line to the illuminated axis through the rear corner.
+      const rear = Math.abs(Math.sin(ca) + 1) < 1e-4;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(rear ? 0.16 : 0.9, H + 6, 0.9), rear ? trim : frameMat); post.position.set(Math.cos(ca) * cr, A.floor + H / 2, Math.sin(ca) * cr); post.rotation.y = -ca; frame.add(post);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, H, 0.08), trim); strip.position.set(Math.cos(ca) * (cr - 0.5), A.floor + H / 2, Math.sin(ca) * (cr - 0.5)); frame.add(strip);
+      for (const [y, t] of [[A.ceiling, 0.5], [A.floor + 0.2, 0.3], [2.5, 0.12]] as const) { const beam = new THREE.Mesh(new THREE.BoxGeometry(side + 0.6, t, 0.5), y === 2.5 ? trim : frameMat); beam.position.set(Math.cos(a) * (R + 0.2), y, Math.sin(a) * (R + 0.2)); beam.lookAt(0, y, 0); frame.add(beam); }
     }
     // ceiling halo and light shafts
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(R * 0.55, 0.22, 8, A.sides * 8), trim); halo.rotation.x = Math.PI / 2; halo.position.y = A.ceiling - 0.6; W.add(halo);
-    const halo2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.2, 0.12, 8, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.6) })); halo2.rotation.x = Math.PI / 2; halo2.position.y = A.ceiling - 0.4; W.add(halo2);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(R * 0.55, 0.22, 8, A.sides * 8), trim); halo.rotation.x = Math.PI / 2; halo.position.y = A.ceiling - 0.6; frame.add(halo);
+    const halo2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.2, 0.12, 8, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.6) })); halo2.rotation.x = Math.PI / 2; halo2.position.y = A.ceiling - 0.4; frame.add(halo2);
+    W.add(mergeStatic(frame), concourse(R, A.floor, th.accent));
     // outer stadium: supplied coliseum shell + audience lights behind the hardlight walls
     if (ctx.assets.has('coliseum')) { const c = ctx.assets.instance('coliseum').root; c.scale.setScalar(0.42); c.position.y = A.floor - 3; c.traverse((o: any) => { if (o.isMesh) { o.castShadow = false; } }); W.add(c); }
     this.crowd = new Crowd(R + 7, -1, 9, 150, th, A.sides); W.add(this.crowd.mesh);
@@ -205,10 +212,11 @@ export class DiscSession extends BaseSession {
     this.ambient = new Ambient(th, { cx: 0, cz: 0, groundY: A.floor, rMin: 55, rMax: 150, hMin: 25, hMax: 70, seed: tier.id * 37, xr: ctx.xr.presenting, quality: ctx.settings.quality }); W.add(this.ambient.group);
     W.add(ctx.vfx.group); ctx.vfx.clear();
     eng.setWorld(W);
+    eng.scene.fog = new THREE.FogExp2(th.fog, th.fogDensity);
     ctx.hud.show('discs'); ctx.input.setPointerLock(true);
     ctx.audio.playMusic(tier.boss ? 'boss' : 'discs'); ctx.audio.ambience(tier.environment); ctx.audio.intensity = 0.3; ctx.audio.setCrowdBed(0.015);
     this.introDur = tier.boss ? 5.5 : 4.2; this.outroDur = tier.boss ? 4.2 : 3.2;
-    ctx.hud.banner(`TIER ${tier.endless ? '∞' : String(tier.id).padStart(2, '0')} — ${tier.name.toUpperCase()}`, tier.brief, this.introDur * 1000 - 400); if (tier.boss) ctx.audio.say('Warning. Prime opponent detected.'); if (tier.boss) setTimeout(() => ctx.audio.vo('final_round'), 1400);
+    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}`, tier.brief, this.introDur * 1000 - 400); if (tier.boss) ctx.audio.say('Warning. Prime opponent detected.'); if (tier.boss) setTimeout(() => ctx.audio.vo('final_round'), 1400);
     if (tier.boss) ctx.audio.sfx('boss');
     this.view(0, 1, ctx.input.actions);
   }

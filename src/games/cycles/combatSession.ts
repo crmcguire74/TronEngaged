@@ -1,3 +1,5 @@
+import { eventLabel } from '../../progression/types';
+import { concourse } from '../../engine/concourse';
 import * as THREE from 'three';
 import { mergeStatic } from '../../engine/merge';
 import { BaseSession, ctl, type Ctx, type SessionResult } from '../../app/context';
@@ -32,7 +34,6 @@ export class CombatSession extends BaseSession {
     super(ctx, tier, diff); this.introDur = CYCLE_INTRO;
     const sim = (this.sim = new CombatSim(buildCombatConfig(tier, diff, salt))); const th = (this.th = theme(tier.environment)), W = this.world, H = sim.half0, eng = ctx.engine;
     this.cockpit = ctx.settings.cycleCamera === 'cockpit'; this.vrFirst = ctx.settings.vr.cycleView !== 'chase'; this.early = !tier.endless && tier.id <= 5;
-    eng.scene.fog = new THREE.FogExp2(th.fog, th.fogDensity * (ctx.xr.presenting ? 1.5 : 1));
     // far backdrop: the supplied city panorama, kept dim so riders and walls stay the brightest things in view
     const sky = suppliedSky(th, ctx.assets, tier.environment) ?? skyDome(th, ctx.assets.texture(CITY_PANO.arteries), 1500, { lo: -28, hi: 42, gain: ctx.xr.presenting ? 0.4 : 0.5, mix: 0.92, tint: 0.7 }); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
     // the floor outside the arena is dropped and dimmed so the play space reads as a bounded deck
@@ -42,6 +43,7 @@ export class CombatSession extends BaseSession {
     for (let i = 0; i < 4; i++) { const m = boundaryWall(th.accent, H * 2, 9); this.timed.push(m); const w = new THREE.Mesh(new THREE.PlaneGeometry(1, 9), m); w.rotation.y = i >= 2 ? Math.PI / 2 : 0; W.add(w); this.walls.push(w); }
     // the grid sits in a stadium: grandstand modules along each side, a pylon at each corner (scripts/blender/build_arena_kit.py)
     this.buildStadium(H);
+    W.add(concourse(H * 1.18, -5, th.accent));
     // patrol skimmers circle above the stadium, sweeping the grid with searchlights
     this.patrol = new Patrol(ctx.assets, { cx: 0, cz: 0, radius: H * 1.1 + 20, height: 48, floorY: 0, count: ctx.settings.quality === 'low' ? 2 : 3, color: th.accent }); W.add(this.patrol.group);
     this.drones = new Drones(ctx.assets, 2, th.accent); W.add(this.drones.group);
@@ -72,8 +74,9 @@ export class CombatSession extends BaseSession {
     for (const d of sim.decks) sets.add(this.deckMesh(d.x, d.z, d.hx, d.hz));
     W.add(mergeStatic(sets));
     W.add(ctx.vfx.group); ctx.vfx.clear(); eng.setWorld(W);
+    eng.scene.fog = new THREE.FogExp2(th.fog, th.fogDensity * (ctx.xr.presenting ? 1.5 : 1));
     ctx.hud.show('combat'); ctx.audio.playMusic('cycles'); ctx.audio.ambience(tier.environment); ctx.audio.intensity = 0.3; ctx.audio.setCrowdBed(this.crowd ? 0.02 : 0);
-    ctx.hud.banner(`TIER ${tier.endless ? '∞' : String(tier.id).padStart(2, '0')} — ${tier.name.toUpperCase()}`, tier.brief, this.introDur * 1000 - 400);
+    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}`, tier.brief, this.introDur * 1000 - 400);
     this.camYaw = yawOf(sim.player.dir); this.view(0, 1, ctx.input.actions); this.start = new StartSequence(ctx, this.cv, this.colors, 0);
   }
 

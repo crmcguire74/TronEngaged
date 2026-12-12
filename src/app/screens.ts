@@ -1,3 +1,4 @@
+import { CAMPAIGN_SIZE, TRIALS } from '../progression/trials';
 import type { App } from './app';
 import type { Item, Screen } from '../ui/menu';
 import { ACTION_LABELS, keyLabel } from '../input/input';
@@ -20,6 +21,7 @@ export function mainScreen(app: App): Screen {
   return {
     id: 'main', layout: 'home', kicker: 'TRON ENGAGED', title: 'Choose a game', noBack: true,
     items: [
+      { kind: 'button', label: 'Eclipse Trials', feature: true, sub: 'Sprint · Survival · Boss fight', tag: `${CAMPAIGN_SIZE} campaign tiers`, action: () => app.menu.open(() => trialsScreen(app)) },
       { kind: 'button', label: 'Disc Arena', sub: 'Throw, bank and parry across suspended platforms.', card: { done: done('discs'), total: TRACKS.discs.tiers.length, next: next('discs'), glyph: 'disc' }, action: () => app.playNext('discs') },
       { kind: 'button', label: 'Light Cycles', sub: 'Wall-laying combat and circuit racing.', card: { done: done('cycles'), total: TRACKS.cycles.tiers.length, next: next('cycles'), glyph: 'cycle' }, action: () => app.menu.open(() => cycleScreen(app)) },
       { kind: 'button', label: 'Tier select', link: true, action: () => app.menu.open(() => trackPick(app)) },
@@ -29,6 +31,18 @@ export function mainScreen(app: App): Screen {
       { kind: 'button', label: 'Credits', link: true, action: () => app.menu.open(() => creditsScreen()) },
     ],
     foot: `<span>${DIFFICULTIES[s.settings.difficulty].label} difficulty</span><span>${s.achievements.length} of ${ACHIEVEMENTS.length} achievements</span>`,
+  };
+}
+
+export function trialsScreen(app: App): Screen {
+  return {
+    id: 'trials', kicker: 'Arcade  /  Open to all', title: 'Eclipse Trials',
+    text: 'Start anywhere. Win to carry your score into the next trial. Loaned abilities apply here only. Campaign progress stays separate.',
+    items: [
+      ...TRIALS.map((tier, i) => ({ kind: 'button' as const, label: tier.name, sub: MODE_LABEL[tier.mode],
+        tag: ['Sprint', '30s survival', 'Boss'][i], action: () => app.startTrial(i) })),
+      difficultyItem(app), { kind: 'button', label: 'Back', action: () => app.menu.back() },
+    ],
   };
 }
 
@@ -67,7 +81,7 @@ export function tierScreen(app: App, track: TrackId): Screen {
 
 const difficultyItem = (app: App): Item => ({ kind: 'choice', label: 'Difficulty', get: () => app.store.data.settings.difficulty, set: (v) => { app.store.data.settings.difficulty = v as DifficultyId; app.applySettings(); }, options: DIFFICULTY_ORDER.map((d) => [d, DIFFICULTIES[d].label] as [string, string]) });
 
-export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefinition): Screen {
+export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefinition, trial?: number): Screen {
   t = withAbilities(t, app.store.data.unlocks);
   const mode = MODE_LABEL[t.mode]; const rows: [string, string][] = [['Mode', mode], ['Environment', t.environment.replace(/-/g, ' ')]];
   if (t.mode === 'discs') { const names = [t.enemies, ...(t.waves ?? [])].flat().map((e) => `${e.count > 1 ? e.count + '× ' : ''}${ARCHETYPES[e.type]?.label ?? e.type}`); rows.push(['Opposition', names.join(', ')]); }
@@ -77,8 +91,8 @@ export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefi
   if (t.modifiers.length) rows.push(['Modifiers', t.modifiers.join(', ').replace(/-/g, ' ')]);
   rows.push(['Score multiplier', '×' + (t.scoreMul * DIFFICULTIES[app.store.data.settings.difficulty].scoreMul).toFixed(2)]);
   // mastery goals, with the stars already earned on this tier
-  const goals = medalGoals(t), have = app.store.data.completed[tierKey(t)]?.stars ?? 0; goals.forEach((g, i) => rows.push([`${i < have ? '★' : '☆'} ${i + 1}`, g]));
-  return { id: 'brief', kicker: `${track === 'endless' ? 'Endless' : TRACKS[track].label} · Tier ${t.endless ? t.id - 1000 : String(t.id).padStart(2, '0')}`, title: t.name, text: t.brief,
+  const goals = trial === undefined ? medalGoals(t) : [], have = app.store.data.completed[tierKey(t)]?.stars ?? 0; goals.forEach((g, i) => rows.push([`${i < have ? '★' : '☆'} ${i + 1}`, g]));
+  return { id: 'brief', kicker: trial !== undefined ? `Eclipse Trials · ${trial + 1} / ${TRIALS.length}` : `${track === 'endless' ? 'Endless' : TRACKS[track].label} · Tier ${t.endless ? t.id - 1000 : String(t.id).padStart(2, '0')}`, title: t.name, text: t.brief,
     items: [{ kind: 'button', label: 'Initialise', primary: true, sub: mode, action: () => app.launch() }, { kind: 'button', label: 'How to play', sub: 'Goal, controls and what this tier adds', action: () => app.menu.open(() => howToScreen(app, t)) }, difficultyItem(app), { kind: 'button', label: 'Back', action: () => app.menu.back() }], side: { title: 'Briefing', rows } };
 }
 
@@ -165,7 +179,7 @@ export function settingsScreen(app: App, inGame = false): Screen {
     { kind: 'slider', label: 'Movement speed', get: () => st.vr.moveSpeed, set: (v) => { st.vr.moveSpeed = v; ap(); }, min: 0.5, max: 1.5, step: 0.1, fmt: pct },
     { kind: 'slider', label: 'Height offset', get: () => st.vr.height, set: (v) => { st.vr.height = v; ap(); }, min: -0.5, max: 0.5, step: 0.05, fmt: (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + ' m' },
     { kind: 'choice', label: 'VR cycle view', get: () => st.vr.cycleView, set: (v) => { st.vr.cycleView = v as any; ap(); }, options: [['auto', 'Auto (chase in combat)'], ['chase', 'Chase'], ['cockpit', 'Cockpit']] });
-  if (!inGame) items.push({ kind: 'title', label: 'Data' }, { kind: 'button', label: 'Replay intro sequence', action: () => app.replaySplash() }, { kind: 'button', label: 'Reset all progress', sub: 'Clears tiers, scores and unlocks on this device', action: () => app.menu.open(() => ({ id: 'reset', kicker: 'Data', title: 'Reset progress?', text: 'This permanently erases saved tiers, scores, unlocks and settings on this device.', items: [{ kind: 'button', label: 'Cancel', primary: true, action: () => app.menu.back() }, { kind: 'button', label: 'Erase everything', action: () => { app.store.data = defaultSave(); app.store.data.seenSplash = true; app.applySettings(); app.menu.reset(() => mainScreen(app)); } }] })) });
+  if (!inGame) items.push({ kind: 'title', label: 'Data' }, { kind: 'button', label: 'Classic intro sequence', action: () => app.replaySplash() }, { kind: 'button', label: 'Reset all progress', sub: 'Clears tiers, scores and unlocks on this device', action: () => app.menu.open(() => ({ id: 'reset', kicker: 'Data', title: 'Reset progress?', text: 'This permanently erases saved tiers, scores, unlocks and settings on this device.', items: [{ kind: 'button', label: 'Cancel', primary: true, action: () => app.menu.back() }, { kind: 'button', label: 'Erase everything', action: () => { app.store.data = defaultSave(); app.store.data.seenSplash = true; app.applySettings(); app.menu.reset(() => mainScreen(app)); } }] })) });
   return { id: 'settings', kicker: 'Settings', title: 'System Configuration', items, dim: inGame };
 }
 
@@ -188,7 +202,7 @@ export function controlsScreen(app: App, inGame = false): Screen {
 export function pauseScreen(app: App): Screen {
   const st = app.store.data.settings, cyc = app.session?.mode !== 'discs', view = () => ((app.session as any)?.[app.xr.presenting ? 'vrFirst' : 'cockpit'] ? 'cockpit' : 'chase');
   return { id: 'pause', kicker: 'Paused', title: app.current?.tier.name ?? 'Paused', dim: true, back: () => app.resume(),
-    items: [{ kind: 'button', label: 'Resume', primary: true, action: () => app.resume() }, { kind: 'button', label: 'Restart tier', action: () => app.launch() }, ...(cyc ? [{ kind: 'choice' as const, label: 'Rider view', get: () => view(), set: (v: string) => { st.cycleCamera = v as 'chase' | 'cockpit'; st.vr.cycleView = v as 'chase' | 'cockpit'; const ses: any = app.session; if (ses) { ses.cockpit = v === 'cockpit'; ses.vrFirst = v === 'cockpit'; } app.store.save(); }, options: [['cockpit', 'Cockpit'], ['chase', 'Chase']] as [string, string][] }] : []),
+    items: [{ kind: 'button', label: 'Resume', primary: true, action: () => app.resume() }, { kind: 'button', label: app.current?.trial !== undefined ? 'Restart trial' : 'Restart tier', action: () => app.launch() }, ...(cyc ? [{ kind: 'choice' as const, label: 'Rider view', get: () => view(), set: (v: string) => { st.cycleCamera = v as 'chase' | 'cockpit'; st.vr.cycleView = v as 'chase' | 'cockpit'; const ses: any = app.session; if (ses) { ses.cockpit = v === 'cockpit'; ses.vrFirst = v === 'cockpit'; } app.store.save(); }, options: [['cockpit', 'Cockpit'], ['chase', 'Chase']] as [string, string][] }] : []),
       ...(cyc ? [mapItem(app)] : []),
       { kind: 'button', label: 'How to play', action: () => app.menu.open(() => howToScreen(app, app.current!.tier)) },
       { kind: 'button', label: 'Settings', action: () => app.menu.open(() => settingsScreen(app, true)) }, { kind: 'button', label: 'Quit to main menu', action: () => app.toMenu() }] };
@@ -197,10 +211,13 @@ export function pauseScreen(app: App): Screen {
 export function resultsScreen(app: App, r: SessionResult, info: { unlocks: string[]; next: (() => void) | null; nextLabel: string; nextSub?: string; extra: [string, string][]; best: number; kicker: string; medals?: Goal[] }): Screen {
   const items: Item[] = [];
   if (info.next) items.push({ kind: 'button', label: info.nextLabel, sub: info.nextSub, primary: true, action: info.next });
-  items.push({ kind: 'button', label: r.won ? 'Replay tier' : 'Retry', primary: !info.next, action: () => app.launch(true) }, { kind: 'button', label: 'Change mode', action: () => app.toMenu(true) }, { kind: 'button', label: 'Main menu', action: () => app.toMenu() });
+  items.push({ kind: 'button', label: r.won ? (app.current?.trial !== undefined ? 'Replay trial' : 'Replay tier') : 'Retry', primary: !info.next, action: () => app.launch(true) }, { kind: 'button', label: app.current?.trial !== undefined ? 'Choose trial' : 'Change mode', action: () => app.toMenu(true) }, { kind: 'button', label: 'Main menu', action: () => app.toMenu() });
   items.push({ kind: 'title', label: 'Score' }); for (const [l, v] of r.lines) items.push({ kind: 'row', label: l, value: (v >= 0 ? '+' : '') + v.toLocaleString() });
   items.push({ kind: 'row', label: 'Total', value: r.score.toLocaleString(), total: true });
+  if (app.current?.trial !== undefined) {
+    items.push({ kind: 'row', label: 'Run score', value: ((app.current.carried ?? 0) + r.score).toLocaleString(), total: true });
+  }
   if (info.medals?.length) { const n = info.medals.filter((g) => g.met).length; items.push({ kind: 'title', label: `Mastery  ${starText(n)}` }); for (const g of info.medals) items.push({ kind: 'row', label: g.label, value: g.met ? '★' : '☆' }); }
   return { id: 'results', kicker: info.kicker, head: { cls: r.won ? 'win' : 'lose', text: r.headline }, title: r.won ? r.detail : 'What happened', text: r.won ? undefined : r.detail, items, dim: true, wide: true, noBack: true, unlocks: info.unlocks,
-    side: { title: 'Run statistics', rows: [...r.stats, ...info.extra, ['Personal best', info.best ? info.best.toLocaleString() : '—']] } };
+    side: { title: 'Run statistics', rows: app.current?.trial !== undefined ? [...r.stats, ...info.extra] : [...r.stats, ...info.extra, ['Personal best', info.best ? info.best.toLocaleString() : '—']] } };
 }

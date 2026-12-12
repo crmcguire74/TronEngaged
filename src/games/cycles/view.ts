@@ -294,7 +294,10 @@ export class CycleView {
     c.traverse((o: any) => {
       if (!o.isMesh) return; o.castShadow = false; o.frustumCulled = false; const m = o.material, name = m?.name;
       // v5's display is a free-standing holographic pane; older cockpits set it behind dark glass, a little under full
-      if (name === 'Screen') { o.material = holo ? new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, toneMapped: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }) : new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, color: 0xb8c4cc, toneMapped: false }); o.renderOrder = 5; }
+      if (name === 'Screen') {
+        // The v5 screen pivots at its centre, with 15 cm of clearance to either dial.
+        if (holo) { o.scale.multiplyScalar(1.42); o.position.y += 0.014; }
+        o.material = holo ? new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, toneMapped: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }) : new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, color: 0xb8c4cc, toneMapped: false }); o.renderOrder = 5; }
       else if (name === 'Tyre') o.material = new THREE.MeshStandardMaterial({ name, color: 0x030405, metalness: 0.3, roughness: 0.38, envMapIntensity: 0.9 });
       else if (name === 'Trim') { m.color.setScalar(0); m.roughness = 0.6; m.envMapIntensity = 0; m.emissive = new THREE.Color(this.color); m.emissiveIntensity = TRIM_EMISSIVE; this.trims.push(m); }
       else if (name === 'Holo') { o.material = holoFrame(this.color); o.renderOrder = 4; }

@@ -145,6 +145,9 @@ export class Engine {
 
 export function disposeTree(root: THREE.Object3D) {
   root.traverse((o: any) => {
+    // Each SkeletonUtils instance owns its bone texture even when the source material is shared.
+    if (o.isSkinnedMesh) o.skeleton?.dispose();
+    if (o.isLight) o.shadow?.dispose();
     if (o.userData?.shared) return;
     if (!o.geometry?.userData?.shared) o.geometry?.dispose?.();
     if (o.isInstancedMesh) o.dispose();

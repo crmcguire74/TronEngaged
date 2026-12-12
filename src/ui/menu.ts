@@ -1,7 +1,7 @@
 import type { Actions } from '../input/input';
 
 export type Item =
-  | { kind: 'button'; label: string; sub?: string; tag?: string; action: () => void; disabled?: boolean; primary?: boolean;
+  | { kind: 'button'; label: string; sub?: string; tag?: string; action: () => void; disabled?: boolean; primary?: boolean; feature?: boolean;
       /** Home screen: a large game card with campaign progress. */ card?: { done: number; total: number; next: string; glyph: 'disc' | 'cycle' };
       /** Home screen: a quiet secondary link. */ link?: boolean }
   | { kind: 'toggle'; label: string; sub?: string; get: () => boolean; set: (v: boolean) => void }
@@ -15,7 +15,7 @@ export interface Screen {
   id: string; kicker: string; title: string; text?: string; items: Item[]; tiles?: Item[];
   side?: { title: string; text?: string; rows: [string, string][] }; foot?: string; wide?: boolean; dim?: boolean;
   head?: { cls: string; text: string }; unlocks?: string[]; back?: () => void; noBack?: boolean;
-  /** 'home' = two game cards over a row of links, instead of the standard list. */ layout?: 'home';
+  /** 'home' groups featured trials, campaign cards and secondary links. */ layout?: 'home';
 }
 const selectable = (i: Item) => i.kind !== 'row' && i.kind !== 'title' && !(i.kind === 'button' && i.disabled) && !(i.kind === 'tile' && i.state === 'locked');
 
@@ -51,9 +51,11 @@ export class Menu {
     if (!this.screen || this.listening) return;
     const it = this.all[this.focus], grid = it?.kind === 'tile';
     if (this.screen.layout === 'home') {
-      // cards sit side by side above the links: left/right walks the row, up/down switches row
-      const cards = this.all.filter((x) => x.kind === 'button' && x.card).length;
-      if (a.navX) this.move(a.navX); if (a.navY > 0 && this.focus < cards) this.setFocus(cards); else if (a.navY < 0 && this.focus >= cards) this.setFocus(0);
+      const firstCard = this.all.findIndex(x => x.kind === 'button' && x.card);
+      const firstLink = this.all.findIndex(x => x.kind === 'button' && x.link);
+      if (a.navX) this.move(a.navX);
+      if (a.navY > 0) this.setFocus(this.focus < firstCard ? firstCard : this.focus < firstLink ? firstLink : this.focus);
+      if (a.navY < 0) this.setFocus(this.focus >= firstLink ? firstCard : 0);
       if (a.confirm) this.activate(); return;
     }
     if (a.navY) { if (grid) this.moveGrid(a.navY * this.cols()); else this.move(a.navY); }
@@ -64,10 +66,6 @@ export class Menu {
   private moveGrid(d: number) { const all = this.all, n = this.screen!.items.length; let i = this.focus + d; if (i < n) { for (let k = n - 1; k >= 0; k--) if (selectable(all[k])) { i = k; break; } } i = Math.min(all.length - 1, Math.max(0, i)); if (selectable(all[i]) && i !== this.focus) { this.focus = i; this.onSound('uiMove'); this.onChange(); } }
 }
 
-const GLYPH = {
-  disc: '<svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><circle cx="24" cy="24" r="12.5"/><circle cx="24" cy="24" r="3.2" class="fill"/></svg>',
-  cycle: '<svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><circle cx="10" cy="31" r="7"/><circle cx="38" cy="31" r="7"/><path d="M10 31 L19 17 H33 L38 31 M19 17 L27 31 H10"/></svg>',
-};
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export function itemValue(it: Item): string {
   if (it.kind === 'toggle') return it.get() ? 'ON' : 'OFF';
@@ -104,13 +102,31 @@ export class MenuDom {
     const side = s.side ? `<aside class="m-side"><h3>${esc(s.side.title)}</h3>${s.side.text ? `<p>${esc(s.side.text)}</p>` : ''}${s.side.rows.map((x) => `<div class="m-row"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</aside>` : '';
     if (s.layout === 'home') {
       // each element carries its item's real position in the screen, whatever order the layout draws them in
-      const card = (it: Item) => { const i = s.items.indexOf(it); if (it.kind !== 'button' || !it.card) return ''; const c = it.card; return `<button class="card${i === m.focus ? ' focus' : ''}" data-i="${i}">${GLYPH[c.glyph]}<span class="card-count">${c.done} / ${c.total}</span><h2>${esc(it.label)}</h2><span class="card-sub">${esc(it.sub ?? '')}</span><span class="card-meter"><i style="width:${Math.max(1.5, (c.done / c.total) * 100).toFixed(1)}%"></i></span><span class="card-next"><span>Next</span><b>${esc(c.next)}</b><em>Play</em></span></button>`; };
+      const card = (it: Item) => {
+        if (it.kind !== 'button' || !it.card) return '';
+        const i = s.items.indexOf(it), c = it.card;
+        return `<button class="card art-${c.glyph}${i === m.focus ? ' focus' : ''}" data-i="${i}" title="${esc(it.sub ?? '')}">
+          <span class="card-art"></span><span class="card-count">${c.done} / ${c.total}</span>
+          <span class="card-name">${esc(it.label)}</span>
+          <span class="card-next">Play <b>›</b></span>
+          <span class="card-tier">${esc(c.next)}</span>
+        </button>`;
+      };
       const link = (it: Item) => { const i = s.items.indexOf(it); return it.kind === 'button' ? `<button class="link${i === m.focus ? ' focus' : ''}" data-i="${i}">${esc(it.label)}</button>` : ''; };
-      const cards = s.items.filter((x) => x.kind === 'button' && x.card), links = s.items.filter((x) => !(x.kind === 'button' && x.card));
+      const cards = s.items.filter((x) => x.kind === 'button' && x.card), links = s.items.filter((x) => x.kind === 'button' && x.link);
+      const feature = s.items.find(x => x.kind === 'button' && x.feature);
+      const event = feature?.kind === 'button' ? `
+        <button class="trial-banner${m.focus === s.items.indexOf(feature) ? ' focus' : ''}" data-i="${s.items.indexOf(feature)}">
+          <span><small>New  /  Arcade</small><b>${esc(feature.label)}</b>${esc(feature.sub ?? '')}</span>
+          <em aria-hidden="true">›</em>
+        </button>` : '';
       r.className = 'menu home';
-      r.innerHTML = `<header class="m-brand">${this.logo()}<div class="m-top">${this.topRight()}</div></header>
-        <section class="home-body"><div class="home-cards">${cards.map(card).join('')}</div><nav class="home-links">${links.map(link).join('')}</nav></section>
-        <footer class="m-foot">${s.foot ?? ''}</footer>`;
+      r.innerHTML = `<header class="m-brand"><div class="grid-brand"><i></i>Tron <strong>Engaged</strong></div><div class="m-top">${this.topRight()}</div></header>
+        <section class="home-body">
+          <div class="home-title"><h1>Enter<br>the <span>grid</span></h1>${event}</div>
+          <div class="home-cards">${cards.map(card).join('')}</div>
+        </section>
+        <nav class="home-links"><span>${feature?.kind === 'button' ? esc(feature.tag ?? '') : ''}</span>${links.map(link).join('')}</nav>`;
       this.bind(); return;
     }
     r.innerHTML = `<header class="m-brand">${this.logo()}<div class="m-top">${this.topRight()}</div></header>

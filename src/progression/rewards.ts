@@ -33,7 +33,7 @@ export const abilities = [
 export function withAbilities(t: TierDefinition, unlocks: readonly string[]): TierDefinition {
   // Leave original and seeded competition rules intact.
   if (t.endless || t.id <= ORIGINAL_TIERS) return t;
-  const perks = abilities.filter(a => a.discs === (t.mode === 'discs') && unlocks.includes('ability:' + a.id));
+  const perks = abilities.filter(a => a.discs === (t.mode === 'discs') && !t.modifiers.includes(a.id) && unlocks.includes('ability:' + a.id));
   return perks.length ? { ...t, modifiers: [...t.modifiers, ...perks.map(a => a.id)] } : t;
 }
 

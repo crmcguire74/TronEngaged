@@ -1,3 +1,4 @@
+import { concourse } from '../engine/concourse';
 import * as THREE from 'three';
 import type { Ctx } from '../app/context';
 import { gridFloor, lights, skyDome, suppliedSky, theme } from '../engine/env';
@@ -32,7 +33,7 @@ export class MenuScene {
     // close fly-bys for the cinematic
     ['cycle:azure', 'cycle:ember'].forEach((k, i) => { const inst = ctx.assets.instance(k); tuneEmissive(inst.root, 1.6); inst.play('DriveFast', 0); const ribbon = new Ribbon(COLORS[i], 70, 1.5, true); inst.root.visible = ribbon.mesh.visible = false; W.add(inst.root, ribbon.mesh); this.pass.push({ root: inst.root, ribbon, mixer: inst.mixer }); });
     if (ctx.assets.has('disc:azure')) { this.disc = ctx.assets.instance('disc:azure').root; this.disc.scale.setScalar(2.4); this.disc.visible = false; W.add(this.disc); }
-    this.buildHero(th.accent, th.accent2); W.add(this.hero);
+    this.buildHero(th.accent, th.accent2); W.add(this.hero, concourse(16, 0, th.accent));
   }
 
   /** Foreground vignette built from the supplied art: the runner on a platform with a parked cycle. */
