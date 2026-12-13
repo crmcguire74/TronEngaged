@@ -51,7 +51,7 @@ export class Hud implements HudApi {
       const segs = 10, on = Math.ceil((Math.max(0, d.hp) / d.maxHp) * segs); let h = ''; for (let i = 0; i < segs; i++) h += `<i class="${i < on ? 'on' : ''}"></i>`; this.set('hp', h, 'html'); this.style('hp', '--low', on <= 3 ? '1' : '0');
       this.style('shield', 'width', Math.max(0, (d.shield / d.maxShield) * 100).toFixed(1) + '%'); this.set('shieldLabel', d.shieldLock ? 'SHIELD OFFLINE' : d.shieldUp ? 'SHIELD ▣ UP' : 'SHIELD'); this.set('shieldLabel', d.shieldLock ? 'lock' : d.shieldUp ? 'up' : '', 'data-s');
       this.set('discs', (d.discs as string[]).map((s) => `<i class="disc ${s}"><b></b></i>`).join(''), 'html');
-      this.set('objLabel', d.wave ? `RIVALS · WAVE ${d.wave}` : 'RIVALS'); this.set('pips', '<i></i>'.repeat(Math.min(12, d.enemies)), 'html');
+      this.set('objLabel', d.street ? `DISTRICT ${d.wave} · RIVALS` : d.wave ? `RIVALS · WAVE ${d.wave}` : 'RIVALS'); this.set('pips', '<i></i>'.repeat(Math.min(12, d.enemies)), 'html');
       this.set('combo', d.combo > 1 ? `×${Math.min(3, 1 + 0.25 * (d.combo - 1)).toFixed(2)} COMBO` : ''); this.set('laps', '');
       this.style('charge', 'stroke-dasharray', `${(d.charge * 100).toFixed(0)} 100`);
       this.set('hint', d.phase !== 'play' ? '' : d.interfere ? '⟂ TRANSFER JAMMED' : !d.locked ? 'CLICK TO AIM' : ''); this.set('alert', '');

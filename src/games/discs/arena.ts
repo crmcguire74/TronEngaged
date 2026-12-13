@@ -19,21 +19,30 @@ export interface BarrierDef {
   hp: number;
   /** A maze pillar: solid to bodies as well as discs (other barriers hang over the gaps and only stop discs). */ pillar?: boolean;
   volatile?: boolean;
+  street?: 'tower' | 'divider' | 'cover' | 'gate';
   orbit?: { r: number; speed: number; phase: number };
   spin?: number;
 }
+export interface District {
+  name: string;
+  z: number;
+  gate: number;
+  fork: number;
+}
 export interface ArenaDef {
+  districts?: District[];
   sides: number; radius: number; ceiling: number; floor: number;
   platforms: PlatformDef[]; barriers: BarrierDef[];
 }
 export interface ArenaSpec {
   duel?: boolean;
+  districtCount?: number;
   playerPlatforms: number; enemyPlatforms: number;
   heights: 'flat' | 'steps' | 'vertical';
   moving?: boolean; movingBoth?: boolean; collapsing?: boolean; shifting?: boolean;
   barriers?: number; rotating?: number; volatile?: number; cover?: number; midwall?: boolean;
   sides?: number;
-  /** 'decks' (floating discs, the default), 'open' (one wide deck per side), 'maze' (wide decks full of pillars) or 'roam' (one shared floor to hunt across). */ layout?: 'decks' | 'open' | 'maze' | 'roam';
+  /** 'decks' (floating discs, the default), 'open' (one wide deck per side), 'maze' (wide decks full of pillars) or 'roam' (a continuous city route). */ layout?: 'decks' | 'open' | 'maze' | 'roam';
 }
 
 export const HOP_GAP = 6.5;
@@ -111,25 +120,50 @@ function wideArena(spec: ArenaSpec, rng: Rng): ArenaDef {
   return { sides: spec.sides ?? 8, radius: 29, ceiling: 18, floor: -9, platforms, barriers };
 }
 
-/**
- * Free-roam arena: one floor shared by both sides, scattered with solid cover (pillars and wall slabs), so a fight is
- * a hunt: move, take cover, flank, and be the last one standing. The rival side walks a collision copy of the same
- * floor (it is never drawn), so every per-side rule in the simulation still holds. Spawns are at opposite ends.
- */
+// The floor is shared for simulation purposes only. Streets and buildings are
+// defined once here for collision, navigation, the HUD and the rendered city.
+export const STREET_HALF = 19, BLOCK = 52, CONTACT = 14;
+export const DISTRICT_NAMES = ['Skyport', 'Prism Market', 'Transit Exchange', 'Signal Row', 'Helix Station', 'North Spire'];
+
 function roamArena(spec: ArenaSpec, rng: Rng): ArenaDef {
-  const R = 21, platforms: PlatformDef[] = [{ x: 0, y: 0, z: 0, r: R, side: 0, spawn: { x: 0, z: 14 } }, { x: 0, y: 0, z: 0, r: R, side: 1, spawn: { x: 0, z: -14 }, ghost: true }];
-  const barriers: BarrierDef[] = [], spawns = [[0, 14], [0, -14]], placed: [number, number, number][] = [];
-  const free = (x: number, z: number, r: number) => Math.hypot(x, z) < R - 2.5 && spawns.every(([sx, sz]) => Math.hypot(x - sx, z - sz) > 4.5) && placed.every(([px, pz, pr]) => Math.hypot(x - px, z - pz) > r + pr + 2.6);
-  // a rough ring of tall cover round the middle, a scatter beyond it, and a few long slabs to fight along
-  const n = (spec.cover ?? 0) + 11;
-  for (let k = 0, tries = 0; k < n && tries < 400; tries++) {
-    const ring = k < 6, a = ring ? (k / 6) * TAU + rng.range(-0.25, 0.25) : rng.range(0, TAU), rr = ring ? rng.range(5.5, 8) : rng.range(9, R - 3.5);
-    const x = Math.cos(a) * rr, z = Math.sin(a) * rr, slab = !ring && k % 3 === 0, hx = slab ? 2.6 : rng.range(0.7, 1.1), hz = slab ? 0.35 : hx, hy = slab ? 1.15 : rng.range(1.3, 2.2);
-    if (!free(x, z, Math.max(hx, hz))) continue;
-    barriers.push({ x, y: hy, z, hx, hy, hz, yaw: slab ? a + Math.PI / 2 + rng.range(-0.3, 0.3) : rng.range(0, TAU), hp: 0, pillar: true }); placed.push([x, z, Math.max(hx, hz)]); k++;
+  const count = spec.districtCount ?? 3;
+  const start = BLOCK * (count - 1) / 2;
+  const radius = start + 38;
+  const platforms: PlatformDef[] = [
+    { x: 0, y: 0, z: 0, r: radius, side: 0, spawn: { x: 0, z: start + 26 } },
+    { x: 0, y: 0, z: 0, r: radius, side: 1, spawn: { x: 0, z: start - 4 }, ghost: true },
+  ];
+  const barriers: BarrierDef[] = [], districts: District[] = [];
+  const block = (street: BarrierDef['street'], x: number, z: number, hx: number, hz: number, height: number) =>
+    barriers.push({ street, x, z, hx, hz, y: height / 2, hy: height / 2, yaw: 0, hp: 0, pillar: true }) - 1;
+  const first = rng.int(0, DISTRICT_NAMES.length - 1);
+  const direction = rng.range(0, 1) < .5 ? 1 : -1;
+  for (let i = 0; i < count; i++) {
+    const z = start - i * BLOCK, side = i % 2 ? -direction : direction;
+    const fork = side * rng.range(1, 4);
+    const gate = block('gate', 0, z - 15, STREET_HALF, .32, 6);
+    districts.push({ z, gate, name: DISTRICT_NAMES[(i + first) % DISTRICT_NAMES.length], fork });
+    // Offset storefronts leave a sight line through the middle and a flank on each side.
+    for (const s of [-1, 1]) {
+      block('cover', s * rng.range(9, 12), z + side * s * 6, 2.1, 1.6, rng.range(2.6, 5));
+      block('tower', s * (STREET_HALF + 5), z, 5, BLOCK / 2, 20);
+    }
+    if (i < count - 1) {
+      // A transit hall divides the street into two parallel alleys, rejoining before the next patrol.
+      block('divider', fork, z - BLOCK / 2, 5, 7, rng.range(9, 19));
+      for (const s of [-1, 1]) block('tower', s * 17, z - BLOCK / 2, 2, 6, 11);
+    }
   }
-  for (let i = 0; i < (spec.volatile ?? 0); i++) barriers.push({ x: (i - ((spec.volatile ?? 1) - 1) / 2) * 6, y: 2, z: rng.range(-2, 2), hx: 0.8, hy: 0.8, hz: 0.8, yaw: Math.PI / 4, hp: 1, volatile: true, spin: 0.7 });
-  return { sides: spec.sides ?? 10, radius: 29, ceiling: 18, floor: -9, platforms, barriers };
+  for (const s of [-1, 1]) {
+    block('tower', s * (STREET_HALF + 5), start + 29, 5, 3, 16);
+    block('tower', 0, s * (start + 33), STREET_HALF + 1, 1, 14);
+  }
+  for (let i = 0; i < (spec.volatile ?? 0); i++) {
+    const d = districts[i % count];
+    barriers.push({ x: (i % 2 ? 1 : -1) * (5 + Math.floor(i / count) * 2), y: 1.5, z: d.z + 1,
+      hx: .8, hy: .8, hz: .8, yaw: 0, hp: 1, volatile: true, spin: .7 });
+  }
+  return { sides: 8, radius: radius + 2, ceiling: 48, floor: 0, platforms, barriers, districts };
 }
 
 function gapOk(a: PlatformDef, b: PlatformDef, ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z) {

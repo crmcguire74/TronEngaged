@@ -10,6 +10,7 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
     modifiers.push('pulse-ring');
     brief += ' Thread the moving gold ring for extra damage and 18 shield.';
   }
+  if (modifiers.includes('roam')) brief = 'Follow the cyan street markings. Clear each patrol to open the next district. ' + brief;
   if (n > 1) modifiers = [...modifiers, 'hit-chain'];
   if (n === 2) brief += ' Chain three hits to charge your next throw.';
   if (n >= 9 && n <= 42) modifiers.push('adaptive');
@@ -26,7 +27,7 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
  *   rally   - momentum: clean exchanges make your throws faster and harder, a hit taken resets it
  *   core    - a second way to win: break a shielded core through its turning gap, and the rival side goes with it
  *   pickups - power nodes on your other decks, so standing still costs you something
- * Free roam ('roam'): no decks, one shared floor full of cover, on tiers 9, 13, 18, 24 and the whole Open Grid
+ * City routes ('roam') replace the decks on tiers 9, 13, 18, 24 and the whole Open Grid
  * block (37-42). From tier 26, rival discs on most tiers also drag a cutting beam ('cutter'); rival discs change shape by band
  * (ring, triangle from 11, star from 21 and on bosses).
  */
@@ -40,25 +41,25 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   tier('Reflection', 'A barrier blocks the direct line, and a green Ricochet Specialist knows it. Bank your disc off the angled panels and the chamber walls. A shielded core hangs behind their line: six hits through the turning gap in its shield derez the whole rival side.', [e('ricochet', 1, 0.3)], ['midwall', 'core'], {}),
   tier('Crossfire', 'Two rivals throwing at once. Keep moving. One wide deck a side, no hopping: room to move, so read the throws and strafe.', [e('sentinel', 2, 0.45)], ['crossfire', 'open-floor'], { playerPlatforms: 2, enemyPlatforms: 2, heights: 'steps', maxAttackers: 2 }),
   tier('Moving Grid', 'Rival platforms drift. Lead your throws. Power nodes appear on your other decks: hop over to take Split (three discs), Pierce (through shields) or Mend.', [e('sentinel', 1, 0.5), e('striker', 1, 0.4)], ['moving-platforms', 'pickups'], { playerPlatforms: 2, enemyPlatforms: 3, heights: 'steps', maxAttackers: 2 }),
-  tier('Homing Threat', 'A pink Hunter throws tracking discs. Dodge late, or break line of sight behind the barriers until they shatter. No decks this time: one open floor, shared with them, full of cover. Move, flank, break line of sight, and be the last one standing.', [e('hunter', 1, 0.5), e('sentinel', 1, 0.45)], ['homing', 'roam'], { playerPlatforms: 2, enemyPlatforms: 2, heights: 'steps', barriers: 2, maxAttackers: 2 }),
+  tier('Homing Threat', 'Break sight behind a storefront to shake the Hunter’s tracking disc.', [e('hunter', 1, 0.5), e('sentinel', 1, 0.45)], ['homing', 'roam'], { playerPlatforms: 2, enemyPlatforms: 2, heights: 'steps', barriers: 2, maxAttackers: 2 }),
   tier('The Enforcer', 'Three phases. It calls reinforcements, then electrifies your platform.', [e('boss-enforcer', 1, 0.55)], ['cover'], { playerPlatforms: 2, enemyPlatforms: 3, heights: 'steps', maxAttackers: 2 }, { boss: 'boss-enforcer', unlocks: ['arena:vertical-chamber', 'trail:violet'] }),
 
   tier('Velocity', 'Strikers throw fast and in pairs. Dodge has brief immunity. Amplifier rings make it faster still — for both sides. Rally is live: every parry and hit makes your throws faster and harder, up to 1.6×. Take a hit and it resets.', [e('striker', 2, 0.55)], ['amp', 'rally'], { playerPlatforms: 2, enemyPlatforms: 3, heights: 'flat', maxAttackers: 2, discSpeed: 1.25 }),
   tier('Platform Collapse', 'Platforms drop out on a timer. Watch the warning and jump.', [e('sentinel', 2, 0.55), e('striker', 1, 0.5)], ['collapsing'], { playerPlatforms: 3, enemyPlatforms: 3, heights: 'flat', maxAttackers: 2 }),
-  tier('Triad', 'Three coordinated rivals with different habits. This time: one open floor, shared with them, full of cover. Move, flank, break line of sight, and be the last one standing.', [e('sentinel', 1, 0.6), e('striker', 1, 0.6), e('ricochet', 1, 0.55)], ['crossfire', 'roam'], { playerPlatforms: 3, enemyPlatforms: 3, heights: 'steps', maxAttackers: 2 }),
+  tier('Triad', 'Face a lone Sentinel before a Striker and a Ricochet Specialist team up.', [e('sentinel', 1, 0.6), e('striker', 1, 0.6), e('ricochet', 1, 0.55)], ['crossfire', 'roam'], { playerPlatforms: 3, enemyPlatforms: 3, heights: 'steps', maxAttackers: 2 }),
   tier('Ricochet Mastery', 'Nothing has a clear line. Everything is a bank shot. A shielded core hangs behind their line: six hits through the turning gap in its shield derez the whole rival side.', [e('ricochet', 2, 0.65)], ['midwall', 'cover', 'core'], { playerPlatforms: 2, enemyPlatforms: 3, heights: 'flat', maxAttackers: 2 }),
   tier('Guardian Core', 'Two Guardians behind rotating shields.', [e('guardian', 2, 0.62)], ['rotating-shields', 'cover'], { playerPlatforms: 3, enemyPlatforms: 3, heights: 'steps', rotating: 2, maxAttackers: 2 }, { unlocks: ['arena:data-core', 'skin:ivory'] }),
 
   tier('System Interference', 'A Disruptor jams platform transfers. Eliminate it first.', [e('disruptor', 1, 0.6), e('sentinel', 2, 0.6)], ['interference'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', maxAttackers: 2 }),
   tier('Vertical Assault', 'A tall arena. Rivals attack from above and below. Power nodes appear on your other decks: hop over to take Split (three discs), Pierce (through shields) or Mend.', [e('striker', 2, 0.65), e('ricochet', 1, 0.65)], ['amp', 'pickups'], { playerPlatforms: 3, enemyPlatforms: 5, heights: 'vertical', maxAttackers: 2 }),
-  tier('Hunter Swarm', 'Three trackers. Use cover and parry the discs back. A techno maze: solid pillars on both decks, and rivals take cover between throws. Flush them out with bank shots or move to a new angle. No decks this time: one open floor, shared with them, full of cover. Move, flank, break line of sight, and be the last one standing.', [e('hunter', 3, 0.65)], ['homing', 'roam'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', barriers: 2, maxAttackers: 2 }),
+  tier('Hunter Swarm', 'Three trackers patrol the streets. Dodge late or parry their discs.', [e('hunter', 3, 0.65)], ['homing', 'roam'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', barriers: 2, maxAttackers: 2 }),
   tier('Shifting Arena', 'The layout re-forms mid-fight behind a rotating shield.', [e('striker', 1, 0.7), e('guardian', 1, 0.68), e('ricochet', 1, 0.68)], ['shifting', 'rotating-shields'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', rotating: 1, maxAttackers: 2 }),
   tier('The Architect', 'It rebuilds the arena around you. Each phase changes the topology.', [e('boss-architect', 1, 0.7)], ['cover'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', maxAttackers: 2, shiftCapable: 1, collapseLater: 1 }, { boss: 'boss-architect', unlocks: ['arena:fractured-lattice', 'trail:jade'] }),
 
   tier('Corrupted Grid', 'Volatile nodes and energy surges. Hazards hurt everyone. Rally is live: every parry and hit makes your throws faster and harder, up to 1.6×. Take a hit and it resets.', [e('striker', 2, 0.72), e('hunter', 1, 0.7)], ['energy-surge', 'volatile', 'rally'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', volatile: 3, maxAttackers: 2 }),
   tier('Discipline', 'Two discs, less shield. Every throw must count. Three amplifier rings: make each disc count double.', [e('guardian', 1, 0.75), e('striker', 2, 0.72)], ['amp', 'amp-3', 'discipline', 'cover'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', maxAttackers: 2, playerDiscs: 2, shieldMul: 0.7 }),
   tier('Siege', 'Four coordinated opponents led by a Commander. A shielded core hangs behind their line: six hits through the turning gap in its shield derez the whole rival side. A techno maze: solid pillars on both decks, and rivals take cover between throws. Flush them out with bank shots or move to a new angle.', [e('commander', 1, 0.75), e('guardian', 1, 0.72), e('striker', 1, 0.75), e('ricochet', 1, 0.75)], ['crossfire', 'cover', 'core', 'maze'], { playerPlatforms: 3, enemyPlatforms: 5, heights: 'steps', maxAttackers: 3 }),
-  tier('Chain Reaction', 'Volatile nodes detonate in chains. Collapse their footing. No decks this time: one open floor, shared with them, full of cover. Move, flank, break line of sight, and be the last one standing.', [e('sentinel', 2, 0.75), e('striker', 2, 0.75)], ['volatile', 'roam'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'flat', volatile: 4, barriers: 3, maxAttackers: 3 }),
+  tier('Chain Reaction', 'Hit the volatile nodes when rivals pass them to trigger a blast.', [e('sentinel', 2, 0.75), e('striker', 2, 0.75)], ['volatile', 'roam'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'flat', volatile: 4, barriers: 3, maxAttackers: 3 }),
   tier('The Overseer', 'Four phases: escorts, interference, a shifting arena, then a last stand.', [e('boss-overseer', 1, 0.8)], ['cover'], { playerPlatforms: 3, enemyPlatforms: 5, heights: 'steps', maxAttackers: 3, shiftCapable: 1 }, { boss: 'boss-overseer', unlocks: ['arena:corruption-zone', 'skin:crimson'] }),
 
   tier('Unstable Reality', 'The arena transforms mid-fight, repeatedly. Power nodes appear on your other decks: hop over to take Split (three discs), Pierce (through shields) or Mend. Their discs now drag a cutting beam: crossing one costs you, so hop or dodge across it rather than walking through.', [e('hunter', 1, 0.8), e('striker', 1, 0.82), e('disruptor', 1, 0.78)], ['rapid-shift', 'collapsing', 'pickups', 'cutter'], { playerPlatforms: 3, enemyPlatforms: 5, heights: 'steps', maxAttackers: 2 }),
@@ -76,12 +77,12 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   tier('Null Kernel', 'Five phases over failing ground. It re-arms every time it loses a third of itself, and it breaks the deck you are standing on to make you move. Their discs now drag a cutting beam: crossing one costs you, so hop or dodge across it rather than walking through.', [e('boss-null', 1, 0.95)], ['fragile-platforms', 'cover', 'cutter'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'steps', maxAttackers: 3, shiftCapable: 1, platformHp: 6 }, { boss: 'boss-null', unlocks: ['arena:null-sector', 'trail:nullwave', 'cycle:argon', 'disc:identity'] }),
 
   // ---------------------------------------------------------------- The Open Grid: no decks, one floor, a hunt
-  tier('Open Hunt', 'The Open Grid. No decks and no gap between you: one wide floor full of cover, shared with three rivals. Keep moving, use the pillars, and be the last one standing.', [e('sentinel', 2, 0.72), e('striker', 1, 0.7)], ['roam'], { maxAttackers: 2 }, { environment: 'classic-stadium' }),
-  tier('Lance Line', 'Lancers stalk the floor. Their bolts go straight through a raised shield: break line of sight with the pillars, then catch them in the long wind-up.', [e('lancer', 2, 0.78), e('striker', 1, 0.76)], ['roam', 'rally'], { maxAttackers: 2 }, { environment: 'data-core' }),
+  tier('Open Hunt', 'Watch for a Striker behind the Sentinels.', [e('sentinel', 2, 0.72), e('striker', 1, 0.7)], ['roam'], { maxAttackers: 2 }, { environment: 'classic-stadium' }),
+  tier('Lance Line', 'A lance pierces your shield. Use the buildings for cover.', [e('lancer', 2, 0.78), e('striker', 1, 0.76)], ['roam', 'rally'], { maxAttackers: 2 }, { environment: 'data-core' }),
   tier('Blade Dance', 'Breakers carry arc blades and close the distance. Keep them at range, bank discs off the cover, and never let two of them corner you.', [e('breaker', 2, 0.8), e('sentinel', 1, 0.78)], ['roam', 'cutter'], { maxAttackers: 2 }, { environment: 'grand-colosseum' }),
   tier('Vanguard Sweep', 'Vanguards re-arm as you wear them down: disc, then lance, then blade. Watch what each one is carrying and change how you fight it.', [e('vanguard', 2, 0.84), e('hunter', 1, 0.8)], ['roam', 'homing'], { maxAttackers: 2 }, { environment: 'fractured-lattice' }),
-  tier('Pack Hunt', 'Five rivals hunting as a pack across the open floor, discs dragging cutting beams. Pick them off one at a time from cover.', [e('striker', 2, 0.86), e('lancer', 1, 0.84), e('breaker', 1, 0.84), e('hunter', 1, 0.84)], ['roam', 'cutter'], { maxAttackers: 3 }, { environment: 'corruption-zone' }),
-  tier('Last Program Standing', 'Three waves of every armed rival on the Grid, on one floor with nowhere to hide for long. Survive them all.', [e('vanguard', 2, 0.88), e('lancer', 1, 0.86)], ['roam', 'cutter', 'rally'], { maxAttackers: 3 }, { environment: 'null-sector', waves: [[e('breaker', 2, 0.88), e('hunter', 1, 0.88)], [e('commander', 1, 0.9), e('striker', 2, 0.9), e('lancer', 1, 0.9)]] }),
+  tier('Pack Hunt', 'Separate the pack and stay clear of the cutting beams.', [e('striker', 2, 0.86), e('lancer', 1, 0.84), e('breaker', 1, 0.84), e('hunter', 1, 0.84)], ['roam', 'cutter'], { maxAttackers: 3 }, { environment: 'corruption-zone' }),
+  tier('Last Program Standing', 'Three patrols stand between you and the end of the Grid. Save your shield for the Commander.', [e('vanguard', 2, 0.88), e('lancer', 1, 0.86)], ['roam', 'cutter', 'rally'], { maxAttackers: 3 }, { environment: 'null-sector', waves: [[e('breaker', 2, 0.88), e('hunter', 1, 0.88)], [e('commander', 1, 0.9), e('striker', 2, 0.9), e('lancer', 1, 0.9)]] }),
   // The second circuit. Each sector ends with a phase fight.
   elite('Mirror Step', 'sentinel hunter', 'moving-both pickups', 'Track both moving lines. Hold your shield too long and the hunters will bank around it.'),
   elite('Twin Apertures', 'guardian ricochet striker', 'amp cover', 'Line up a gold ring with a gap in the cover.'),
@@ -97,7 +98,7 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   elite('Spiral Stair', 'vanguard hunter disruptor', 'shifting rotating-shields', 'Time your hops with the rotating cover.'),
   elite('Siege Engine', 'boss-architect', 'amp pickups', 'The Architect returns. Shoot through the rings between rebuilds.', ['skin:aurora']),
 
-  elite('Shadow Run', 'lancer hunter striker', 'roam rally', 'Circle the pillars to isolate the lancer.'),
+  elite('Shadow Run', 'lancer hunter striker', 'roam rally', 'Circle the storefronts to isolate the lancer.'),
   elite('Glass Labyrinth', 'vanguard hunter', 'maze cutter', 'Break sight before the cutting trails cross.'),
   elite('Rising Noise', 'disruptor commander guardian', 'interference pickups', 'Take nodes while the commander is recovering.'),
   elite('No Fixed Address', 'hunter hunter breaker', 'moving-both volatile', 'Use the moving deck to line up volatile blocks.'),
@@ -108,7 +109,7 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   elite('Sundial', 'commander sentinel breaker', 'rotating-shields collapsing', 'Leave the red decks before the shield cuts off your line.'),
   elite('Low Orbit', 'vanguard ricochet guardian', 'moving-platforms core', 'Take the high angle on the core or duel the guards.'),
   elite('Cold Front', 'hunter lancer / striker breaker hunter', 'energy-surge amp', 'Jump the pulse and return fire through a ring.'),
-  elite('Five Corners', 'guardian lancer striker ricochet hunter', 'roam rally', 'Draw the pack around a pillar before turning to strike.'),
+  elite('Five Corners', 'guardian lancer striker ricochet hunter', 'roam rally', 'Draw the pack around a corner before turning to strike.'),
   elite('Martial Law', 'boss-overseer', 'moving-platforms', 'Deny the Overseer a full squad. Take the reinforcements early.'),
 
   elite('Loose Ends', 'lancer breaker vanguard', 'fragile-platforms pickups', 'Keep a spare deck available for the last exchange.'),
@@ -118,7 +119,7 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   elite('Thin Ice', 'lancer guardian ricochet hunter', 'collapsing core', 'Time your core shots between falls.'),
   elite('Glass Rebellion', 'boss-regent', 'fragile-platforms pickups cutter', 'The Regent now fights over breakable decks. Cross the beams with a dodge.'),
 
-  elite('Running Lights', 'breaker hunter / lancer striker / commander guardian', 'roam cutter', 'Three patrols share the open floor. Keep cover on one side.'),
+  elite('Running Lights', 'breaker hunter / lancer striker / commander guardian', 'roam cutter', 'Three patrols guard the transit line. Keep cover on one side.'),
   elite('Polarity', 'disruptor ricochet vanguard', 'rapid-shift rally barriers', 'Break a firing lane through the barriers.'),
   elite('Power Sink', 'hunter guardian commander lancer', 'energy-surge pickups moving-platforms', 'Chase the healing node only after the surge.'),
   elite('Hard Reset', 'striker breaker / vanguard hunter lancer', 'volatile collapsing amp', 'Save the volatile blocks for the second squad.'),

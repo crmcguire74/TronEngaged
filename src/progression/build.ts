@@ -4,15 +4,25 @@ import type { DiscSimConfig } from '../games/discs/sim';
 import type { CombatConfig, RivalDef } from '../games/cycles/combat';
 import type { RaceConfig, RaceFormat } from '../games/cycles/race';
 import { buildTrack } from '../games/cycles/track';
-import { DIFFICULTIES, type DifficultyId, type TierDefinition } from './types';
+import { DIFFICULTIES, type DifficultyId, type TierDefinition, type EnemySpawn } from './types';
 
 const num = (t: TierDefinition, k: string, d = 0) => (typeof t.params[k] === 'number' ? (t.params[k] as number) : d);
 const has = (t: TierDefinition, m: string) => t.modifiers.includes(m);
 
-export function buildDiscArena(t: TierDefinition, seed: number): ArenaDef {
+// Preserve authored groups of reinforcements. Split a single open-floor mob
+// into successive patrols, keeping every rival and its difficulty.
+function streetPatrols(t: TierDefinition): EnemySpawn[][] {
+  if (t.waves?.length) return [t.enemies, ...t.waves].map(w => [...w]);
+  const roster = t.enemies.flatMap(e => Array.from({ length: e.count }, () => ({ ...e, count: 1 })));
+  const patrols = [roster.slice(0, 1)];
+  for (let i = 1; i < roster.length; i += 2) patrols.push(roster.slice(i, i + 2));
+  return patrols;
+}
+
+export function buildDiscArena(t: TierDefinition, seed: number, districtCount?: number): ArenaDef {
   const mk = (relax: number) => buildArena({
     playerPlatforms: num(t, 'playerPlatforms', 1), enemyPlatforms: num(t, 'enemyPlatforms', 1), heights: (relax > 1 ? 'flat' : (t.params.heights as any)) ?? 'flat',
-    duel: has(t, 'duel'),
+    duel: has(t, 'duel'), districtCount: has(t, 'roam') ? districtCount ?? streetPatrols(t).length : undefined,
     moving: has(t, 'moving-platforms') || has(t, 'moving-both'), movingBoth: has(t, 'moving-both'),
     collapsing: has(t, 'collapsing') || !!t.params.collapseLater, shifting: (has(t, 'shifting') || has(t, 'rapid-shift') || !!t.params.shiftCapable) && relax < 1,
     barriers: has(t, 'barriers') ? num(t, 'barriers', 2) : 0, rotating: has(t, 'rotating-shields') ? num(t, 'rotating', 1) : 0,
@@ -27,9 +37,13 @@ export function buildDiscArena(t: TierDefinition, seed: number): ArenaDef {
 export function buildDiscConfig(t: TierDefinition, diff: DifficultyId, seedSalt = 0): DiscSimConfig {
   const D = DIFFICULTIES[diff], seed = hashSeed('discs', t.id, t.name, seedSalt), hard = diff !== 'apprentice';
   const mods = t.params.collapseLater ? [...t.modifiers, 'collapse-later'] : t.modifiers;
+  const waves = has(t, 'roam') ? streetPatrols(t) : [t.enemies, ...(t.waves ?? [])];
+  if (hard && !t.endless && t.id >= 12 && !t.waves?.length && !t.boss) {
+    const e = t.enemies[0];
+    waves.push([{ ...e, count: Math.min(2, e.count), difficulty: Math.min(1, e.difficulty + .05) }]);
+  }
   return {
-    // a reinforcement wave on Standard and up from tier 12: the first squad down is no longer the end of it
-    arena: buildDiscArena(t, seed), seed, waves: [t.enemies, ...(t.waves ?? []), ...(hard && !t.endless && t.id >= 12 && !t.waves?.length && !t.boss ? [[{ ...t.enemies[0], count: Math.min(2, t.enemies[0].count), difficulty: Math.min(1, t.enemies[0].difficulty + 0.05) }]] : [])], modifiers: mods,
+    arena: buildDiscArena(t, seed, waves.length), seed, waves, modifiers: mods,
     playerHp: Math.round(100 * D.resources), playerShield: Math.round(100 * D.resources * num(t, 'shieldMul', 1)), playerDiscs: num(t, 'playerDiscs', 3),
     // From Standard up rivals are sharper (+0.1 skill), take a quarter more to bring down, and their discs fly 6%
     // faster: players cleared the whole ladder at the original tuning. Apprentice keeps it. (More simultaneous

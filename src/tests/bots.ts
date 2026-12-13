@@ -31,6 +31,14 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
     it.shield = shieldT > 0 && !it.throwHeld;
     strafe -= DT; if (strafe <= 0) { strafe = 0.9; sd = -sd; }
     it.mx = sd * 0.8; it.mz = 0;
+    if (sim.district && sim.approaching) {
+      const previous = sim.cfg.arena.districts![sim.wave - 1];
+      const alley = previous && P.z < previous.z - 10 && P.z > previous.z - 35;
+      const dx = (alley ? -Math.sign(previous.fork) * 10 : 0) - P.x;
+      it.mx = Math.max(-1, Math.min(1, dx));
+      it.mz = alley && Math.abs(dx) > 1.2 ? 0 : -1;
+      it.ax = 0; it.ay = 0; it.az = -1;
+    }
     const p = sim.platforms[P.platform];
     if (p && p.surgeArmed && p.surge < 0.25) it.jump = true;
     if (p && p.state === 'warn') { it.jump = true; it.mx = sd; }

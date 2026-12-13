@@ -3,7 +3,7 @@ import type { SimEvent } from '../../engine/events';
 import type { EnemySpawn } from '../../progression/types';
 import { DISC_POINTS, discHitScore, type DiscStats } from '../../progression/scoring';
 import { ARCHETYPES, type Archetype, type Weapon } from './archetypes';
-import { HOP_GAP, HOP_RISE, wallNormals, type ArenaDef, type BarrierDef, type PlatformDef } from './arena';
+import { CONTACT, HOP_GAP, HOP_RISE, wallNormals, type ArenaDef, type BarrierDef, type PlatformDef } from './arena';
 import { aiThink, initAi, type AiState } from './ai';
 
 export interface DiscIntent {
@@ -80,6 +80,8 @@ export class DiscSim {
   /** Cutter tiers: rival discs leave a beam that cuts whoever crosses it; the player can only be cut once per window. */ private cutter = false; private cutCd = 0;
   /** Maze tiers: rivals take cover between throws (see ai.ts). */ maze = false;
   /** Free-roam floor: both sides walk one shared floor (see arena.ts roamArena). */ roam = false;
+  get district() { return this.cfg.arena.districts?.[this.wave]; }
+  approaching = false;
   private nextId = 1; private ambientInterfere = 0;
   player!: Fighter;
 
@@ -106,7 +108,8 @@ export class DiscSim {
     this.player = this.makeFighter(0, 'player', { ...ARCHETYPES.sentinel, label: 'Runner', hp: cfg.playerHp, speed: 6.2, throwSpeed: 32, discs: cfg.playerDiscs }, P.x + (P.def.spawn?.x ?? 0), P.y, P.z + (P.def.spawn?.z ?? 0), home);
     this.player.isPlayer = true; this.player.maxShield = this.player.shield = cfg.playerShield; this.player.spawnT = 0;
     this.player.az = -1; this.player.yaw = Math.PI;
-    this.spawnWave(0);
+    if (this.district) this.approaching = true;
+    else this.spawnWave(0);
   }
 
   private addBarrier(def: BarrierDef) { const b: Barrier = { def, x: def.x, y: def.y, z: def.z, yaw: def.yaw, hp: def.hp, alive: true, flash: 0 }; this.barriers.push(b); return b; }
@@ -135,6 +138,12 @@ export class DiscSim {
     const { p, i } = side[best];
     const a = this.rng.range(0, Math.PI * 2), rr = counts[best] ? p.r * 0.5 : 0;
     const sp = p.def.spawn, f = this.makeFighter(1, type, arch, p.x + (sp?.x ?? 0) + Math.cos(a) * rr * (sp ? 0.5 : 1), p.y, p.z + (sp?.z ?? 0) + Math.sin(a) * rr * (sp ? 0.5 : 1), i);
+    const street = this.district;
+    if (street) {
+      const slot = counts[best];
+      f.x = f.px = slot === 0 ? -3 : slot === 1 ? 4 : slot === 2 ? -6 : 7;
+      f.z = f.pz = street.z - (slot < 2 ? 3 : 9);
+    }
     if (this.cfg.enemyHpMul && this.cfg.enemyHpMul !== 1) { f.maxHp = Math.round(f.maxHp * this.cfg.enemyHpMul); f.hp = f.maxHp; }
     f.ai = initAi(this, f, clamp(difficulty + this.cfg.aiSkill, 0, 1));
     this.events.push({ type: 'spawn', id: f.id, kind: type, boss: !!arch.boss, summoned });
@@ -145,12 +154,13 @@ export class DiscSim {
   private spawnWave(i: number) {
     this.wave = i;
     for (const s of this.cfg.waves[i] ?? []) for (let n = 0; n < s.count; n++) this.spawnEnemy(s.type, s.difficulty);
-    if (i > 0) { this.events.push({ type: 'wave', index: i, total: this.cfg.waves.length }); this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20); }
+    if (this.district) this.events.push({ type: 'contact', name: this.district.name });
+    else if (i > 0) { this.events.push({ type: 'wave', index: i, total: this.cfg.waves.length }); this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20); }
   }
 
   fighter(id: number) { return this.fighters.find((f) => f.id === id); }
   enemiesAlive() { let n = 0; for (const f of this.fighters) if (f.team === 1 && f.alive) n++; return n; }
-  enemiesRemaining() { let n = this.enemiesAlive(); for (let w = this.wave + 1; w < this.cfg.waves.length; w++) for (const s of this.cfg.waves[w]) n += s.count; return n; }
+  enemiesRemaining() { let n = this.enemiesAlive(); for (let w = this.wave + (this.approaching ? 0 : 1); w < this.cfg.waves.length; w++) for (const s of this.cfg.waves[w]) n += s.count; return n; }
   heldDiscs(f: Fighter) { let n = 0; for (const id of f.discIds) if (this.disc(id)?.state === 'held') n++; return n; }
   disc(id: number) { return this.discs.find((d) => d.id === id); }
   activeAttackers() { let n = 0; for (const f of this.fighters) if (f.team === 1 && f.alive && (f.winding || (f.ai && f.ai.burstLeft > 0))) n++; return n; }
@@ -188,7 +198,26 @@ export class DiscSim {
     // waves / end state
     if (this.player.hp <= 0 && this.player.alive) this.eliminate(this.player, 'disc');
     if (!this.player.alive) { this.state = 'lost'; this.events.push({ type: 'lose' }); return; }
+    const district = this.district;
+    if (district && this.approaching) {
+      if (this.player.z <= district.z + CONTACT) {
+        this.approaching = false;
+        this.spawnWave(this.wave);
+        for (const a of this.amps) a.z = district.z + 5;
+      }
+      return;
+    }
     if (this.enemiesAlive() === 0) {
+      if (district) {
+        this.barriers[district.gate].alive = false;
+        if (this.wave + 1 < this.cfg.waves.length) {
+          this.wave++;
+          this.approaching = true;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20);
+          this.events.push({ type: 'streetOpen', name: this.district!.name, z: district.z - 15 });
+          return;
+        }
+      }
       if (this.wave + 1 < this.cfg.waves.length) { this.waveDelay += dt; if (this.waveDelay > 1.6) { this.waveDelay = 0; this.spawnWave(this.wave + 1); } }
       else { this.state = 'won'; this.events.push({ type: 'win' }); }
     }
@@ -305,7 +334,7 @@ export class DiscSim {
     }
     // maze pillars are solid to bodies: push a fighter out of any pillar it walks into (circle against the pillar's box)
     for (const b of this.barriers) {
-      if (!b.alive || !b.def.pillar || f.y > b.y + b.def.hy || f.y + 1.8 < b.y - b.def.hy) continue;
+      if (!b.alive || !b.def.pillar || Math.abs(f.z - b.z) > b.def.hz + b.def.hx + FIGHTER_R || f.y > b.y + b.def.hy || f.y + 1.8 < b.y - b.def.hy) continue;
       const c = Math.cos(b.yaw), s = Math.sin(b.yaw), rx = f.x - b.x, rz = f.z - b.z, lx = rx * c - rz * s, lz = rx * s + rz * c;
       const qx = clamp(lx, -b.def.hx, b.def.hx), qz = clamp(lz, -b.def.hz, b.def.hz), dx = lx - qx, dz = lz - qz, d = Math.hypot(dx, dz);
       if (d < FIGHTER_R) { const nlx = d > 1e-5 ? dx / d : 1, nlz = d > 1e-5 ? dz / d : 0, pen = FIGHTER_R - d; f.x += (nlx * c + nlz * s) * pen; f.z += (-nlx * s + nlz * c) * pen; }
@@ -532,6 +561,8 @@ export class DiscSim {
         // barriers (oriented boxes)
         for (const b of this.barriers) {
           if (!b.alive) continue;
+          // The route buildings are axis aligned. Cull distant blocks before the swept box test.
+          if (b.def.street && Math.abs(d.z - b.z) > b.def.hz + DISC_R + Math.abs(ez - d.z)) continue;
           const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
           const rx0 = d.x - b.x, rz0 = d.z - b.z, rx1 = ex - b.x, rz1 = ez - b.z;
           const l0x = rx0 * c - rz0 * s, l0z = rx0 * s + rz0 * c, l1x = rx1 * c - rz1 * s, l1z = rx1 * s + rz1 * c, l0y = d.y - b.y, l1y = ey - b.y;
@@ -801,7 +832,9 @@ export class DiscSim {
   /** True when the straight segment between two points is blocked by a live barrier (used by AI line-of-fire checks). */
   blocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ignore?: Barrier): boolean {
     for (const b of this.barriers) {
-      if (!b.alive || b === ignore) continue; const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+      if (!b.alive || b === ignore) continue;
+      if (b.def.street && (b.z + b.def.hz + .25 < Math.min(z0, z1) || b.z - b.def.hz - .25 > Math.max(z0, z1))) continue;
+      const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
       const o = [(x0 - b.x) * c - (z0 - b.z) * s, y0 - b.y, (x0 - b.x) * s + (z0 - b.z) * c], e = [(x1 - b.x) * c - (z1 - b.z) * s, y1 - b.y, (x1 - b.x) * s + (z1 - b.z) * c], h = [b.def.hx + 0.25, b.def.hy + 0.25, b.def.hz + 0.25];
       let t0 = 0, t1 = 1, ok = true;
       for (let i = 0; i < 3 && ok; i++) { const dd = e[i] - o[i]; if (Math.abs(dd) < 1e-9) { if (o[i] < -h[i] || o[i] > h[i]) ok = false; continue; } let ta = (-h[i] - o[i]) / dd, tb = (h[i] - o[i]) / dd; if (ta > tb) { const t = ta; ta = tb; tb = t; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) ok = false; }
