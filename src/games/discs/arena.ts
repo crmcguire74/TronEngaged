@@ -27,6 +27,7 @@ export interface ArenaDef {
   platforms: PlatformDef[]; barriers: BarrierDef[];
 }
 export interface ArenaSpec {
+  duel?: boolean;
   playerPlatforms: number; enemyPlatforms: number;
   heights: 'flat' | 'steps' | 'vertical';
   moving?: boolean; movingBoth?: boolean; collapsing?: boolean; shifting?: boolean;
@@ -45,7 +46,7 @@ export function buildArena(spec: ArenaSpec, rng: Rng): ArenaDef {
   if (spec.layout === 'roam') return roamArena(spec, rng);
   if (spec.layout === 'open' || spec.layout === 'maze') return wideArena(spec, rng);
   const platforms: PlatformDef[] = [];
-  const pr = 4.6, er = 4.1, arcR = 11.5;
+  const pr = 4.6, er = 4.1, arcR = spec.duel ? 7.7 : 11.5;
   const arc = (n: number, r: number, radius: number, centre: number) => {
     const chord = 2 * r + 2.6; const step = 2 * Math.asin(Math.min(0.95, chord / (2 * radius)));
     const out: [number, number][] = [];

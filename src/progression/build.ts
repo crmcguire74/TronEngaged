@@ -12,6 +12,7 @@ const has = (t: TierDefinition, m: string) => t.modifiers.includes(m);
 export function buildDiscArena(t: TierDefinition, seed: number): ArenaDef {
   const mk = (relax: number) => buildArena({
     playerPlatforms: num(t, 'playerPlatforms', 1), enemyPlatforms: num(t, 'enemyPlatforms', 1), heights: (relax > 1 ? 'flat' : (t.params.heights as any)) ?? 'flat',
+    duel: has(t, 'duel'),
     moving: has(t, 'moving-platforms') || has(t, 'moving-both'), movingBoth: has(t, 'moving-both'),
     collapsing: has(t, 'collapsing') || !!t.params.collapseLater, shifting: (has(t, 'shifting') || has(t, 'rapid-shift') || !!t.params.shiftCapable) && relax < 1,
     barriers: has(t, 'barriers') ? num(t, 'barriers', 2) : 0, rotating: has(t, 'rotating-shields') ? num(t, 'rotating', 1) : 0,

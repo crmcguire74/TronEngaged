@@ -192,3 +192,50 @@ describe('combat arrows, decks and discs', () => {
     expect(spent).toBe(true);
   });
 });
+
+it('can win the first relay by riding the route, scoring each beacon only once', () => {
+  const sim = new CombatSim(buildCombatConfig(COMBAT_TIERS[0], 'standard'));
+  expect(sim.aliveRivals()).toBe(2);
+  expect(sim.relays).toHaveLength(3);
+  const p = sim.player;
+  for (let i = 0; i < 9 / DT && sim.state === 'active'; i++) {
+    const turn = p.dir === 3 && p.x === 0 && p.z <= sim.relays[0].z ? 1 :
+      p.dir === 0 && p.x >= sim.relays[1].x ? -1 : 0;
+    sim.step(DT, { ...idle, turn });
+  }
+  expect(sim.events.filter(e => e.type === 'relay').map(e => e.count)).toEqual([1, 2, 3]);
+  expect(sim.stats.beacons).toBe(3);
+  expect(sim.state).toBe('won');
+  expect(sim.aliveRivals()).toBeGreaterThan(0);
+});
+
+it('rewards two distinct vaults during the link window and expires stale links', () => {
+  const sim = new RaceSim(buildRaceConfig(RACE_TIERS[0], 'standard', 'azure'));
+  const p = sim.player;
+  const vault = (index: number, time: number) => {
+    const gate = sim.gates[index];
+    sim.time = time;
+    p.idx = gate.idx; p.d = gate.d; p.speed = 45; p.boosting = true; p.vaultTime = 0;
+    sim['zones'](p, DT);
+  };
+  vault(0, 2);
+  expect(sim.linkUntil).toBe(17);
+  vault(1, 19);
+  expect(sim.overdriveUntil).toBe(0);
+  vault(1, 21);
+  expect(sim.overdriveUntil).toBe(0);
+  vault(2, 27);
+  expect(sim.overdriveUntil).toBe(31);
+  expect(sim.linkUntil).toBe(0);
+  expect(p.boost).toBe(1);
+});
+
+it('can boost from a standing start through the first vault gate', () => {
+  const sim = new RaceSim(buildRaceConfig(RACE_TIERS[0], 'standard', 'blade'));
+  const p = sim.player;
+  for (let i = 0; i < 4 / DT && sim.linkUntil === 0; i++) {
+    sim.drive(p, DT);
+    sim.step(DT, { ...p.intent, boost: true, accel: 1 });
+  }
+  expect(sim.linkUntil).toBeGreaterThan(sim.time);
+});

@@ -1,15 +1,14 @@
 import { eventLabel } from '../../progression/types';
-import { concourse } from '../../engine/concourse';
+import { DiscHands } from './discHands';
 import { mergeStatic } from '../../engine/merge';
 import * as THREE from 'three';
 import { BaseSession, ctl, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
 import type { Instance } from '../../engine/assets';
-import { CITY_PANO, PANORAMA, lodChar, tuneEmissive } from '../../engine/assets';
-import { Crowd, edgeBlock, gridFloor, hardlight, lights, skyDome, suppliedSky, theme, type Theme } from '../../engine/env';
+import { lodChar, tuneEmissive } from '../../engine/assets';
+import { Crowd, edgeBlock, gridFloor, hardlight, lights, arenaSky, theme, type Theme } from '../../engine/env';
 import { Ribbon } from '../../engine/vfx';
 import { Ambient } from '../../engine/ambient';
-import { ArenaFrames } from './setpieces';
 import { Drones } from '../../engine/patrol';
 import { angleLerp, clamp, damp, lerp, smooth } from '../../engine/math';
 import { buildDiscConfig } from '../../progression/build';
@@ -147,26 +146,24 @@ interface PlatView { sign?: THREE.Sprite; klaxon?: number; root: THREE.Group; ri
 export class DiscSession extends BaseSession {
   readonly mode = 'discs' as const; sim: DiscSim; private th: Theme; private intent = emptyIntent();
   private fv = new Map<number, FighterView>(); private dv = new Map<number, DiscView>(); private pv: PlatView[] = []; private bv: THREE.Object3D[] = []; private av: { g: THREE.Group; fill: THREE.MeshBasicMaterial; mast: THREE.Mesh }[] = []; private ampSeen = false;
-  private yaw = Math.PI; private pitch = -0.06; private crowd: Crowd; private drones!: Drones; private look = new THREE.Vector3(); private sky: THREE.Mesh; private floor: THREE.Mesh; private wallMats: THREE.ShaderMaterial[] = []; private timed: THREE.ShaderMaterial[] = [];
+  private yaw = Math.PI; private pitch = -0.027; private crowd: Crowd; private drones!: Drones; private look = new THREE.Vector3(); private sky: THREE.Mesh; private floor: THREE.Mesh; private wallMats: THREE.ShaderMaterial[] = []; private timed: THREE.ShaderMaterial[] = [];
   private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private camPos = new THREE.Vector3(); private camLook = new THREE.Vector3();
   private hopFade = false; private offset = new THREE.Vector3(); private recentred = false; private vrDisc: THREE.Object3D | null = null; private introDone = false; private bossName = ''; private totalEnemies: number; private interfere = false; private lastHp: number; private early: boolean; private threw = false; private shielded = false; private drawT = 9; private called = false; private eye = new THREE.Vector3(); private arrows: THREE.Mesh[] = []; private slowT = 0; private slowDur = 1; private slowMin = 1; private tickAt = 0;
 
-  static assets(tier: TierDefinition, skin: string): string[] { return ['char:' + skin, 'char:ivory', 'char:crimson', 'lodchar:ivory', 'lodchar:crimson', 'disc:azure', 'disc:ivory', 'disc:crimson', 'disc:identity', 'sword', 'pedestal', 'coliseum', 'frame', 'drone']; }
+  static assets(tier: TierDefinition, skin: string): string[] { return ['char:' + skin, 'char:ivory', 'char:crimson', 'lodchar:ivory', 'lodchar:crimson', 'disc:azure', 'disc:ivory', 'disc:crimson', 'disc:identity', 'sword', 'hands', 'drone']; }
 
   constructor(ctx: Ctx, tier: TierDefinition, diff: DifficultyId, seedSalt = 0) {
     super(ctx, tier, diff);
     this.sim = new DiscSim(buildDiscConfig(tier, diff, seedSalt)); this.th = theme(tier.environment);
     this.totalEnemies = this.sim.enemiesRemaining(); this.lastHp = this.sim.player.hp; this.early = !tier.endless && tier.id <= 4; ctx.hud.vrMode = 'belt';
     const A = this.sim.cfg.arena, W = this.world, th = this.th, eng = ctx.engine;
-    // alternate arenas sit under the supplied domed-city panorama instead of the original stadium sphere
-    const city = ['vertical-chamber', 'fractured-lattice', 'grand-colosseum'].includes(tier.environment);
-    this.sky = suppliedSky(th, ctx.assets, tier.environment) ?? (city ? skyDome(th, ctx.assets.texture(CITY_PANO.dome), 1500, { lo: -34, hi: 52, gain: 0.6, mix: 0.9, tint: 0.6 }) : skyDome(th, ctx.assets.texture(PANORAMA))); W.add(this.sky); this.timed.push(this.sky.material as THREE.ShaderMaterial);
+    this.sky = arenaSky(th, ctx.assets, tier.environment === 'vertical-chamber' ? 'sundown' : 'spire'); W.add(this.sky); this.timed.push(this.sky.material as THREE.ShaderMaterial);
     const L = lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 34); L.key.position.set(10, 34, 16);
     // pit floor far below the platforms
-    this.floor = gridFloor(220, th, 3, { sky: this.sky, fade: 120, glow: 0.4 }); this.floor.position.y = A.floor; W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
+    this.floor = gridFloor(440, th, 7, { sky: this.sky, fade: 205, glow: 0.12 }); this.floor.position.y = A.floor; W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
     // chamber: translucent hardlight walls on a structural frame — every ricochet surface is real, visible geometry
     const H = A.ceiling - A.floor, side = 2 * A.radius * Math.tan(Math.PI / A.sides), R = A.radius;
-    const frame = new THREE.Group(), m = hardlight(th.accent, 0.5, 1.2, 0.01);
+    const frame = new THREE.Group(), m = hardlight(th.accent, 0.18, 1.2, 0.004);
     this.wallMats.push(m); this.timed.push(m);
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x070a11, roughness: 0.32, metalness: 0.85 });
     const trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent).multiplyScalar(1.8) });
@@ -174,28 +171,37 @@ export class DiscSession extends BaseSession {
       const a = ((i + 0.5) / A.sides) * Math.PI * 2;
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(side, H), m); wall.position.set(Math.cos(a) * R, A.floor + H / 2, Math.sin(a) * R); wall.lookAt(0, wall.position.y, 0); frame.add(wall);
       const ca = (i / A.sides) * Math.PI * 2, cr = R / Math.cos(Math.PI / A.sides);
-      // Leave a sight line to the illuminated axis through the rear corner.
-      const rear = Math.abs(Math.sin(ca) + 1) < 1e-4;
-      const post = new THREE.Mesh(new THREE.BoxGeometry(rear ? 0.16 : 0.9, H + 6, 0.9), rear ? trim : frameMat); post.position.set(Math.cos(ca) * cr, A.floor + H / 2, Math.sin(ca) * cr); post.rotation.y = -ca; frame.add(post);
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, H, 0.08), trim); strip.position.set(Math.cos(ca) * (cr - 0.5), A.floor + H / 2, Math.sin(ca) * (cr - 0.5)); frame.add(strip);
-      for (const [y, t] of [[A.ceiling, 0.5], [A.floor + 0.2, 0.3], [2.5, 0.12]] as const) { const beam = new THREE.Mesh(new THREE.BoxGeometry(side + 0.6, t, 0.5), y === 2.5 ? trim : frameMat); beam.position.set(Math.cos(a) * (R + 0.2), y, Math.sin(a) * (R + 0.2)); beam.lookAt(0, y, 0); frame.add(beam); }
+      if (Math.abs(Math.sin(ca)) < .999) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(.75, H + 6, .85), frameMat);
+        post.position.set(Math.cos(ca) * cr, A.floor + H / 2, Math.sin(ca) * cr); post.rotation.y = -ca; frame.add(post);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(.085, H, .085), trim);
+        strip.position.set(Math.cos(ca) * (cr - .54), A.floor + H / 2, Math.sin(ca) * (cr - .54)); frame.add(strip);
+      }
+      for (const [y, t] of [[A.floor + 0.2, 0.3], [-1.5, 0.1]] as const) { const beam = new THREE.Mesh(new THREE.BoxGeometry(side + 0.6, t, 0.5), y === -1.5 ? trim : frameMat); beam.position.set(Math.cos(a) * (R + 0.2), y, Math.sin(a) * (R + 0.2)); beam.lookAt(0, y, 0); frame.add(beam); }
     }
     // ceiling halo and light shafts
     const halo = new THREE.Mesh(new THREE.TorusGeometry(R * 0.55, 0.22, 8, A.sides * 8), trim); halo.rotation.x = Math.PI / 2; halo.position.y = A.ceiling - 0.6; frame.add(halo);
     const halo2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.2, 0.12, 8, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.6) })); halo2.rotation.x = Math.PI / 2; halo2.position.y = A.ceiling - 0.4; frame.add(halo2);
-    W.add(mergeStatic(frame), concourse(R, A.floor, th.accent));
-    // outer stadium: supplied coliseum shell + audience lights behind the hardlight walls
-    if (ctx.assets.has('coliseum')) { const c = ctx.assets.instance('coliseum').root; c.scale.setScalar(0.42); c.position.y = A.floor - 3; c.traverse((o: any) => { if (o.isMesh) { o.castShadow = false; } }); W.add(c); }
-    this.crowd = new Crowd(R + 7, -1, 9, 150, th, A.sides); W.add(this.crowd.mesh);
+    W.add(mergeStatic(frame));
+    this.crowd = new Crowd(R + 7, -4, 2, 75, th, A.sides); W.add(this.crowd.mesh);
     // broadcast drones circle just outside the hardlight walls, lenses on the player
-    this.drones = new Drones(ctx.assets, ctx.settings.quality === 'low' ? 2 : 3, th.accent, 1.1); W.add(this.drones.group);
+    this.drones = new Drones(ctx.assets, ctx.xr.presenting || ctx.settings.quality === 'low' ? 0 : 2, th.accent, 1.1); W.add(this.drones.group);
     // platforms: supplied pedestal model sized to each analytic collision disc
     this.sim.platforms.forEach((p) => {
       const root = new THREE.Group(); const col = p.side === 0 ? ION : th.accent2 === ION ? 0xff8a3c : th.accent2;
       // wide arenas stand on hexagonal slabs, not the round pedestals: a different place, not a bigger copy of the same one
       if (p.r > 8) root.add(hexDeck(p.r, p.side === 0 ? ION : th.accent2));
-      else if (ctx.assets.has('pedestal')) { const m = ctx.assets.instance('pedestal', { cloneMaterials: true }).root; tuneEmissive(m, 0.09); m.traverse((o: any) => { if (o.isMesh) { o.material.color.multiplyScalar(0.22); o.material.roughness = Math.max(0.35, o.material.roughness ?? 0.5); } }); m.scale.setScalar(p.r / 12.39 * 1.04); m.traverse((o: any) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; } }); root.add(m); }
-      else { const m = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r * 0.8, 0.8, 40), frameMat); m.position.y = -0.4; m.receiveShadow = true; root.add(m); }
+      else {
+        // Stepped, solid decks with a recessed light band and a polished playing surface.
+        const shell = new THREE.Group();
+        const edge = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(2.2) });
+        for (const [r, y, h, mat] of [[1, -.12, .24, frameMat], [.98, -.29, .1, edge], [.96, -.52, .36, frameMat],
+          [.78, -.74, .08, edge], [.68, -1.08, .6, frameMat]] as const) {
+          const segment = new THREE.Mesh(new THREE.CylinderGeometry(p.r * r, p.r * r * .99, h, 56), mat);
+          segment.position.y = y; shell.add(segment);
+        }
+        root.add(mergeStatic(shell));
+      }
       const ring = new THREE.Mesh(new THREE.TorusGeometry(p.r - 0.12, 0.06, 6, 72), new THREE.MeshBasicMaterial({ color: col })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.04; root.add(ring);
       const surge = new THREE.Mesh(new THREE.CircleGeometry(p.r - 0.3, 48), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); surge.rotation.x = -Math.PI / 2; surge.position.y = 0.06; root.add(surge);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.9, 30, 12, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false })); beam.position.y = -17; root.add(beam);
@@ -207,8 +213,9 @@ export class DiscSession extends BaseSession {
     if (this.tier.modifiers.includes('cutter')) { this.beams = new BeamView(); this.world.add(this.beams.mesh); }
     for (const f of this.sim.fighters) this.addFighter(f);
     // VR: the held disc sits in the tracked throwing hand
-    this.vrDisc = ctx.assets.instance('disc:azure').root; this.vrDisc.visible = false; this.vrDisc.userData.shared = true;
-    this.frames = new ArenaFrames(ctx.assets.has('frame') ? ctx.assets.instance('frame').root : null, tier.environment, th, A.floor, tier.id * 13, ctx.xr.presenting); W.add(this.frames.group);
+    this.vrDisc = ctx.assets.instance('disc:' + (ctx.settings.disc || 'azure')).root; this.vrDisc.visible = false; this.vrDisc.userData.shared = true;
+    this.hands = new DiscHands(ctx.assets, ctx.settings.disc);
+    W.add(this.hands.root);
     this.ambient = new Ambient(th, { cx: 0, cz: 0, groundY: A.floor, rMin: 55, rMax: 150, hMin: 25, hMax: 70, seed: tier.id * 37, xr: ctx.xr.presenting, quality: ctx.settings.quality }); W.add(this.ambient.group);
     W.add(ctx.vfx.group); ctx.vfx.clear();
     eng.setWorld(W);
@@ -223,15 +230,15 @@ export class DiscSession extends BaseSession {
 
   /** Amplifier ring: a gold hoop with inward chevrons and a faint membrane, so it reads as "throw through here". */
   private addAmpView() {
-    const g = new THREE.Group(), gold = new THREE.MeshBasicMaterial({ color: AMP }), dim = new THREE.MeshBasicMaterial({ color: new THREE.Color(AMP).multiplyScalar(0.45) });
+    const g = new THREE.Group(), gold = new THREE.MeshBasicMaterial({ color: AMP, side: THREE.DoubleSide }), dim = new THREE.MeshBasicMaterial({ color: new THREE.Color(AMP).multiplyScalar(0.45) });
     g.add(new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.07, 10, 56), gold), new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.025, 6, 56), dim));
-    const fill = new THREE.Mesh(new THREE.CircleGeometry(1.2, 48), new THREE.MeshBasicMaterial({ color: AMP, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(fill);
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(1.2, 48), new THREE.MeshBasicMaterial({ color: AMP, transparent: true, forceSinglePass: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(fill);
     const chev = new THREE.Shape(); chev.moveTo(0, 0); chev.lineTo(-0.16, 0.2); chev.lineTo(-0.09, 0.2); chev.lineTo(0, 0.09); chev.lineTo(0.09, 0.2); chev.lineTo(0.16, 0.2); chev.closePath();
     const cg = new THREE.ShapeGeometry(chev); cg.translate(0, 0.98, 0);
-    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(cg, gold); m.rotation.z = (i / 6) * Math.PI * 2; m.material = new THREE.MeshBasicMaterial({ color: AMP, side: THREE.DoubleSide }); g.add(m); }
+    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(cg, gold); m.rotation.z = (i / 6) * Math.PI * 2; g.add(m); }
     // a slim mast down to the floor so the ring is anchored in space, not floating trivia
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6), dim);
-    this.world.add(g, mast); this.av.push({ g, fill: fill.material as THREE.MeshBasicMaterial, mast });
+    this.world.add(mergeStatic(g), mast); this.av.push({ g, fill: fill.material as THREE.MeshBasicMaterial, mast });
   }
   private addBarrierView(i: number) {
     const b = this.sim.barriers[i], d = b.def; let obj: THREE.Object3D;
@@ -256,7 +263,7 @@ export class DiscSession extends BaseSession {
     if (!f.isPlayer && f.arch.model === 'ivory' && !inst.missing) inst.root.traverse((o: any) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.emissive && (m.emissiveMap || m.emissive.getHex() !== 0)) { m.emissive.set(f.arch.tint); m.emissiveIntensity = Math.max(m.emissiveIntensity, 3); } else if (m.color) m.color.lerp(new THREE.Color(f.arch.tint), 0.14); });
     const props: FighterView['props'] = {}; inst.root.traverse((o) => { if (o.name === 'PropDiscMesh') props.hand = o; else if (o.name === 'PropDiscBackMesh') props.back = o; else if (o.name === 'PropShieldMesh') props.shield = o; });
     const col = f.isPlayer ? ION : f.arch.tint;
-    const shield = new THREE.Mesh(new THREE.CircleGeometry(1.05, 6), hardlight(col, 0.9, 3, 0.07, { radial: true, body: 0.2 })); shield.visible = false; root.add(shield); this.timed.push(shield.material as THREE.ShaderMaterial);
+    const shield = new THREE.Mesh(new THREE.CircleGeometry(1.05, 48), hardlight(col, 0.9, 3, 0.07, { radial: true, body: 0.2 })); shield.visible = false; root.add(shield); this.timed.push(shield.material as THREE.ShaderMaterial);
     const tell = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.36, 4, 1, 0.25, Math.PI * 2 - 0.5), new THREE.MeshBasicMaterial({ color: HOSTILE, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); tell.visible = false; root.add(tell);
     const ring = new THREE.Mesh(new THREE.RingGeometry(f.isPlayer ? 0.62 : 0.82, f.isPlayer ? 0.72 : 1.0, f.isPlayer ? 40 : f.arch.boss ? 6 : 3 + (Object.keys(GLYPH).indexOf(f.kind) % 4)), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.07; root.add(ring);
     let marker: THREE.Sprite | null = null, markerCtx: CanvasRenderingContext2D | null = null, markerTex: THREE.CanvasTexture | null = null;
@@ -269,7 +276,7 @@ export class DiscSession extends BaseSession {
     for (const id of f.discIds) this.addDisc(id, f);
   }
   // ---------------------------------------------------------------- core breach and power nodes
-  private seenNode = false; private fallFrom = new THREE.Vector3(); /** >0 while the player is falling: seconds since they went over the edge */ private fallCam = 0; private frames!: ArenaFrames; private beams: BeamView | null = null; private seenCut = false; private locked = new Set<number>(); private ambient!: Ambient;
+  private seenNode = false; private fallFrom = new THREE.Vector3(); /** >0 while the player is falling: seconds since they went over the edge */ private fallCam = 0; private hands: DiscHands; private beams: BeamView | null = null; private seenCut = false; private locked = new Set<number>(); private ambient!: Ambient;
   private coreV: { root: THREE.Group; shell: THREE.Group; core: THREE.Mesh; coreMat: THREE.MeshBasicMaterial; halo: THREE.Mesh; pips: THREE.MeshBasicMaterial[] } | null = null;
   private nodeV = new Map<number, { g: THREE.Group; kind: string }>();
   /**
@@ -531,7 +538,7 @@ export class DiscSession extends BaseSession {
       case 'shift': audio.sfx('shift'); hud.toast('ARENA RECONFIGURING', 'warn'); break;
       case 'barrierBreak': { audio.sfx(e.volatile ? 'explosion' : 'shieldBreak', e); vfx.shatter(e.x, e.y, e.z, e.volatile ? 0xff5533 : 0xffb62e, 40, 0.5); break; }
       case 'barrierAdd': this.addBarrierView(e.index); break;
-      case 'amp': audio.sfx('boost', e, 1.2); vfx.ring(e.x, e.y, e.z, AMP, 0.6, 2.4, 0.35, { x: 0, y: 0, z: 1 }); vfx.sparks(e.x, e.y, e.z, AMP, 26, 9, 0.4); if (e.team === 0) { xr.pulse(xr.dominant, 0.4, 40); if (!this.ampSeen) { this.ampSeen = true; hud.toast('AMPLIFIED — FASTER, HARDER HIT', 'score'); } } else hud.toast('RIVAL DISC AMPLIFIED', 'danger'); break;
+      case 'amp': audio.sfx('boost', e, 1.2); vfx.ring(e.x, e.y, e.z, AMP, 0.6, 2.4, 0.35, { x: 0, y: 0, z: 1 }); vfx.sparks(e.x, e.y, e.z, AMP, 26, 9, 0.4); if (e.team === 0) { xr.pulse(xr.dominant, 0.4, 40); if (this.sim.cfg.modifiers.includes('pulse-ring')) hud.toast('AMPLIFIED · SHIELD RECHARGE', 'good'); else if (!this.ampSeen) { this.ampSeen = true; hud.toast('AMPLIFIED — FASTER, HARDER HIT', 'score'); } } else hud.toast('RIVAL DISC AMPLIFIED', 'danger'); break;
       case 'explosion': vfx.ring(e.x, e.y, e.z, 0xff8844, 0.5, e.r, 0.5); vfx.sparks(e.x, e.y, e.z, 0xffaa55, 90, 16, 0.9); vfx.flash(e.x, e.y, e.z, 0xff8844, 60); engine.addShake(0.8); break;
     }
   }
@@ -541,7 +548,10 @@ export class DiscSession extends BaseSession {
   protected view(dt: number, alpha: number, a: Actions) {
     this.animateObjectives(dt, a); this.beams?.update(this.sim.discs, this.sim.time);
     const { engine, hud, audio, vfx, xr } = this.ctx, sim = this.sim, P = sim.player, t = engine.elapsed, cam = engine.camera;
-    this.ambient.update(t, this.phase === 'play' ? clamp(0.35 + this.sim.activeAttackers() * 0.2 + (this.sim.rally - 1), 0, 1) : 0.2); this.frames.update(t, this.ambient.beatLevel);
+    if (!this.xr && a.camera && this.phase === 'play') this.ctx.settings.discCamera = this.ctx.settings.discCamera === 'first' ? 'chase' : 'first';
+    const first = !this.xr && this.ctx.settings.discCamera === 'first' && this.phase !== 'intro' && this.phase !== 'outro' && !P.falling;
+    this.hands.root.visible = first;
+    this.ambient.update(t, this.phase === 'play' ? clamp(0.35 + this.sim.activeAttackers() * 0.2 + (this.sim.rally - 1), 0, 1) : 0.2);
     for (const m of this.timed) { m.uniforms.uTime.value = t; if (m.uniforms.uFlash) m.uniforms.uFlash.value *= Math.exp(-6 * dt); }
     if (this.slowT > 0) { this.slowT -= dt; const k = clamp(1 - this.slowT / this.slowDur, 0, 1); this.timeScale = this.slowT <= 0 ? 1 : lerp(this.slowMin, 1, smooth(clamp((k - 0.45) / 0.55, 0, 1))); if (this.slowT <= 0) this.slowMin = 1; }
     this.crowd.update(dt, t); this.drones.orbit(dt, 0, 4, 0, sim.cfg.arena.radius + 3.5, this.look.set(P.x, P.y + 1.2, P.z)); vfx.update(dt); if (!this.xr && this.vrDisc) this.vrDisc.visible = false;
@@ -590,7 +600,7 @@ export class DiscSession extends BaseSession {
         continue;
       }
       const x = lerp(f.px, f.x, alpha), y = lerp(f.py, f.y, alpha), z = lerp(f.pz, f.z, alpha);
-      const self = f.isPlayer && this.xr; v.root.position.set(x, y, z);
+      const self = f.isPlayer && (this.xr || first); v.root.position.set(x, y, z);
       // anyone on the move, player or rival, turns to run the way they are going, then turns back to face the target
       // to throw or guard (hysteresis keeps a fighter from flicking between the two at walking pace)
       const travel = !f.winding && v.throwT <= 0 && !f.shieldUp && f.dodgeT <= 0 && f.moving > (v.travel ? 1.3 : 2), face = travel ? Math.atan2(f.vx, f.vz) : f.yaw; v.travel = travel;
@@ -610,11 +620,15 @@ export class DiscSession extends BaseSession {
       if (!f.winding && v.throwT <= 0) v.scrub = false;
       I.mixer?.update(dt);
       const held = sim.heldDiscs(f); if (v.props.hand) v.props.hand.visible = f.winding; if (v.props.back) v.props.back.visible = held > (f.winding ? 1 : 0); if (v.props.shield) v.props.shield.visible = false;
-      v.shield.visible = f.shieldUp; if (f.shieldUp) { if (self) {
+      v.shield.visible = f.shieldUp; if (f.shieldUp) { if (self && this.xr) {
           // strapped to the off-hand forearm: its face lies along the arm and it goes wherever the arm goes
           const an = xr.handAnchor(xr.offhand), sg = xr.offhand === 'left' ? -1 : 1; an.updateWorldMatrix(true, false);
           v.shield.position.copy(this.v2.set(sg * 0.08, 0.02, 0.11).applyMatrix4(an.matrixWorld)).sub(v.root.position); v.shield.scale.setScalar(0.4);
           v.shield.quaternion.copy(an.getWorldQuaternion(this.qa)).multiply(this.qb.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, sg * Math.PI / 2)).multiply(this.qb.setFromAxisAngle(this.v2.set(0, 0, 1), t * 0.7));
+        } else if (self) {
+          // Keep the guard at the extended glove so its rim stays visible around the aiming point.
+          v.shield.position.copy(this.v2.set(-.115, -.065, -.71).applyQuaternion(cam.quaternion)).add(cam.position).sub(v.root.position);
+          v.shield.scale.setScalar(.28); v.shield.quaternion.copy(cam.quaternion); v.shield.rotateZ(t * .7);
         } else { v.shield.position.set(f.ax * 0.8, 1.25, f.az * 0.8); v.shield.scale.setScalar(1); v.shield.rotation.set(0, f.yaw, t * 0.7, 'YXZ'); } const u = (v.shield.material as THREE.ShaderMaterial).uniforms; u.uOpacity.value = 0.5 + 0.5 * (f.shield / f.maxShield); u.uFlash.value = f.shieldT < 0.22 ? 0.6 : 0; }
       if (v.tell.visible) { v.tellT += dt; const k = clamp(v.tellT / v.tellDur, 0, 1); v.tell.position.set(f.ax * 0.5, 1.5, f.az * 0.5); v.tell.lookAt(cam.getWorldPosition(this.v)); v.tell.scale.setScalar(3.2 - 2.4 * k); v.tell.rotateZ(k * 3); (v.tell.material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.7 * k; if (!f.winding && v.tellT > 0.1) v.tell.visible = false; }
       v.ring.visible = !self && !f.falling && !f.hop && f.jumpT <= 0; (v.ring.material as THREE.MeshBasicMaterial).opacity = f.invuln > 0 ? 0.3 + 0.5 * Math.abs(Math.sin(t * 20)) : 0.85;
@@ -673,12 +687,17 @@ export class DiscSession extends BaseSession {
       const fx = Math.sin(this.yaw) * cp, fyv = Math.sin(this.pitch), fz = Math.cos(this.yaw) * cp, rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw);
       const out = this.phase === 'outro' ? 1 + this.t * 0.5 : 1, dist = 4.7 * out;
       this.v.set(px - fx * dist + rx * 0.95, py + 2.05 - fyv * dist * 0.8, pz - fz * dist + rz * 0.95);
+      if (first) this.v.set(px, py + 1.55, pz);
       if (this.v.y < py + 0.5) this.v.y = py + 0.5;
       this.camPos.x = this.v.x; this.camPos.z = this.v.z; this.camPos.y = damp(this.camPos.y, this.v.y, 14, dt);
       cam.position.copy(this.camPos); cam.lookAt(this.camPos.x + fx * 20, this.camPos.y + fyv * 20, this.camPos.z + fz * 20);
       // falling: the camera stays at the rim and watches the body drop away into the void
       if (this.fallCam > 0) { this.fallCam += dt; if (this.fallCam < 0.05) this.fallFrom.copy(cam.position); cam.position.copy(this.fallFrom); cam.lookAt(P.x, P.y + 0.9, P.z); }
-      const tf = P.winding ? 50 : 56; if (Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 8, dt); cam.updateProjectionMatrix(); }
+      if (first) {
+        this.drawT += dt;
+        this.hands.update(cam, dt, this.drawT, sim.heldDiscs(P) > 0, P.winding, P.shieldUp, sim.counterUntil > sim.time);
+      }
+      const tf = first ? (P.winding && !engine.reducedMotion ? 59 : 64) : P.winding ? 50 : 56; if (Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 8, dt); cam.updateProjectionMatrix(); }
     }
     if (this.phase === 'outro' && sim.state === 'lost') { this.outroDur = 3.6; engine.derez = Math.max(0.22 * Math.exp(-this.t * 5) , smooth(clamp((this.t - 1.7) / 1.5, 0, 1)) * 0.97); engine.derezTarget = engine.derez; }
     cam.getWorldPosition(this.v); cam.getWorldDirection(this.v2); audio.listener(this.v.x, this.v.y, this.v.z, this.v2.x, this.v2.y, this.v2.z);
@@ -686,9 +705,10 @@ export class DiscSession extends BaseSession {
     if (this.phase === 'play') audio.intensity = damp(audio.intensity, clamp(0.45 + sim.enemiesAlive() * 0.1 + (P.hp < P.maxHp * 0.4 ? 0.25 : 0) + (this.tier.boss ? 0.2 : 0), 0, 1), 1.5, dt);
     if (P.hp < this.lastHp - 0.5) this.lastHp = P.hp; else this.lastHp = P.hp;
     // coaching for the opening tiers: the goal, then each core control until it has been used
-    const dev = a.device; hud.menuHint = ctl(dev, 'ESC — MENU', 'START — MENU', `HOLD ${xr.labels.menu} — MENU / EXIT`); hud.drawVR(dt);
+    const dev = a.device; hud.menuHint = ctl(dev, 'ESC — MENU · C — VIEW', 'START — MENU', `HOLD ${xr.labels.menu} — MENU / EXIT`); hud.drawVR(dt);
     const failing = this.phase === 'play' && sim.platforms[P.platform]?.state === 'warn' && !P.hop;
     if (failing) hud.coach('THIS PLATFORM IS ABOUT TO DROP — ' + ctl(dev, 'MOVE TOWARD ANOTHER AND PRESS SPACE', 'PUSH TOWARD ANOTHER AND PRESS A', 'LOOK AT ANOTHER AND PRESS ' + xr.labels.jump));
+    else if (this.phase === 'play' && sim.time < 4 && sim.cfg.modifiers.includes('pulse-ring')) hud.coach('THROW THROUGH GOLD · EXTRA DAMAGE + SHIELD RECHARGE');
     else if (this.phase === 'play' && this.early) hud.coach(sim.time < 4 ? 'GOAL: HIT EVERY RIVAL WITH YOUR DISC — DISCS BOUNCE OFF WALLS AND RETURN TO YOU' : !this.threw ? 'THROW:  ' + ctl(dev, 'aim with the MOUSE · hold and release LEFT CLICK', 'aim RIGHT STICK · hold and release RT', 'close your hand on the TRIGGER, swing or point at a rival, and let go') : !this.shielded && sim.time > 9 ? 'SHIELD:  ' + ctl(dev, 'hold RIGHT CLICK — raise it late to parry', 'hold LT — raise it late to parry', 'hold the other hand\'s TRIGGER — raise it late to parry') : (this.tier.id === 2 || this.tier.id === 4) && sim.time < 24 ? 'HOP PLATFORMS:  ' + ctl(dev, 'SPACE + a direction (the lit platform is where you will land)', 'A + a direction', 'look at a platform (it lights up) and press ' + xr.labels.jump) : null);
     else if (this.phase === 'play') hud.coach(null);
     // HUD model

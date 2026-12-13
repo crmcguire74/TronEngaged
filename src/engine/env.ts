@@ -81,6 +81,28 @@ export function suppliedSky(th: Theme, assets: { envPano(env: string): string | 
   const band = assets.envPano(env + '-band'); return band ? skyDome(th, assets.texture(band), 1500, { lo: -28, hi: 42, gain: env === 'menu' ? 0.95 : 0.7, mix: 0.95 }) : null;
 }
 
+/** Angular sky band for the three play spaces. The same linear texture drives the floor and road. */
+export function arenaSky(th: Theme, assets: { texture(path: string): THREE.Texture }, venue: 'spire' | 'sundown', turn = 0) {
+  const spire = venue === 'spire';
+  const sky = skyDome(th, assets.texture('panoramas/city/' + venue + '.webp'), 1500,
+    { lo: spire ? -15 : -14, hi: spire ? 45 : 46, gain: spire ? .88 : .62, mix: spire ? .86 : .65, turn });
+  // No procedural stars or skyline noise behind the painted horizon.
+  (sky.material as THREE.ShaderMaterial).fragmentShader = `
+    uniform sampler2D uPano; uniform vec4 uBand; uniform float uDim;
+    uniform vec3 uTop, uAcc; uniform float uTurn; varying vec3 vD;
+    void main() {
+      vec3 d = normalize(vD);
+      float u = 1.0 - abs(2.0 * fract(atan(d.z, d.x + 1e-7) / 6.2831853 + 0.5 + uTurn) - 1.0);
+      float v = (asin(clamp(d.y,-1.0,1.0)) - uBand.x)/(uBand.y - uBand.x);
+      vec3 city = texture2D(uPano, vec2(u, clamp(v, 0.0, 1.0))).rgb;
+      float coverage = smoothstep(0.0, .11, v) * (1.0 - smoothstep(.86,1.0,v));
+      vec3 color = mix(uTop + uAcc * .038, city * (vec3(.94) + uAcc * .21) * uBand.w, coverage);
+      gl_FragColor = vec4(color * uDim,1.);
+      ${TONE}
+    }`;
+  return sky;
+}
+
 export const CITY_REFLECTION = `
       #ifdef REFLECT_CITY
       uniform sampler2D uPano;
@@ -129,7 +151,7 @@ export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: numb
         vec3 v = normalize(cameraPosition - vW); float fr = pow(1.0 - max(v.y, 0.0), 5.0); col += uLine * fr * 0.025 * fade;
         #ifdef REFLECT_CITY
         vec3 city = reflection(v);
-        col += city * (0.16 + 0.24 * fr) * (0.55 + 0.45 * uLine) * shown * fade;
+        col += city * (0.22 + 0.44 * fr) * (0.84 + 0.16 * uLine) * shown * fade;
         #endif
         // Small luminous registration marks at the principal grid crossings.
         vec2 q = abs(fract((p + uOffset) / (5.0 * uCell) + 0.5) - 0.5) * (5.0 * uCell);
@@ -145,7 +167,7 @@ export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: numb
 /** Translucent hardlight surface (arena walls, barriers, rails): rim-bright, scan-lined, additive. */
 export function hardlight(color: number, opacity = 0.5, scan = 6, rim = 0.06, opts: { radial?: boolean; body?: number } = {}): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    transparent: true, forceSinglePass: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity }, uTime: { value: 0 }, uScan: { value: scan }, uFlash: { value: 0 }, uRim: { value: rim }, uRadial: { value: opts.radial ? 1 : 0 }, uBody: { value: opts.body ?? 0.045 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `uniform vec3 uColor; uniform float uOpacity, uTime, uScan, uFlash, uRim, uRadial, uBody; varying vec2 vUv;
@@ -171,9 +193,9 @@ export function boundaryWall(color: number, width: number, height: number): THRE
         float band = 1.0 - smoothstep(0.05, 0.05 + fw.y, abs(fract(y / 2.0 + 0.5) - 0.5) * 2.0);
         float lattice = max(post, band) * (1.0 - smoothstep(4.0, 9.0, fw.x));
         float base = 1.0 - smoothstep(0.0, 0.5, y); float top = smoothstep(uSize.y - 0.35, uSize.y - 0.1, y);
-        float body = 0.34 * (1.0 - smoothstep(0.0, uSize.y, y) * 0.55) + 0.05 * sin(y * 5.0 - uTime * 2.0);
+        float body = 0.16 * (1.0 - smoothstep(0.0, uSize.y, y) * 0.55) + 0.05 * sin(y * 5.0 - uTime * 2.0);
         vec3 hot = mix(uColor, vec3(1.0, 0.25, 0.2), uDanger);
-        float a = clamp(body + lattice * 0.5 + base * 0.6 + top * 0.6 + uDanger * 0.25 * (0.6 + 0.4 * sin(uTime * 14.0)) + uFlash, 0.0, 0.95);
+        float a = clamp(body + lattice * 0.25 + base * 0.6 + top * 0.6 + uDanger * 0.25 * (0.6 + 0.4 * sin(uTime * 14.0)) + uFlash, 0.0, 0.95);
         gl_FragColor = vec4(hot * (0.55 + lattice * 1.3 + base * 1.6 + top * 1.4 + uDanger * 0.8), a); ${TONE} }`,
   });
 }

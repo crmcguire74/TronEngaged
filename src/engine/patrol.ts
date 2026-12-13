@@ -19,7 +19,7 @@ interface Craft { o: THREE.Object3D; beam: THREE.Mesh; pool: THREE.Mesh; r: numb
 export class Patrol {
   readonly group = new THREE.Group(); private craft: Craft[] = []; private t = 0; private up = new THREE.Vector3(0, -1, 0); private v = new THREE.Vector3(); private tgt = new THREE.Vector3();
   constructor(assets: Assets, private o: { cx: number; cz: number; radius: number; height: number; floorY: number; count: number; color: number; scale?: number }) {
-    if (!assets.has('craft')) return;
+    if (!o.count || !assets.has('craft')) return;
     beamTex ??= grad(false); poolTex ??= grad(true);
     const geo = new THREE.CylinderGeometry(0.04, 1, 1, 24, 1, true); geo.translate(0, -0.5, 0);
     for (let i = 0; i < o.count; i++) {

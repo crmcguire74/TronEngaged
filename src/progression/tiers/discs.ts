@@ -6,6 +6,10 @@ const ENV = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-latt
 let n = 0;
 function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: string[], params: P, extra: Partial<TierDefinition> = {}): TierDefinition {
   n++;
+  if ([1, 2, 3, 7, 12, 16, 21, 31, 39, 43, 48, 57, 67, 79].includes(n) && !modifiers.includes('amp')) {
+    modifiers.push('pulse-ring');
+    brief += ' Thread the moving gold ring for extra damage and 18 shield.';
+  }
   if (n > 1) modifiers = [...modifiers, 'hit-chain'];
   if (n === 2) brief += ' Chain three hits to charge your next throw.';
   if (n >= 9 && n <= 42) modifiers.push('adaptive');
@@ -27,7 +31,7 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
  * (ring, triangle from 11, star from 21 and on bosses).
  */
 export const DISC_TIERS: readonly TierDefinition[] = [
-  tier('Initialization', 'One Sentinel, one platform. Aim, throw, catch.', [e('sentinel', 1, 0.1)], [], {}),
+  tier('First Light', 'Drop the Sentinel, then face a Striker throwing in pairs. Parry just before impact to fire back.', [e('sentinel', 1, 0.1)], ['duel', 'rally', 'counterflow'], {}, { waves: [[e('striker', 1, 0.2)]] }),
   tier('Second Footing', 'Two platforms a side. Jump toward the other platform to hop across, and keep both Sentinels guessing.', [e('sentinel', 2, 0.15)], [], { playerPlatforms: 2, enemyPlatforms: 2, heights: 'flat' }),
   tier('Quickdraw', 'A gold Striker: fast, evasive, throws in pairs. Raise your shield at the last instant to parry a disc straight back. Rally is live: every parry and hit makes your throws faster and harder, up to 1.6×. Take a hit and it resets.', [e('striker', 1, 0.22), e('sentinel', 1, 0.25)], ['rally'], { playerPlatforms: 2, enemyPlatforms: 2, heights: 'flat', discSpeed: 1.1 }),
   tier('Elevation', 'Platforms at different heights. Hop between them and aim up or down at a mixed pair. Gold amplifier rings hang over the gap: throw through one for a faster, harder hit.', [e('sentinel', 1, 0.35), e('striker', 1, 0.3)], ['amp'], { playerPlatforms: 2, enemyPlatforms: 3, heights: 'steps' }, { unlocks: ['trail:amber'] }),

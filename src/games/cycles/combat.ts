@@ -59,7 +59,10 @@ export interface Pickup { x: number; z: number; kind: PowerKind; alive: boolean;
 
 const MIN_TURN = 0.9, TRAIL_HW = 0.14, BODY_HW = 0.22;
 
+export const RELAY_RADIUS = 5;
 export class CombatSim {
+  readonly relays: { x: number; z: number; claimed: boolean }[] = [];
+  relayCount = 0;
   readonly cfg: CombatConfig; readonly rng: Rng;
   ramps: Ramp[] = []; arrows: Arrow[] = []; decks: Deck[] = []; discs: GridDisc[] = []; readonly discsOn: boolean; private discId = 1; private rivalDiscT = 8; cycles: Cycle[] = []; obstacles: Obstacle[] = []; pickups: Pickup[] = []; lanes: IonLane[] = []; events: SimEvent[] = [];
   time = 0; state: 'active' | 'won' | 'lost' = 'active';
@@ -86,6 +89,11 @@ export class CombatSim {
       this.cycles.push(c);
     }
     this.player = this.cycles[0];
+    if (cfg.modifiers.includes('relay')) {
+      const route = [[0, .26], [.52, .26], [.52, -.45]];
+      if (cfg.modifiers.includes('relay-four')) route.push([-.46, -.45]);
+      for (const [x, z] of route) this.relays.push({ x: H * x, z: H * z, claimed: false });
+    }
     for (const c of this.cycles) c.trailLvl = c.trail.map(() => 0).slice(0, c.trail.length / 2);
     this.discsOn = cfg.modifiers.includes('discs');
     // raised deck: a square in the middle, with four ramps facing it from the four sides
@@ -142,8 +150,16 @@ export class CombatSim {
     if (this.discsOn) this.stepGridDiscs(dt);
     // head-on contact
     for (let i = 0; i < this.cycles.length; i++) for (let j = i + 1; j < this.cycles.length; j++) { const a = this.cycles[i], b = this.cycles[j]; if (a.alive && b.alive && a.phaseT <= 0 && b.phaseT <= 0 && a.airT <= 0 && b.airT <= 0 && a.lvl === b.lvl && Math.abs(a.x - b.x) < 0.9 && Math.abs(a.z - b.z) < 0.9) { this.crash(a, 'head', b.id); this.crash(b, 'head', a.id); } }
+    if (this.player.alive) for (const beacon of this.relays) {
+      if (beacon.claimed || Math.hypot(this.player.x - beacon.x, this.player.z - beacon.z) > RELAY_RADIUS) continue;
+      beacon.claimed = true;
+      this.player.boost = Math.min(1, this.player.boost + .45);
+      this.stats.score += CYCLE_POINTS.beacon;
+      this.stats.beacons = ++this.relayCount;
+      this.events.push({ type: 'relay', index: this.relays.indexOf(beacon), count: this.relayCount });
+    }
     if (!this.player.alive) { this.state = 'lost'; this.events.push({ type: 'lose' }); }
-    else if (this.aliveRivals() === 0 || this.time >= (this.cfg.survivalSeconds ?? Infinity)) { this.state = 'won'; this.events.push({ type: 'win' }); }
+    else if ((this.relays.length > 0 && this.relayCount === this.relays.length) || this.aliveRivals() === 0 || this.time >= (this.cfg.survivalSeconds ?? Infinity)) { this.state = 'won'; this.events.push({ type: 'win' }); }
   }
 
   /** Every trail vertex goes through here, so the level it was laid on is always recorded beside it. */

@@ -94,6 +94,9 @@ export class DiscSim {
     this.shiftAuto = cfg.modifiers.includes('rapid-shift') ? 10 : cfg.modifiers.includes('shifting') ? 20 : 0;
     this.shiftTimer = this.shiftAuto;
     this.ambientInterfere = cfg.modifiers.includes('interference') ? 14 : 0;
+    if (cfg.modifiers.includes('pulse-ring')) {
+      this.amps.push({ x: 0, y: 1.45, z: 0, r: 1.25, bx: 0, sway: cfg.modifiers.includes('duel') ? 2.6 : 5, phase: 0, flash: 0 });
+    }
     if (cfg.modifiers.includes('amp')) { const n = cfg.modifiers.includes('amp-3') ? 3 : 2; for (let i = 0; i < n; i++) { const bx = n === 3 ? (i - 1) * 7 : (i ? 4.5 : -4.5); this.amps.push({ x: bx, y: 2.3 + (i % 2) * 0.9, z: 3.2, r: 1.25, bx, sway: n === 3 ? 1.6 : 2.6, phase: i * 2.2, flash: 0 }); } }
     this.cutter = cfg.modifiers.includes('cutter'); this.maze = cfg.modifiers.includes('maze');
     if (cfg.modifiers.includes('core')) { const A = cfg.arena; this.core = { x: 0, y: 7.5, z: -(A.radius - 3.2), hp: 6, max: 6, rot: 0, spin: 0.6, gap: 1.5, flash: 0 }; }
@@ -599,6 +602,9 @@ export class DiscSim {
         if ((d.pz - a.z) * (d.z - a.z) > 0 || d.pz === d.z) continue;
         const t = (a.z - d.pz) / (d.z - d.pz), hx = d.px + (d.x - d.px) * t - a.x, hy = d.py + (d.y - d.py) * t - a.y;
         if (hx * hx + hy * hy > a.r * a.r) continue;
+        if (d.team === 0 && this.cfg.modifiers.includes('pulse-ring')) {
+          this.player.shield = Math.min(this.player.maxShield, this.player.shield + 18);
+        }
         d.amped = true; d.vx *= AMP_SPEED; d.vy *= AMP_SPEED; d.vz *= AMP_SPEED; d.age = Math.min(d.age, 1.2); a.flash = 0.5;
         this.events.push({ type: 'amp', disc: d.id, team: d.team, x: a.x, y: a.y, z: a.z }); break;
       }

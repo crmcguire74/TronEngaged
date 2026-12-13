@@ -80,6 +80,9 @@ export class RaceSim {
   player!: Racer; elimT = 0; elimEvery = 0; private lapStart = 0; private sectorClean = true; private endT = -1; private lastPlace = 0;
 
   readonly vault: boolean;
+  private lastVault = -1;
+  linkUntil = 0;
+  overdriveUntil = 0;
   constructor(cfg: RaceConfig) {
     this.cfg = cfg; this.rng = new Rng(cfg.seed); const t = (this.track = cfg.track); // every race against other riders has the light wall; later tiers add ramming
     this.vault = cfg.modifiers.includes('vault');
@@ -115,6 +118,13 @@ export class RaceSim {
     const free = (i: number) => i > 40 && i < t.n - 30;
     for (let k = 0; k < cfg.pads; k++) { const i0 = Math.round(((k + 0.5) / cfg.pads) * t.n + this.rng.range(-10, 10)); if (free(i0)) this.pads.push({ i0, i1: i0 + 7, d: this.rng.range(-0.5, 0.5) * (t.width / 2 - 3), hw: 2.6 }); }
     if ((this.lightwalls || this.vault) && cfg.modifiers.includes('charge-gates')) { const ng = cfg.modifiers.includes('charge-gates-4') ? 4 : 3; for (let k = 0; k < ng; k++) { const idx = Math.round(((k + 0.3) / ng) * t.n + this.rng.range(-6, 6)); if (free(idx) && (this.vault || !this.pads.some((p) => Math.abs(p.i0 - idx) < 14))) this.gates.push({ idx, d: (k % 2 ? 1 : -1) * (t.width / 2 - 4.2) * this.rng.range(0.35, 0.8), r: 3.1, flash: 0 }); } }
+    if (cfg.modifiers.includes('launch-gate')) {
+      // A held boost from the starting line should carry a new rider through the first hoop.
+      this.player.boost = 1;
+      const idx = Math.round(56 / t.step);
+      if (this.gates.length && this.gates[0].idx < .2 * t.n) this.gates.shift();
+      this.gates.unshift({ idx, d: 0, r: 3.6, flash: 0 });
+    }
     const hz = Math.round(cfg.hazards * cfg.hazardMul);
     for (let k = 0; k < hz; k++) {
       const idx = Math.round(((k + 0.7) / hz) * t.n + this.rng.range(-8, 8)); if (!free(idx)) continue;
@@ -160,6 +170,7 @@ export class RaceSim {
     // In an elimination event the timed cut is the elimination mechanic; a wall or a rail only costs a rider the
     // places it takes to re-form. Making takedowns final as well used to empty the field inside the first lap and
     // then cut whoever was left at the back, whatever they had done.
+    if (r.isPlayer) this.linkUntil = this.overdriveUntil = 0;
     r.vaultTime = 0; r.downT = r.isPlayer ? 3 : 2.4; r.vx = r.vz = 0; r.speed = 0; r.wallT = 0; r.shoveT = 0; r.stun = 0; r.boosting = false; r.drifting = false; if (by === this.player.id) this.stats.takedowns = (this.stats.takedowns ?? 0) + 1;
     this.events.push({ type: 'takedown', id: r.id, x: r.x, y: r.y, z: r.z, by, cause });
   }
@@ -245,7 +256,8 @@ export class RaceSim {
     if (r.drifting) { r.driftT += dt; if (r.isPlayer) this.stats.driftMeters += sp * dt; }
     const boosting = !fin && it.boost && r.boost > 0.02 && r.stun <= 0;
     if (boosting !== r.boosting) { r.boosting = boosting; this.events.push({ type: 'boost', id: r.id, on: boosting }); }
-    r.boost = boosting ? Math.max(0, r.boost - 0.34 * dt) : Math.min(1, r.boost + (r.isPlayer && this.cfg.modifiers.includes('capacitor') ? 0.032 : 0.02) * dt);
+    if (r.isPlayer && this.time < this.overdriveUntil) r.boost = 1;
+    else r.boost = boosting ? Math.max(0, r.boost - 0.34 * dt) : Math.min(1, r.boost + (r.isPlayer && this.cfg.modifiers.includes('capacitor') ? 0.032 : 0.02) * dt);
     // steering (positive steer = right = decreasing heading)
     const rate = V.handling * lerp(2.5, 1.2, clamp(frac, 0, 1)) * (r.drifting ? 1.5 : 1);
     r.h = wrapAngle(r.h - r.steer * rate * dt * clamp(sp / 7, 0, 1));
@@ -392,6 +404,17 @@ export class RaceSim {
       for (const g of this.gates) {
         if (!inRange(g.idx, g.idx + 1) || Math.abs(r.d - g.d) >= g.r - 0.6) continue;
         r.vaultTime = 1.4;
+        if (r.isPlayer && this.gates.length > 1) {
+          if (this.time < this.linkUntil && g.idx !== this.lastVault) {
+            this.linkUntil = 0;
+            this.overdriveUntil = this.time + 4;
+            r.boost = 1;
+          } else {
+            this.lastVault = g.idx;
+            this.linkUntil = this.time + 15;
+            r.boost = Math.min(1, r.boost + .45);
+          }
+        }
         const gain = Math.min(1.24, r.veh.top * 1.4 / r.speed);
         r.vx *= gain; r.vz *= gain;
         g.flash = 0.6;

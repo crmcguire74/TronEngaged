@@ -92,6 +92,9 @@ export class Hud implements HudApi {
       c.fillStyle = 'rgba(160,220,255,0.3)'; for (const o of r.obstacles) { if (o.state === 'off') continue; c.globalAlpha = o.state === 'warn' ? 0.4 : 1; c.fillRect((o.x - o.hx) * k, (o.z - o.hz) * k, o.hx * 2 * k, o.hz * 2 * k); } c.globalAlpha = 1;
       for (const cy of r.cycles) { if (cy.gone) continue; c.strokeStyle = cy.color; c.lineWidth = cy.player ? 3 : 2; c.lineJoin = 'round'; c.beginPath(); const t = cy.trail; let pen = false; for (let i = 0; i < t.length; i += 2) { if (t[i] !== t[i]) { pen = false; continue; } if (pen) c.lineTo(t[i] * k, t[i + 1] * k); else { c.moveTo(t[i] * k, t[i + 1] * k); pen = true; } } if (pen && !cy.air) c.lineTo(cy.x * k, cy.z * k); c.stroke(); }
       for (const p of r.pickups) if (p.alive) { c.fillStyle = '#ffe14a'; c.save(); c.translate(p.x * k, p.z * k); c.rotate(0.785); c.fillRect(-3.5, -3.5, 7, 7); c.restore(); }
+      for (const b of r.relays ?? []) if (!b.claimed) {
+        c.strokeStyle = '#ffcf40'; c.lineWidth = 3; c.beginPath(); c.arc(b.x * k, b.z * k, 7, 0, 2 * Math.PI); c.stroke();
+      }
       for (const cy of r.cycles) if (cy.alive && !cy.player) arrow(cy.x * k, cy.z * k, cy.h ?? 0, cy.color, 5, false);
       for (const cy of r.cycles) if (cy.alive && cy.player) arrow(cy.x * k, cy.z * k, cy.h ?? 0, cy.color, 6, true);
     } else {

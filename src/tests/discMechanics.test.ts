@@ -113,3 +113,12 @@ describe('wide arenas', () => {
     expect(samples).toBeGreaterThan(0); expect(hidden / samples).toBeGreaterThan(0.3);
   });
 });
+
+it('a clean shot through the opening ring amplifies once and restores shield', () => {
+  const sim = arena(['pulse-ring', 'duel'], { duel: true });
+  sim.player.shield = 50;
+  throwDir(sim, 0, 0, -1);
+  run(sim, .36);
+  expect(sim.events.filter(e => e.type === 'amp')).toHaveLength(1);
+  expect(sim.player.shield).toBe(68);
+});

@@ -5,6 +5,12 @@ const r = (type: string, count: number, difficulty: number): EnemySpawn => ({ ty
 let n = 0;
 function combat(name: string, brief: string, enemies: EnemySpawn[], modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {
   n++;
+  if ([1, 3, 7, 11, 13, 17, 19, 23, 25, 31, 43, 49, 57, 65, 75].includes(n)
+      && !params.pillars && !modifiers.some(m => ['two-level', 'decks', 'survival', 'pits'].includes(m))) {
+    modifiers.push('relay');
+    if (n > 1) modifiers.push('relay-four');
+    brief = 'Claim all gold beacons or outlast every rival. Each beacon recharges boost. ' + brief;
+  }
   if (n >= 3 && n <= 42) {
     modifiers = [...modifiers, 'close-call'];
     if (enemies.some(e => e.type === 'champion')) modifiers.push('adaptive');
@@ -27,14 +33,18 @@ function race(name: string, brief: string, rivals: number, skill: number, modifi
       brief = 'Boost through gold gates to fly over obstacles. ' + brief;
     }
   }
+  if (modifiers.includes('vault')) {
+    if (!modifiers.includes('charge-gates')) modifiers.push('charge-gates');
+    brief += ' Vault two different gates in 15 seconds for four seconds of free boost.';
+  }
   const format = String(params.format ?? 'circuit');
   return { id: n, mode: 'cycle-race', name, brief, environment: env, enemies: [r('racer', rivals, skill)], modifiers, objective: format, unlocks, params: { format: 'circuit', laps: 2, radius: 190, wobble: 0.3, elevation: 0, width: 16, knots: 9, hazards: 0, pads: 3, passPlace: 3, stages: 1, seed: 1000 + n * 37, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 
 /** 84 Cycle tiers alternating Combat and Racing. Combat and Racing also keep independent unlock progress. */
 export const CYCLE_TIERS: readonly TierDefinition[] = [
-  combat('Lattice Initiation', 'Your cycle never stops and leaves a solid wall behind it. Turn 90° to steer. Make the rival crash; do not hit any wall yourself.', [r('evader', 1, 0.12)], [], { half: 64, speed: 19 }, 'classic-grid'),
-  race('Velocity Run', 'A circuit through the outer blocks against two riders. Finish in the top two. Your light wall derezzes a rival that rides into it; it re-forms a few seconds later, well behind you.', 2, 0.3, [], { laps: 2, wobble: 0.22, width: 18, passPlace: 2, lobes: 2, depth: 0.26, hills: 3.5, hillCount: 2, bank: 0.05, canyons: 1 }, 'neon-circuit'),
+  combat('Relay Rush', 'Turn 90° to steer. Avoid every wall, including your own.', [r('evader', 1, 0.12), r('aggressor', 1, 0.12)], [], { half: 64, speed: 19 }, 'classic-grid'),
+  race('Skyline Rush', 'Finish in the top two. Boost through the gold hoops to go airborne and recharge your light wall.', 2, 0.3, ['vault', 'charge-gates', 'charge-gates-4', 'launch-gate'], { laps: 2, wobble: 0.22, width: 18, passPlace: 2, lobes: 2, depth: 0.26, hills: 3.5, hillCount: 2, bank: 0.05, canyons: 1 }, 'neon-circuit'),
   combat('Twin Pursuit', 'Two rivals. Use speed control: slow down to let them overshoot.', [r('aggressor', 1, 0.28), r('evader', 1, 0.28)], [], { half: 70, speed: 22 }, 'classic-grid'),
   race('Skyway Sprint', 'Point-to-point over the skyway: long crests, two suspension spans and boost pads on the descents.', 3, 0.38, [], { format: 'sprint', length: 2000, knots: 11, wobble: 0.55, elevation: 3, hills: 9, hillCount: 4, pads: 5, passPlace: 2, bridges: 2, bank: 0.05 }, 'skyway', ['cycle:jade']),
   combat('Survival Protocol', 'Three rivals. Riding close to walls charges your boost.', [r('aggressor', 1, 0.35), r('evader', 1, 0.35), r('opportunist', 1, 0.3)], [], { half: 74, speed: 24 }, 'classic-grid', ['trail:amber']),

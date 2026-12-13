@@ -20,8 +20,8 @@ export function discFinalScore(s: DiscStats, won: boolean, tierMul: number, diff
   return { total: Math.round(base * tierMul * diffMul), lines };
 }
 
-export const CYCLE_POINTS = { trapKill: 400, rivalDown: 150, grindPerMeter: 1.5, survivalPerSec: 6, boostNearMiss: 60, win: 600 };
-export interface CycleStats { trapKills: number; rivalsDown: number; grindMeters: number; nearMisses: number; time: number; score: number; pickups: number }
+export const CYCLE_POINTS = { beacon: 250, trapKill: 400, rivalDown: 150, grindPerMeter: 1.5, survivalPerSec: 6, boostNearMiss: 60, win: 600 };
+export interface CycleStats { trapKills: number; rivalsDown: number; grindMeters: number; nearMisses: number; time: number; score: number; pickups: number; beacons?: number }
 export function cycleFinalScore(s: CycleStats, won: boolean, tierMul: number, diffMul: number): { total: number; lines: [string, number][] } {
   const lines: [string, number][] = [
     ['Traps ×' + s.trapKills, s.trapKills * CYCLE_POINTS.trapKill],
@@ -30,6 +30,7 @@ export function cycleFinalScore(s: CycleStats, won: boolean, tierMul: number, di
     ['Close calls ×' + s.nearMisses, s.nearMisses * CYCLE_POINTS.boostNearMiss],
     ['Survival', Math.round(Math.min(s.time, 120) * CYCLE_POINTS.survivalPerSec)],
   ];
+  if (s.beacons) lines.push(['Beacons ×' + s.beacons, s.beacons * CYCLE_POINTS.beacon]);
   if (won) lines.push(['Arena cleared', CYCLE_POINTS.win]);
   const base = lines.reduce((a, l) => a + l[1], 0);
   return { total: Math.round(base * tierMul * diffMul), lines };

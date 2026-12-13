@@ -472,21 +472,28 @@ export class WallTrail {
         vec3 light = uColor * (0.68 + halo * 1.6 + bands * 0.075 + wave * 0.23);
         light += hot * (uColor * 1.7 + vec3(0.48));
         gl_FragColor = vec4(light, min(1.0, 0.54 + y * 0.17 + halo * 0.42) * uOpacity); ${TONE} }` });
+    this.mat.forceSinglePass = true;
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false;
   }
-  private quad(v: number, a: number[], b: number[], c: number[], d: number[], ua: [number, number], ub: [number, number], uc: [number, number], ud: [number, number]) {
-    const p = this.pos, uv = this.uv; [a, b, c, d].forEach((q, k) => p.set(q, (v + k) * 3)); [ua, ub, uc, ud].forEach((q, k) => uv.set(q, (v + k) * 2));
+  // Write directly into the streaming buffers. No temporary arrays per vertex.
+  private point(v: number, x: number, y: number, z: number, u: number, h: number) {
+    this.pos[3*v] = x; this.pos[3*v+1] = y; this.pos[3*v+2] = z;
+    this.uv[2*v] = u; this.uv[2*v+1] = h;
+  }
+  private end(v: number, x: number, z: number, y0: number, nx: number, nz: number, u: number) {
+    const y1 = y0 + WALL_H, yf = y0 + .02, cw = CAP_W / 2, fw = FLOOR_W / 2;
+    this.point(v, x, y0, z, u, 0); this.point(v+1, x, y1, z, u, 1);
+    this.point(v+4, x-nx*cw, y1, z-nz*cw, u, 1); this.point(v+5, x+nx*cw, y1, z+nz*cw, u, 1);
+    this.point(v+8, x-nx*fw, yf, z-nz*fw, u, -1); this.point(v+9, x+nx*fw, yf, z+nz*fw, u, -3);
   }
   private seg(i: number, ax: number, az: number, bx: number, bz: number, u0: number, y0 = 0) {
     // a gap in the trail (the cycle was in the air): collapse all three quads to nothing
     if (ax !== ax || bx !== bx) { const v = i * VPS; this.pos.fill(0, v * 3, (v + VPS) * 3); return u0; }
     const len = Math.hypot(bx - ax, bz - az), v = i * VPS, u1 = u0 + len;
     // across the segment (a zero-length head segment at the start of a run falls back to a fixed axis)
-    const nx = len > 1e-4 ? -(bz - az) / len : 1, nz = len > 1e-4 ? (bx - ax) / len : 0, cw = CAP_W / 2, fw = FLOOR_W / 2, fy = 0.02;
-    const y1 = y0 + WALL_H, yf = y0 + fy;
-    this.quad(v, [ax, y0, az], [ax, y1, az], [bx, y0, bz], [bx, y1, bz], [u0, 0], [u0, 1], [u1, 0], [u1, 1]);
-    this.quad(v + 4, [ax - nx * cw, y1, az - nz * cw], [ax + nx * cw, y1, az + nz * cw], [bx - nx * cw, y1, bz - nz * cw], [bx + nx * cw, y1, bz + nz * cw], [u0, 1], [u0, 1], [u1, 1], [u1, 1]);
-    this.quad(v + 8, [ax - nx * fw, yf, az - nz * fw], [ax + nx * fw, yf, az + nz * fw], [bx - nx * fw, yf, bz - nz * fw], [bx + nx * fw, yf, bz + nz * fw], [u0, -1], [u0, -3], [u1, -1], [u1, -3]);
+    const nx = len > 1e-4 ? -(bz - az) / len : 1, nz = len > 1e-4 ? (bx - ax) / len : 0;
+    this.end(v, ax, az, y0, nx, nz, u0);
+    this.end(v + 2, bx, bz, y0, nx, nz, u1);
     return u1;
   }
   /** pts: flat trail vertices; (hx,hz): current head position. Only the live segment is rewritten each frame. */

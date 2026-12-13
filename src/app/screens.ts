@@ -49,11 +49,11 @@ export function trialsScreen(app: App): Screen {
 export function cycleScreen(app: App): Screen {
   const s = app.store.data, n = (t: TrackId) => `${TRACKS[t].tiers.filter((x) => isComplete(s, x)).length}/${TRACKS[t].tiers.length}`;
   return {
-    id: 'cycles', kicker: 'Light Cycles', title: 'Combat or Racing', text: 'Combat is classic: exact 90° turns and permanent hardlight walls. Racing is fluid: steering, drifting, boost and checkpoints. Each keeps its own progress.',
+    id: 'cycles', kicker: 'Light Cycles', title: 'Combat or Racing', text: 'In Combat, turn 90° to trap rivals or collect beacons. In Racing, drift through bends and boost through gold gates to vault. Each keeps its own progress.',
     items: [
       { kind: 'button', label: 'Campaign', sub: `All ${TRACKS.cycles.tiers.length} tiers, alternating Combat and Racing`, tag: n('cycles'), primary: true, action: () => app.playNext('cycles') },
-      { kind: 'button', label: 'Combat', sub: `Duels and survival — ${TRACKS.combat.tiers.length} tiers`, tag: n('combat'), action: () => app.playNext('combat') },
-      { kind: 'button', label: 'Racing', sub: `Circuits, sprints, eliminations — ${TRACKS.race.tiers.length} tiers`, tag: n('race'), action: () => app.playNext('race') },
+      { kind: 'button', label: 'Combat', sub: `Beacon runs, duels and survival · ${TRACKS.combat.tiers.length} tiers`, tag: n('combat'), action: () => app.playNext('combat') },
+      { kind: 'button', label: 'Racing', sub: `Gate vaults, sprints and circuits · ${TRACKS.race.tiers.length} tiers`, tag: n('race'), action: () => app.playNext('race') },
       { kind: 'button', label: 'Tier Select', action: () => app.menu.open(() => tierScreen(app, 'cycles')) },
       { kind: 'button', label: 'Endless Combat', sub: endlessUnlocked(s, 'cycle-combat') ? 'Seeded, escalating arenas' : 'Clear the first 21 Combat tiers', disabled: !endlessUnlocked(s, 'cycle-combat'), action: () => app.startEndless('cycle-combat') },
       { kind: 'button', label: 'Endless Racing', sub: endlessUnlocked(s, 'cycle-race') ? 'Seeded events without a final tier' : 'Clear the first 21 Racing tiers', disabled: !endlessUnlocked(s, 'cycle-race'), action: () => app.startEndless('cycle-race') },

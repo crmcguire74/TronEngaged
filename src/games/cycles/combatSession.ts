@@ -1,19 +1,18 @@
 import { eventLabel } from '../../progression/types';
-import { concourse } from '../../engine/concourse';
 import * as THREE from 'three';
 import { mergeStatic } from '../../engine/merge';
 import { BaseSession, ctl, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
 import type { SimEvent } from '../../engine/events';
 import { Carrier, Drones, Patrol } from '../../engine/patrol';
-import { TONE, Crowd, boundaryWall, edgeBlock, gridFloor, lights, skyDome, suppliedSky, theme, type Theme } from '../../engine/env';
+import { TONE, Crowd, boundaryWall, edgeBlock, gridFloor, lights, arenaSky, theme, type Theme } from '../../engine/env';
 import { CITY_PANO } from '../../engine/assets';
 import { Ambient } from '../../engine/ambient';
 import { angleLerp, clamp, damp, lerp, smooth } from '../../engine/math';
 import { buildCombatConfig, combatRivalModels } from '../../progression/build';
 import { cycleFinalScore } from '../../progression/scoring';
 import { DIFFICULTIES, type DifficultyId, type TierDefinition } from '../../progression/types';
-import { CombatSim, DECK_H, DIRS, airHeight, type Cycle, type CycleIntent } from './combat';
+import { CombatSim, RELAY_RADIUS, DECK_H, DIRS, airHeight, type Cycle, type CycleIntent } from './combat';
 import { CYCLE_INTRO, introCamera, StartSequence, CYCLE_COLORS, CycleView, EYE, SpeedLines, WallTrail, css, cycleAssets, playerTrail } from './view';
 
 const yawOf = (dir: number) => Math.atan2(DIRS[dir][0], DIRS[dir][1]);
@@ -23,35 +22,34 @@ const POWER_COLOR: Record<string, number> = { phase: 0xb57bff, purge: 0xffffff, 
 
 /** Cycle Combat: classic 90° hardlight-wall duels. Presentation over the shared CombatSim. */
 export class CombatSession extends BaseSession {
+  private relayViews: THREE.Group[] = [];
   readonly mode = 'cycle-combat' as const; sim: CombatSim; private th: Theme; private intent: CycleIntent = { turn: 0, accel: 0, boost: false, ability: false };
   private cv: CycleView[] = []; private trails: WallTrail[] = []; private colors: number[] = []; private walls: THREE.Mesh[] = []; private obs: (THREE.Object3D | null)[] = []; private pick = new Map<number, THREE.Object3D>();
   private timed: THREE.ShaderMaterial[] = []; private floor: THREE.Mesh; private crowd: Crowd | null = null; private patrol: Patrol; private drones: Drones; private carrier: Carrier; private look = new THREE.Vector3(); private yokeYaw = 0; private ionSeen = false; private yokeKick = 0; private lines: SpeedLines;
   private camYaw = Math.PI; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private recentred = false; private shrinking = false; private deadT = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private surgeT = 0; private boostPrev = false; private seatDirty = false; private turned = false; private proxT = 0; private early: boolean;
 
-  static assets(tier: TierDefinition, cycle: string): string[] { return [...cycleAssets([cycle, ...combatRivalModels(tier)], 'azure'), 'stand', 'pylon', 'craft', 'drone', 'recognizer', 'arena']; }
+  static assets(tier: TierDefinition, cycle: string): string[] { return [...cycleAssets([cycle, ...combatRivalModels(tier)], 'azure'), 'craft', 'drone', 'recognizer', ...(tier.environment === 'championship' ? ['stand', 'pylon', 'arena'] : [])]; }
 
   constructor(ctx: Ctx, tier: TierDefinition, diff: DifficultyId, salt = 0) {
     super(ctx, tier, diff); this.introDur = CYCLE_INTRO;
     const sim = (this.sim = new CombatSim(buildCombatConfig(tier, diff, salt))); const th = (this.th = theme(tier.environment)), W = this.world, H = sim.half0, eng = ctx.engine;
     this.cockpit = ctx.settings.cycleCamera === 'cockpit'; this.vrFirst = ctx.settings.vr.cycleView !== 'chase'; this.early = !tier.endless && tier.id <= 5;
-    // far backdrop: the supplied city panorama, kept dim so riders and walls stay the brightest things in view
-    const sky = suppliedSky(th, ctx.assets, tier.environment) ?? skyDome(th, ctx.assets.texture(CITY_PANO.arteries), 1500, { lo: -28, hi: 42, gain: ctx.xr.presenting ? 0.4 : 0.5, mix: 0.92, tint: 0.7 }); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
+    const sky = arenaSky(th, ctx.assets, tier.environment === 'core-reactor' ? 'spire' : 'sundown'); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
     // the floor outside the arena is dropped and dimmed so the play space reads as a bounded deck
     const outer = gridFloor(3000, th, 12, { fade: 700, glow: 0.1 }); outer.position.y = -5; W.add(outer); this.timed.push(outer.material as THREE.ShaderMaterial);
-    this.floor = gridFloor(H * 2, th, 4, { sky, fade: H * 3, glow: 1, offset: 2 }); W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
+    this.floor = gridFloor(H * 2, th, 8, { sky, fade: H * 3, glow: .32, offset: 4 }); W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
     // boundary: a tall lattice barrier that is unmistakable with or without bloom
-    for (let i = 0; i < 4; i++) { const m = boundaryWall(th.accent, H * 2, 9); this.timed.push(m); const w = new THREE.Mesh(new THREE.PlaneGeometry(1, 9), m); w.rotation.y = i >= 2 ? Math.PI / 2 : 0; W.add(w); this.walls.push(w); }
+    for (let i = 0; i < 4; i++) { const m = boundaryWall(th.accent, H * 2, 4); this.timed.push(m); const w = new THREE.Mesh(new THREE.PlaneGeometry(1, 4), m); w.rotation.y = i >= 2 ? Math.PI / 2 : 0; W.add(w); this.walls.push(w); }
     // the grid sits in a stadium: grandstand modules along each side, a pylon at each corner (scripts/blender/build_arena_kit.py)
-    this.buildStadium(H);
-    W.add(concourse(H * 1.18, -5, th.accent));
+    if (tier.environment === 'championship') this.buildStadium(H);
     // patrol skimmers circle above the stadium, sweeping the grid with searchlights
-    this.patrol = new Patrol(ctx.assets, { cx: 0, cz: 0, radius: H * 1.1 + 20, height: 48, floorY: 0, count: ctx.settings.quality === 'low' ? 2 : 3, color: th.accent }); W.add(this.patrol.group);
-    this.drones = new Drones(ctx.assets, 2, th.accent); W.add(this.drones.group);
+    this.patrol = new Patrol(ctx.assets, { cx: 0, cz: 0, radius: H * 1.1 + 20, height: 48, floorY: 0, count: ctx.xr.presenting || ctx.settings.quality === 'low' ? 0 : 2, color: th.accent }); W.add(this.patrol.group);
+    this.drones = new Drones(ctx.assets, ctx.xr.presenting || ctx.settings.quality === 'low' ? 0 : 2, th.accent); W.add(this.drones.group);
     this.carrier = new Carrier(ctx.assets, th.accent, { cx: 0, cz: 0, offset: H + 230, alt: 74, heading: 2.3, len: 1800, key: 'recognizer', speed: 9 }); W.add(this.carrier.group);
     if (tier.environment === 'championship') { this.crowd = new Crowd(H * 1.5 + 14, 4, 8, 260, th, 4); W.add(this.crowd.mesh); }
     // riders
     sim.cycles.forEach((c) => {
-      const col = c.isPlayer ? playerTrail(ctx) : CYCLE_COLORS[c.model] ?? 0xff5a36; this.colors.push(col);
+      const col = c.isPlayer ? playerTrail(ctx) : c.id === 2 ? 0xff24bc : c.id === 3 ? 0xff7c23 : CYCLE_COLORS[c.model] ?? 0xff5a36; this.colors.push(col);
       const v = new CycleView(ctx, c.isPlayer ? ctx.settings.cycle : c.model, col, c.isPlayer ? 'char:' + ctx.settings.skin : undefined); v.reveal.value = -1; W.add(v.root); this.cv.push(v); if (c.isPlayer) v.prepareCockpit(); ctx.xr.discGesture = sim.discsOn;
       v.parked = true; const t = new WallTrail(col); W.add(t.mesh); this.trails.push(t);
 
@@ -66,6 +64,23 @@ export class CombatSession extends BaseSession {
         fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform float uLen; varying vec2 vUv; void main(){ float along = abs(vUv.x - 0.5) * uLen; float c = fract(along / 5.0 - abs(vUv.y - 0.5) * 0.6 - uTime * 1.4); float bar = smoothstep(0.6, 0.85, c) * (1.0 - smoothstep(0.85, 1.0, c)); float edge = smoothstep(0.42, 0.5, abs(vUv.y - 0.5)); float fade = 1.0 - smoothstep(0.9, 1.0, abs(vUv.x - 0.5) * 2.0); gl_FragColor = vec4(uColor * 2.0, (bar * 0.8 + edge * 0.95 + 0.12) * fade); ${TONE} }` });
       this.timed.push(m); const strip = new THREE.Mesh(new THREE.PlaneGeometry(L, Wd), m); strip.rotation.x = -Math.PI / 2; if (ln.axis === 1) strip.rotation.z = Math.PI / 2; strip.position.set(ln.x, 0.04, ln.z); strip.renderOrder = 1; W.add(strip);
       for (const e of [-1, 1]) for (const s2 of [-1, 1]) { const post = edgeBlock(0.35, 1.4, 0.35, ION_LANE); const a = e * ln.len, b = s2 * (ln.hw + 0.5); post.position.set(ln.x + (ln.axis === 0 ? a : b), 0.7, ln.z + (ln.axis === 0 ? b : a)); sets.add(post); }
+    }
+    for (const beacon of sim.relays) {
+      const g = new THREE.Group();
+      const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, .72, .04), side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(RELAY_RADIUS - .35, RELAY_RADIUS, 48), gold);
+      ring.rotation.x = -Math.PI / 2; ring.position.y = .06;
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.1), gold);
+      gem.position.y = 2.5; gem.scale.y = 1.6;
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 11, 8), gold);
+      column.position.y = 5.5;
+      const field = new THREE.Mesh(new THREE.CylinderGeometry(.4, 2, 10, 20, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffb122, transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending }));
+      field.position.y = 5;
+      g.add(ring, gem, column, field);
+      mergeStatic(g);
+      g.position.set(beacon.x, 0, beacon.z);
+      W.add(g); this.relayViews.push(g);
     }
     this.lines = new SpeedLines(th.accent); W.add(this.lines.mesh);
     this.ambient = new Ambient(th, { cx: 0, cz: 0, groundY: 0, rMin: H + 60, rMax: H + 230, hMin: 30, hMax: 110, seed: tier.id * 31, xr: ctx.xr.presenting, quality: ctx.settings.quality }); W.add(this.ambient.group);
@@ -144,7 +159,7 @@ export class CombatSession extends BaseSession {
     if (this.xr) return;
     introCamera(cam, this.t, P.x, 0, P.z, yawOf(P.dir), this.cockpit); this.camPos.copy(cam.position);
   }
-  protected onCountdown() { this.start.finish(); for (const v of this.cv) { v.reveal.value = 50; v.seal(); } this.ctx.audio.engine(true); this.ctx.audio.sfx('spawn'); if (this.early) this.ctx.hud.coach('GOAL: OUTLAST EVERY RIVAL — YOUR CYCLE LEAVES A WALL, MAKE THEM HIT IT'); }
+  protected onCountdown() { this.start.finish(); for (const v of this.cv) { v.reveal.value = 50; v.seal(); } this.ctx.audio.engine(true); this.ctx.audio.sfx('spawn'); if (this.sim.relays.length) this.ctx.hud.coach('CLAIM ALL GOLD BEACONS OR OUTLAST EVERY RIVAL'); else if (this.early) this.ctx.hud.coach('GOAL: OUTLAST EVERY RIVAL — YOUR CYCLE LEAVES A WALL, MAKE THEM HIT IT'); }
   protected onStart() { this.ctx.audio.intensity = 0.7; this.sim.cycles.forEach((c, i) => { this.cv[i].launch(); const [dx, dz] = DIRS[c.dir]; this.ctx.vfx.sparks(c.x - dx * 1.4, 0.4, c.z - dz * 1.4, this.colors[i], 26, 9, 0.5, { x: -dx, y: 0.3, z: -dz }); }); this.ctx.audio.sfx('boost'); }
 
   protected step(dt: number, a: Actions, first: boolean) {
@@ -159,7 +174,7 @@ export class CombatSession extends BaseSession {
     audio.engine(false); audio.intensity = 0.2;
     if (won) { audio.sfx('win'); audio.cheer(1.5); this.crowd?.excite(1.6); audio.vo('winner', 'Arena cleared.'); } else { audio.sfx('lose'); audio.vo('game_over', this.tier.id > 4 ? TAUNTS[Math.floor(this.sim.time * 7) % TAUNTS.length] : 'Ribbon severed. Try again.'); }
     this.ctx.hud.coach(null);
-    return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? (this.sim.aliveRivals() ? 'SURVIVED' : 'ARENA CLEARED') : 'RIBBON SEVERED', detail: won ? this.tier.name : this.crashCause(),
+    return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? (this.sim.relays.length && this.sim.relayCount === this.sim.relays.length ? 'RELAY COMPLETE' : this.sim.aliveRivals() ? 'SURVIVED' : 'ARENA CLEARED') : 'RIBBON SEVERED', detail: won ? this.tier.name : this.crashCause(),
       stats: [['Traps', String(s.trapKills)], ['Rivals down', String(s.rivalsDown)], ['Wall riding', Math.round(s.grindMeters) + ' m'], ['Close calls', String(s.nearMisses)], ['Survived', s.time.toFixed(1) + ' s']] };
   }
 
@@ -188,6 +203,13 @@ export class CombatSession extends BaseSession {
       case 'phaseChain': hud.toast('ONE MORE CLOSE CALL IN 10s FOR PHASE', 'info'); break;
       case 'phaseReady': hud.toast('PHASE READY · USE POWER TO CROSS WALLS', 'good'); audio.sfx('ready'); break;
       case 'nearMiss': audio.sfx('nearMiss'); hud.toast('CLOSE CALL  +60', 'good'); break;
+      case 'relay': {
+        const g = this.relayViews[e.index]; g.visible = false;
+        vfx.ring(g.position.x, .15, g.position.z, 0xffb224, 1, 10, .45);
+        audio.sfx('pad'); xr.pulse('both', .4, 70);
+        hud.toast(e.count === this.sim.relays.length ? 'RELAY COMPLETE' : 'BEACON +250 · BOOST CHARGED', 'good');
+        break;
+      }
       case 'boost': if (e.on) audio.sfx('boost', mine ? undefined : pos); break;
       case 'grind': break;
       case 'ion': if (e.on) { audio.sfx('pad'); xr.pulse('both', 0.3, 50); if (!this.ionSeen) { this.ionSeen = true; hud.toast('ION LANE — RIDE ALONG IT FOR SPEED + BOOST', 'good'); } } break;
@@ -214,7 +236,7 @@ export class CombatSession extends BaseSession {
     const pulse = this.shrinking && H > sim.half0 * 0.451;
     this.walls.forEach((w, i) => {
       const u = (w.material as THREE.ShaderMaterial).uniforms, nx = i === 2 ? 1 : i === 3 ? -1 : 0, nz = i === 0 ? -1 : i === 1 ? 1 : 0;
-      w.position.set(nx * H, 4.5, nz * H); w.scale.x = H * 2; (u.uSize.value as THREE.Vector2).x = H * 2;
+      w.position.set(nx * H, 2, nz * H); w.scale.x = H * 2; (u.uSize.value as THREE.Vector2).x = H * 2;
       const toward = nx * hdx + nz * hdz > 0.5, d = H - (nx * P.x + nz * P.z);
       u.uDanger.value = damp(u.uDanger.value, toward && P.alive ? clamp(1 - d / 34, 0, 1) : 0, 8, dt); u.uFlash.value = pulse ? 0.06 + 0.06 * Math.sin(t * 9) : 0;
     });
@@ -264,12 +286,15 @@ export class CombatSession extends BaseSession {
     } else if (this.phase !== 'intro') {
       this.camYaw = angleLerp(this.camYaw, yaw, 1 - Math.exp(-(first ? 60 : 7.5) * dt)); const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
       if (first) { cam.position.set(px + fx * EYE.z, py + EYE.y, pz + fz * EYE.z); cam.lookAt(px + fx * 30, py * 0.6 + 0.95, pz + fz * 30); }
-      else { const out = P.alive ? 1 : 1.6, d = (9.5 + sp01 * 2.2) * out; this.camPos.set(px - fx * d, (4.4 + sp01 * 0.8) * out + py * 0.7, pz - fz * d); cam.position.copy(this.camPos); cam.lookAt(px + fx * 9, 1.2 + py * 0.5, pz + fz * 9); }
+      else { const out = P.alive ? 1 : 1.6, d = (6.4 + sp01 * 1.65) * out; this.camPos.set(px - fx * d, (2.8 + sp01 * 0.7) * out + py * 0.7, pz - fz * d); cam.position.copy(this.camPos); cam.lookAt(px + fx * 9, 1.2 + py * 0.5, pz + fz * 9); }
       const tf = engine.reducedMotion ? 64 : (first ? 74 : 62) + sp01 * (first ? 8 : 16) + (P.boosting ? 6 : 0); if (Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 5, dt); cam.updateProjectionMatrix(); }
     }
     this.lines.update(px, 0, pz, yaw, P.speed, t, this.phase === 'play' && !engine.reducedMotion && !this.xr ? clamp((sp01 - 0.55) * 2.2, 0, 1) : 0);
     // coaching: goal first, then the one control that matters, until the player has used it
-    if (this.phase === 'play' && this.early && !sim.cfg.survivalSeconds && P.alive) {
+    if (this.phase === 'play' && sim.relays.length && P.alive) {
+      const turn = ctl(dev, 'A / D TURN', 'STICK ◄ ► TURN', 'FLICK STICK ◄ ► TURN');
+      hud.coach(`BEACONS ${sim.relayCount}/${sim.relays.length} · ${!this.turned ? turn : 'OR OUTLAST ALL RIVALS'}`);
+    } else if (this.phase === 'play' && this.early && !sim.cfg.survivalSeconds && P.alive) {
       const st = sim.time;
       hud.coach(st < 4 ? 'GOAL: OUTLAST EVERY RIVAL — YOUR CYCLE LEAVES A WALL, MAKE THEM HIT IT' : !this.turned ? 'TURN 90°:  ' + ctl(dev, 'A / D   or   ← →', 'LEFT STICK or D-PAD  ◄ ►', 'FLICK EITHER STICK  ◄ ►') : st < 20 && this.tier.id === 1 ? ctl(dev, 'W faster · S slower · SHIFT boost', 'RT faster · LT slower · A boost', 'ANY TRIGGER or GRIP faster · ' + xr.labels.move + ' BACK slower · ' + xr.labels.surge + ' = SUPER SPEED') : null);
     } else if (this.phase === 'play') {
@@ -281,7 +306,7 @@ export class CombatSession extends BaseSession {
     if (this.phase === 'play') audio.intensity = damp(audio.intensity, clamp(0.55 + (wall < 14 ? 0.25 : 0) + sim.aliveRivals() * 0.05 + (P.boosting ? 0.1 : 0), 0, 1), 2, dt);
     hud.update({ tier: this.tier, speed: P.speed, boost: P.boost, boosting: P.boosting, grind: P.grind, power: P.power, rivals: sim.aliveRivals(), score: Math.round(sim.stats.score), wall, traps: sim.stats.trapKills, shrinking: pulse,
       // built only on the frames the map is redrawn (every third), not every frame: less garbage, fewer GC pauses
-      radar: this.radarFn ??= () => ({ kind: 'grid', decks: this.sim.decks, discs: this.sim.discsOn ? this.sim.discs.map((d) => ({ x: d.x, z: d.z, mine: d.owner === this.sim.player.id, atMe: d.owner !== this.sim.player.id })) : null, half: this.sim.half, half0: this.sim.half0, obstacles: this.sim.obstacles, pickups: this.sim.pickups, cycles: this.sim.cycles.map((c, i) => ({ x: c.x, z: c.z, h: yawOf(c.dir), color: css(this.colors[i]), player: c.isPlayer, alive: c.alive, gone: c.trailGone, trail: c.trail, air: c.airT > 0 })) }) });
+      radar: this.radarFn ??= () => ({ kind: 'grid', relays: this.sim.relays, decks: this.sim.decks, discs: this.sim.discsOn ? this.sim.discs.map((d) => ({ x: d.x, z: d.z, mine: d.owner === this.sim.player.id, atMe: d.owner !== this.sim.player.id })) : null, half: this.sim.half, half0: this.sim.half0, obstacles: this.sim.obstacles, pickups: this.sim.pickups, cycles: this.sim.cycles.map((c, i) => ({ x: c.x, z: c.z, h: yawOf(c.dir), color: css(this.colors[i]), player: c.isPlayer, alive: c.alive, gone: c.trailGone, trail: c.trail, air: c.airT > 0 })) }) });
     this.viewGridDiscs(dt, t); this.applyKillCam(dt);
   }
   /**
