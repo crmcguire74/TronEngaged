@@ -1,3 +1,4 @@
+import { Shutter } from './shutter';
 import { FluxField } from './flux';
 import { Rng, clamp, approach } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
@@ -68,6 +69,7 @@ export class CombatSim {
   ramps: Ramp[] = []; arrows: Arrow[] = []; decks: Deck[] = []; discs: GridDisc[] = []; readonly discsOn: boolean; private discId = 1; private rivalDiscT = 8; cycles: Cycle[] = []; obstacles: Obstacle[] = []; pickups: Pickup[] = []; lanes: IonLane[] = []; events: SimEvent[] = [];
   time = 0; state: 'active' | 'won' | 'lost' = 'active';
   half: number; readonly half0: number; readonly gw: number; grid: Uint8Array; stamp: Uint32Array; stampId = 0;
+  readonly shutters: Shutter[] = [];
   readonly fields: FluxField[] = [];
   stats: CycleStats = { trapKills: 0, rivalsDown: 0, grindMeters: 0, nearMisses: 0, breaches: 0, time: 0, score: 0, pickups: 0 };
   player!: Cycle;
@@ -91,6 +93,12 @@ export class CombatSim {
       this.cycles.push(c);
     }
     this.player = this.cycles[0];
+    const pressure = cfg.pressure ?? 0;
+    if (cfg.hazardMul >= 1 && pressure >= 2/83) {
+      const h = this.half;
+      this.shutters.push(new Shutter(0,0,0,1,0,0,h*.48,pressure));
+      if (pressure > .45) this.shutters.push(new Shutter(-h*.42,0,-h*.44,0,1,0,h*.27,pressure));
+    }
     const count = 3 + Math.floor((cfg.pressure ?? 0)*4);
     for (let i=0; i<count; i++) this.fields.push(new FluxField(0,0,4.5));
     this.updateFields();
@@ -240,6 +248,12 @@ export class CombatSim {
     const cause = this.sweep(c, c.x, c.z, nx, nz);
     c.x = nx; c.z = nz; c.sinceTurn += dist;
     if (cause) { this.crash(c, cause.kind, cause.by); return; }
+    if (c.airT<=0 && c.lvl===0 && c.phaseT<=0) for (const gate of this.shutters) {
+      const result = gate.cross(c,this.time);
+      if (!result) continue;
+      if (result==='drag') c.shockT = Math.max(c.shockT,.65+.45*gate.pressure);
+      if (c.isPlayer) this.events.push({type:'shutter',clean:result==='clear'});
+    }
     const ci = this.cell(c.x, c.z); if (ci >= 0 && this.grid[ci] === 0 && c.airT <= 0 && c.lvl === 0) this.grid[ci] = c.id;
     if (this.discsOn) { c.discCd = Math.max(0, c.discCd - dt); if (c.isPlayer ? it.disc : this.rivalWantsDisc(c)) this.throwGridDisc(c); }
     // wall-riding: hugging a wall within ~2 m charges boost and scores

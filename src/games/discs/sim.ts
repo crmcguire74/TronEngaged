@@ -26,7 +26,7 @@ export interface Platform {
 }
 export interface Barrier { def: BarrierDef; x: number; y: number; z: number; yaw: number; hp: number; alive: boolean; flash: number }
 export interface Fighter {
-  id: number; team: 0 | 1; kind: string; arch: Archetype; isPlayer: boolean;
+  id: number; team: 0 | 1; kind: string; shellUntil?: number; arch: Archetype; isPlayer: boolean;
   x: number; y: number; z: number; px: number; py: number; pz: number;
   vx: number; vz: number; kx: number; kz: number; yaw: number; ax: number; ay: number; az: number;
   platform: number; hp: number; maxHp: number; shield: number; maxShield: number; shieldUp: boolean; shieldT: number; shieldLock: number; shieldRest: number;
@@ -168,6 +168,11 @@ export class DiscSim {
   // Recent shield usage decays when the player switches tactics.
   guardHabit = 0;
   echo = 0;
+  linkUntil = 0;
+
+  hasShell(f:Fighter) {
+    return f.kind==='prism' && f.alive && f.spawnT<=0 && (f.shellUntil ?? 0)<=this.time;
+  }
   counterUntil = 0;
   // ---------------------------------------------------------------- step
   step(dt: number, playerIntent: DiscIntent) {
@@ -688,6 +693,12 @@ export class DiscSim {
       if (f.dodgeT > 0 || f.dodgeCd > 0.5) this.events.push({ type: 'evade', id: f.id });
       return;
     }
+    if (this.hasShell(f) && !d.parried && !d.amped && !d.bounces && d.weapon==='disc') {
+      f.shellUntil = this.time + (this.cfg.aiSkill<0 ? 6 : 3.6);
+      d.hit.add(f.id); d.state='returning';
+      this.events.push({type:'fracture',id:f.id,x:f.x,y:f.y+1,z:f.z});
+      return;
+    }
     const frontal = -(dx * f.ax + dz * f.az) > 0.5;
     // a lance cannot be parried or blocked: the shield turns it aside into a graze, and that is all. Its long wind-up
     // is the tell, so the answer to it is to move, not to hold the shield up.
@@ -709,7 +720,7 @@ export class DiscSim {
           this.counterUntil = Math.max(this.counterUntil, this.time + 3);
           this.events.push({ type: 'counterReady', id: f.id });
         }
-        if (f.isPlayer) { this.stats.parries++; this.addScore(DISC_POINTS.parry, 'Parry'); this.raiseRally(0.1); }
+        if (f.isPlayer) { this.linkUntil=this.time+6; this.stats.parries++; this.addScore(DISC_POINTS.parry, 'Parry'); this.raiseRally(0.1); }
       } else {
         const dot = d.vx * f.ax + d.vy * f.ay + d.vz * f.az; d.vx -= 2 * dot * f.ax; d.vy -= 2 * dot * f.ay; d.vz -= 2 * dot * f.az; d.bounces++; d.homing = 0;
         f.shield -= 26; this.events.push({ type: 'block', id: f.id, x: d.x, y: d.y, z: d.z });
@@ -734,6 +745,20 @@ export class DiscSim {
         this.events.push({ type: 'chain', combo: this.combo });
       }
       this.addScore(Math.round(discHitScore(d.bounces, this.combo) * (d.amped ? 1.5 : 1)), d.amped ? 'Amplified hit' : d.bounces > 0 ? `Ricochet ×${d.bounces}` : 'Direct hit'); this.raiseRally(0.07);
+    }
+    // A parry primes the next direct hit. Arc to one nearby exposed rival.
+    if (byPlayer && mine && !d.parried && !d.temp && this.linkUntil>this.time) {
+      this.linkUntil=0;
+      let target:Fighter|undefined, best=12;
+      for (const o of this.fighters) {
+        if (o===f || !o.alive || o.team!==1 || o.falling || o.spawnT>0 || o.invuln>0) continue;
+        const dist=Math.hypot(f.x-o.x,f.y-o.y,f.z-o.z);
+        if (dist<best && !this.blocked(f.x,f.y+1,f.z,o.x,o.y+1,o.z)) { target=o;best=dist; }
+      }
+      if (target) {
+        this.events.push({type:'arcLink',x:f.x,y:f.y+1,z:f.z,tx:target.x,ty:target.y+1,tz:target.z});
+        this.damage(target,18,0,0,'disc');
+      } else this.player.shield=Math.min(this.player.maxShield,this.player.shield+16);
     }
     this.damage(f, dmg, dx * 6.5, dz * 6.5, 'disc');
     d.state = 'returning';

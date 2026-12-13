@@ -1,3 +1,4 @@
+import { Shutter } from './shutter';
 import { FluxField } from './flux';
 import { Rng, approach, clamp, lerp, wrapAngle } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
@@ -76,6 +77,7 @@ export class RaceSim {
   racers: Racer[] = []; hazards: Hazard[] = []; pads: Pad[] = []; gates: ChargeGate[] = []; slows: SlowZone[] = []; events: SimEvent[] = [];
   /** Present on tiers with the 'interceptor' modifier. */ jet: Interceptor | null = null;
   time = 0; state: 'active' | 'won' | 'lost' = 'active'; checkpoints: number[] = []; parTime: number;
+  readonly shutters: Shutter[] = [];
   readonly fields: FluxField[] = [];
   stats: RaceStats = { place: 1, field: 1, breaches: 0, time: 0, parTime: 0, overtakes: 0, cleanSections: 0, sections: 0, scrapes: 0, driftMeters: 0, bestLap: 0, takedowns: 0 };
   /** The field shares one rhythm for laying walls, so a rider in the pack is not walled over and over. */ private rivalWallAt = 0;
@@ -142,6 +144,19 @@ export class RaceSim {
         this.gates.some(g => Math.abs(g.idx-idx)<6))) idx++;
       this.fieldIndices.push(idx);
       this.fields.push(new FluxField(0,0,Math.min(3,t.width*.19)));
+    }
+    const pressure = cfg.pressure ?? 0;
+    if (cfg.hazardMul >= 1 && pressure >= 2/83) {
+      const total = 1 + Math.floor(pressure*2.99);
+      for (let i=0; i<total; i++) {
+        const start = Math.round(t.n*(.14 + i*.82/total));
+        let idx = start;
+        const busy = (k:number) => Math.abs(k-idx)*t.step < 32;
+        while (idx<t.n-3 && (this.hazards.some(h=>busy(h.idx)) || this.gates.some(g=>busy(g.idx))
+          || this.fieldIndices.some(busy) || this.shutters.some(g=>busy(g.idx)))) idx++;
+        if (idx<t.n-3) this.shutters.push(new Shutter(t.x[idx],t.y[idx],t.z[idx],
+          -t.tz[idx], t.tx[idx],t.bank[idx],t.width/2,pressure,idx));
+      }
     }
     this.updateHazards();
     const laps = t.closed ? cfg.laps : 1, pv = VEHICLES[cfg.playerModel] ?? VEHICLES.azure;
@@ -441,6 +456,13 @@ export class RaceSim {
       }
     }
     if (this.lightwalls && r.wallCd > 0) for (const g of this.gates) if (inRange(g.idx, g.idx + 1) && Math.abs(r.d - g.d) < g.r - 0.6) { r.wallCd = 0; g.flash = 0.6; this.events.push({ type: 'charge', id: r.id, mine: r.isPlayer, idx: g.idx, d: g.d }); }
+    if (r.vaultTime<=0) for (const gate of this.shutters) {
+      if (Math.abs(gate.idx-r.idx)>4) continue;
+      const result = gate.cross(r,this.time);
+      if (!result) continue;
+      if (result==='drag') { const drag = .82-.12*gate.pressure; r.vx*=drag; r.vz*=drag; }
+      if (r.isPlayer) this.events.push({type:'shutter',clean:result==='clear'});
+    }
     if (r.vaultTime <= 0) for (const f of this.fields) {
       if (Math.abs(f.y-r.y)>2) continue;
       const contact = f.touch(this.time,r);
@@ -569,6 +591,11 @@ export class RaceSim {
     const target = Math.min(r.veh.top * 1.3 * sp * r.pace, Math.min(vmax * sp * r.pace, Math.sqrt((27 * r.veh.handling) / maxC) * 0.98 * (1 + far * 0.5)));
     const c = t.curv[look]; let d = -Math.sign(c) * Math.min(1, Math.abs(c) * 45) * (hw - 2) * 0.7 * sk;
     d += Math.sin(r.id * 2.4 + r.progress * 0.004) * 1.4;
+    for (const gate of this.shutters) {
+      const ahead = (gate.idx-r.idx)*t.step;
+      if (ahead>0 && ahead<12+r.speed*1.1 && sk>.32)
+        d += (gate.opening(this.time + ahead / Math.max(8,r.speed))-d)*sk;
+    }
     for (const h of this.hazards) {
       let k = h.idx - r.idx; if (t.closed && k < -t.n / 2) k += t.n;
       const gap = k * t.step; if (k <= 0 || gap > 30 + r.speed * 0.5 || sk <= 0.15) continue;

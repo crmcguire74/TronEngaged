@@ -1,3 +1,4 @@
+import { angularOverlay } from './stereo';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -40,12 +41,12 @@ export class Engine {
     this.fadeMesh.renderOrder = 10000; this.fadeMesh.frustumCulled = false; this.fadeMesh.visible = false; this.camera.add(this.fadeMesh);
     // comfort vignette: an inward-facing tunnel ring that narrows peripheral vision during fast motion in VR
     const vg = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { uAmt: { value: 0 } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      vertexShader: angularOverlay,
       fragmentShader: 'uniform float uAmt; varying vec3 vP; void main(){ vec3 d = normalize(vP); float a = acos(clamp(-d.z,-1.0,1.0)); float edge = mix(1.25, 0.5, uAmt); gl_FragColor = vec4(0.0,0.0,0.0, smoothstep(edge, edge + 0.28, a) * step(0.001, uAmt)); }' });
     this.vignette = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 16), vg); this.vignette.renderOrder = 9999; this.vignette.frustumCulled = false; this.vignette.visible = false; this.camera.add(this.vignette);
 
     const dz = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { uAmt: { value: 0 }, uTime: { value: 0 } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      vertexShader: angularOverlay,
       fragmentShader: `uniform float uAmt, uTime; varying vec3 vP;
         float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         void main(){ vec3 d = normalize(vP); vec2 uv = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0))) * 24.0; vec2 c = floor(uv), f = abs(fract(uv) - 0.5); float n = h(c);
@@ -56,7 +57,7 @@ export class Engine {
     this.derezMesh = new THREE.Mesh(new THREE.SphereGeometry(0.29, 24, 16), dz); this.derezMesh.renderOrder = 9998; this.derezMesh.frustumCulled = false; this.derezMesh.visible = false; this.camera.add(this.derezMesh);
 
     const hm = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { uAmt: { value: 0 }, uDir: { value: new THREE.Vector3() } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      vertexShader: angularOverlay,
       fragmentShader: `uniform float uAmt; uniform vec3 uDir; varying vec3 vP; void main(){
         vec3 d = normalize(vP); float a = acos(clamp(-d.z, -1.0, 1.0));
         // a ring round the edge of the view; with a direction, the side facing the hit burns and the far side fades
@@ -92,6 +93,9 @@ export class Engine {
   setLoad(level: number) { if (level !== this.load) { this.load = level; this.applyLoad(); } }
   get loadLevel() { return this.load; }
   private applyLoad() {
+    // The XR runtime owns both viewports. Even a menu volume change used to
+    // reset the renderer pixel ratio and touch its canvas during presentation.
+    if (this.renderer.xr.isPresenting) return;
     const b = this.base, l = this.load; this.renderer.setPixelRatio(l >= 3 ? Math.min(b.dpr, 0.75) : l >= 2 ? Math.min(b.dpr, 1) : b.dpr);
     this.useBloom = b.bloom && l < 3; this.renderer.shadowMap.enabled = b.shadows && l < 1; this.resize();
   }
@@ -133,7 +137,9 @@ export class Engine {
     this.hurtAmt = Math.max(0, this.hurtAmt - dt * 2.2); const hu = (this.hurtMesh.material as THREE.ShaderMaterial).uniforms; hu.uAmt.value = this.hurtAmt; hu.uDir.value.copy(this.hurtDir); this.hurtMesh.visible = this.hurtAmt > 0.01;
     const xr = this.renderer.xr.isPresenting;
     (this.vignette.material as THREE.ShaderMaterial).uniforms.uAmt.value = xr ? this.vignetteAmount : 0; this.vignette.visible = xr && this.vignetteAmount > 0.01;
-    this.camera.position.sub(this.shakeOff); this.shakeOff.set(0, 0, 0);
+    if (xr) this.shake = 0;
+    else this.camera.position.sub(this.shakeOff);
+    this.shakeOff.set(0, 0, 0);
     // smooth shake: two incommensurate sines per axis instead of a fresh random offset each frame, which strobed the
     // whole view; peak travel is 5 cm and it dies away in well under half a second
     if (this.shake > 0.001 && !xr) { const s = this.shake * this.shake * 0.09, e = this.elapsed; this.shakeOff.set((Math.sin(e * 37) * 0.6 + Math.sin(e * 23 + 1.7) * 0.4) * s, (Math.sin(e * 41 + 0.6) * 0.6 + Math.sin(e * 29 + 2.9) * 0.4) * s * 0.8, 0); this.camera.position.add(this.shakeOff); this.shake = Math.max(0, this.shake - dt * 3.2); }

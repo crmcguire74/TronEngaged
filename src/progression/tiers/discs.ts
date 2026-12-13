@@ -20,6 +20,15 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
       brief += ' Dodge the pink fan.';
     }
   }
+  if ([4,7,12,17,21,27,31,37,44,49,51,56,63,68,74,79].includes(n)) {
+    const idx=enemies.findIndex(e=>['sentinel','guardian','striker','ricochet','hunter'].includes(e.type));
+    if (idx>=0) {
+      const old=enemies[idx];
+      enemies.splice(idx,1,e('prism',1,old.difficulty));
+      if (old.count>1) enemies.splice(idx+1,0,{...old,count:old.count-1});
+      brief += ' Bank around Prism’s violet shell or hit twice before it reforms.';
+    }
+  }
   if (n === 1) brief += ' Land two hits to arm the Echo fan.';
   if (n > 1) modifiers = [...modifiers, 'hit-chain'];
   if (n === 2) brief += ' Chain three hits to charge your next throw.';
@@ -87,7 +96,7 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   tier('Null Kernel', 'Five phases over failing ground. It re-arms every time it loses a third of itself, and it breaks the deck you are standing on to make you move. Their discs now drag a cutting beam: crossing one costs you, so hop or dodge across it rather than walking through.', [e('boss-null', 1, 0.95)], ['fragile-platforms', 'cover', 'cutter'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'steps', maxAttackers: 3, shiftCapable: 1, platformHp: 6 }, { boss: 'boss-null', unlocks: ['arena:null-sector', 'trail:nullwave', 'cycle:argon', 'disc:identity'] }),
 
   // ---------------------------------------------------------------- The Open Grid: no decks, one floor, a hunt
-  tier('Open Hunt', 'Watch for a Striker behind the Sentinels.', [e('sentinel', 2, 0.72), e('striker', 1, 0.7)], ['roam'], { maxAttackers: 2 }, { environment: 'classic-stadium' }),
+  tier('Open Hunt', 'Watch for the Striker behind the patrol.', [e('sentinel', 2, 0.72), e('striker', 1, 0.7)], ['roam'], { maxAttackers: 2 }, { environment: 'classic-stadium' }),
   tier('Lance Line', 'A lance pierces your shield. Use the buildings for cover.', [e('lancer', 2, 0.78), e('striker', 1, 0.76)], ['roam', 'rally'], { maxAttackers: 2 }, { environment: 'data-core' }),
   tier('Blade Dance', 'Breakers carry arc blades and close the distance. Keep them at range, bank discs off the cover, and never let two of them corner you.', [e('breaker', 2, 0.8), e('sentinel', 1, 0.78)], ['roam', 'cutter'], { maxAttackers: 2 }, { environment: 'grand-colosseum' }),
   tier('Vanguard Sweep', 'Vanguards re-arm as you wear them down: disc, then lance, then blade. Watch what each one is carrying and change how you fight it.', [e('vanguard', 2, 0.84), e('hunter', 1, 0.8)], ['roam', 'homing'], { maxAttackers: 2 }, { environment: 'fractured-lattice' }),

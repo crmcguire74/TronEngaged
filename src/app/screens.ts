@@ -90,10 +90,13 @@ export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefi
   else rows.push(['Format', String(t.params.format)], ['Field', String((t.enemies[0]?.count ?? 0) + 1)]);
   if (t.unlocks.length) rows.push(['Rewards', t.unlocks.map(id => COSMETICS.find(c => c.id === id)?.label ?? id.split(':')[1]).join(', ')]);
   if (t.modifiers.length) rows.push(['Modifiers', t.modifiers.join(', ').replace(/-/g, ' ')]);
-  if (t.mode==='discs') rows.push(['Echo', 'Two hits arm seeking blades']);
+  if (t.mode==='discs') {
+    rows.push(['Echo', 'Two hits arm seeking blades'], ['Arc Link', 'Parry, then hit within 6s to chain damage or restore shield']);
+  }
   else {
     const easy=app.store.data.settings.difficulty==='apprentice';
     rows.push(['Boost cut',easy && t.mode==='cycle-race' ? 'Boost through pink rings for points' : 'Boost through pink to pulse nearby rivals']);
+    if (!easy && t.id>=3) rows.push(['Shutters','Pass between green posts for boost and faster disc recharge']);
     const hasVesper=t.mode==='cycle-combat' ? t.id>=7 && t.enemies.reduce((n,e)=>n+e.count,0)>1
       : t.id>=8 && !!t.enemies[0]?.count && !['timetrial','gauntlet'].includes(String(t.params.format));
     if (!easy && hasVesper) rows.push(['Vesper', 'Pink rider can pulse back']);
@@ -182,7 +185,9 @@ export function settingsScreen(app: App, inGame = false): Screen {
   items.push(tog('Threat shapes', () => st.threatShapes, (v) => (st.threatShapes = v), 'Hazards also use distinct shapes, not just colour'), tog('Gamepad aim friction', () => st.aimAssist, (v) => (st.aimAssist = v), 'Steadies the reticle near a target; never redirects a throw'),
     tog('Auto-recall discs', () => st.autoRecall, (v) => (st.autoRecall = v), 'Recalls spent discs when your hand is empty'), tog('Race steering assist', () => st.steerAssist, (v) => (st.steerAssist = v), 'Gently eases you away from the rails'),
     { kind: 'choice', label: 'Cycle camera', get: () => st.cycleCamera, set: (v) => { st.cycleCamera = v as any; ap(); }, options: [['chase', 'Chase'], ['cockpit', 'Cockpit']] },
+    tog('Extra cockpit map', () => st.vr.extraMap, v => (st.vr.extraMap = v), 'Show the floating radar alongside the dashboard map'),
     { kind: 'title', label: 'Virtual reality comfort' },
+    tog('Stable stereo', () => st.vr.stableStereo, v => (st.vr.stableStereo = v), 'Uniform eye resolution and lower GPU load. Re-enter VR to apply.'),
     tog('Snap turning', () => st.vr.snapTurn, (v) => (st.vr.snapTurn = v), 'Off = smooth turning'),
     { kind: 'slider', label: 'Snap angle', get: () => st.vr.snapAngle, set: (v) => { st.vr.snapAngle = v; ap(); }, min: 15, max: 60, step: 15, fmt: (v) => v + '°' },
     tog('Seated play', () => st.vr.seated, (v) => (st.vr.seated = v)),

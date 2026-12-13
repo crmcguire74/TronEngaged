@@ -1,3 +1,4 @@
+import { StereoBudget } from '../engine/stereo';
 import { TRIALS } from '../progression/trials';
 import * as THREE from 'three';
 import { Engine } from '../engine/engine';
@@ -60,8 +61,8 @@ export class App {
     this.audio.onSubtitle = (t) => this.hud.subtitle(t);
     this.xr.onSupport = () => this.menuDom.render();
     this.xr.onError = (m) => this.note(m);
-    this.xr.onStart = () => { this.audio.unlock(); this.ui.style.visibility = 'hidden'; this.vr.setActive(true); this.hud.immersive = true; this.vfx.setFlashLight(false); this.slowT = this.fastT = this.perf = 0; this.applyPerf(); };
-    this.xr.onEnd = () => { this.slowT = this.fastT = this.perf = 0; this.desktopDetail(); this.vfx.setFlashLight(true); this.ui.style.visibility = ''; this.vr.setActive(false); this.hud.immersive = false; this.engine.rig.position.set(0, 0, 0); this.engine.rig.rotation.set(0, 0, 0); if (this.state === 'play') this.pause(); };
+    this.xr.onStart = () => { this.audio.unlock(); this.ui.style.visibility = 'hidden'; this.vr.setActive(true); this.hud.immersive = true; this.vfx.setFlashLight(false); this.stereoBudget.reset(); this.slowT = this.fastT = this.perf = 0; this.applyPerf(); };
+    this.xr.onEnd = () => { this.stereoBudget.reset(); this.slowT = this.fastT = this.perf = 0; this.desktopDetail(); this.vfx.setFlashLight(true); this.ui.style.visibility = ''; this.vr.setActive(false); this.hud.immersive = false; this.engine.rig.position.set(0, 0, 0); this.engine.rig.rotation.set(0, 0, 0); if (this.state === 'play') this.pause(); };
     const qa = new URLSearchParams(location.search).has('qa'); // QA runs drive frames manually in a background tab
     document.addEventListener('visibilitychange', () => { if (qa) return; if (document.hidden && this.state === 'play') this.pause(); this.audio.suspend(document.hidden); });
     addEventListener('pagehide', () => void this.store.flush());
@@ -91,6 +92,7 @@ export class App {
 
   applySettings(save = true) {
     const s = this.store.data.settings; this.ctx.settings = s; this.engine.applySettings(s); this.audio.applySettings(s); this.input.setSettings(s); this.xr.setSettings(s);
+    this.hud.extraMap = s.vr.extraMap;
     this.hud.mapPlace = s.vr.map ?? 'left'; this.hud.subtitles = s.subtitles; this.hud.threatShapes = s.threatShapes; this.hud.reducedFlashes = s.reducedFlashes; this.vfx.flashes = !s.reducedFlashes; this.engine.reducedFlashes = s.reducedFlashes; document.body.classList.toggle('reduced-flashes', s.reducedFlashes);
     if (save) this.store.save();
   }
@@ -227,6 +229,7 @@ export class App {
     this.engine.lodScale = [1, 0.88, 0.72, 0.55][level];
     this.vfx.density = [1, 0.85, 0.65, 0.45][level];
   }
+  private stereoBudget = new StereoBudget();
   private slowT = 0; private fastT = 0; perf = 0;
   private govern(dt: number) {
     if (this.state !== 'play' || document.hidden) return;
@@ -249,12 +252,17 @@ export class App {
       }
       return;
     }
-    const target = 1 / Math.max(60, (this.engine.renderer.xr.getSession() as any)?.frameRate ?? 72);
-    if (dt > target * 1.18) { this.slowT += dt; this.fastT = 0; } else if (dt < target * 1.05) { this.fastT += dt; this.slowT = Math.max(0, this.slowT - dt * 0.5); }
-    if (this.slowT > 1 && this.perf < 2) { this.perf++; this.slowT = 0; this.applyPerf(); } else if (this.fastT > 8 && this.perf > 0) { this.perf--; this.fastT = 0; this.applyPerf(); }
+    const hz = (this.engine.renderer.xr.getSession() as any)?.frameRate ?? 72;
+    if (this.stereoBudget.sample(dt, hz)) {
+      this.perf = this.stereoBudget.level;
+      this.applyPerf();
+    }
   }
   private hidden() { return document.hidden || new URLSearchParams(location.search).has('qa'); }
-  private applyPerf() { this.engine.lodScale = [1, 0.7, 0.5][this.perf]; this.vfx.density = [1, 0.6, 0.35][this.perf]; try { this.engine.renderer.xr.setFoveation(this.perf ? 1 : this.store.data.settings.quality === 'high' ? 0.5 : 1); } catch { /* unsupported */ } }
+  private applyPerf() {
+    this.engine.lodScale = [.88, .66, .46][this.perf];
+    this.vfx.density = [.7, .46, .25][this.perf];
+  }
   /** QA hook: steps the frame loop synchronously (background tabs throttle requestAnimationFrame). Not used by gameplay. */
   debugAdvance(seconds: number, step = 1 / 60) { let t = this.last; const n = Math.round(seconds / step); for (let i = 0; i < n; i++) { t += step * 1000; this.frame(t); } return this.state; }
   get difficulty(): DifficultyId { return this.store.data.settings.difficulty; }

@@ -43,7 +43,7 @@ export class VRPanels {
       this.d.set(head.x + Math.sin(this.hudYaw) * 0.78, head.y - 0.62, head.z + Math.cos(this.hudYaw) * 0.78); rig.worldToLocal(this.d); this.hudMesh.position.copy(this.d);
       this.hudMesh.quaternion.setFromEuler(this.e.set(-0.85, this.hudYaw + Math.PI, 0, 'YXZ')).premultiply(this.q.copy(rig.quaternion).invert());
     } else this.hudPlaced = false;
-    const seat = this.hud.vrSeat, where = this.hud.mapPlace, mo = MAP_OFFSET[where]; this.mapMesh.visible = playing && !s && !!seat && !!mo && this.hud.mode !== 'discs';
+    const seat = this.hud.vrSeat, where = this.hud.mapPlace, mo = MAP_OFFSET[where]; this.mapMesh.visible = playing && !s && (this.hud.vrMode !== 'dash' || this.hud.extraMap) && !!seat && !!mo && this.hud.mode !== 'discs';
     if (this.mapMesh.visible && seat && mo) { this.d.set(seat.x + mo[0], seat.y + mo[1], seat.z + mo[2]); this.mapMesh.position.copy(this.d); this.o.set(seat.x, seat.y, seat.z); this.mapMesh.quaternion.setFromRotationMatrix(this.m4.lookAt(this.o, this.d, THREE.Object3D.DEFAULT_UP)); }
     this.panel.visible = !!s; this.xr.showRays = !!s; if (!s) { this.placedFor = null; this.dot.visible = false; return; }
     if (this.placedFor !== s && this.placedFor === null) {

@@ -1,3 +1,4 @@
+import { gauntlet } from './regalia';
 import * as THREE from 'three';
 import type { Assets } from './assets';
 
@@ -38,6 +39,7 @@ export class GloveHand {
       const axis = new THREE.Vector3(0, thumb ? 1 : 0, thumb ? 0 : 1).applyQuaternion(rootQ).applyQuaternion(o.getWorldQuaternion(wq).invert()).normalize();
       this.joints.push({ bone: o, rest: o.quaternion.clone(), axis, amount: sign * (thumb ? [0, 0.55, 0.3, 0.35][seg] : [0, 1.15, 1.25, 0.8][seg]) });
     });
+    if(found) this.root.add(gauntlet(side,glow));
     this.pose(0.25);
   }
   /** 0 = open hand, 1 = closed fist. */

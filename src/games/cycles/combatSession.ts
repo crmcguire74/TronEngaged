@@ -1,3 +1,4 @@
+import { shutterView } from './shutterView';
 import { skyline } from '../../engine/skyline';
 import { fluxView } from './fluxView';
 import { eventLabel } from '../../progression/types';
@@ -36,6 +37,7 @@ export class CombatSession extends BaseSession {
     super(ctx, tier, diff); this.introDur = CYCLE_INTRO;
     const sim = (this.sim = new CombatSim(buildCombatConfig(tier, diff, salt))); const th = (this.th = theme(tier.environment)), W = this.world, H = sim.half0, eng = ctx.engine;
     this.cockpit = ctx.settings.cycleCamera === 'cockpit'; this.vrFirst = ctx.settings.vr.cycleView !== 'chase'; this.early = !tier.endless && tier.id <= 5;
+    this.drawShutters = shutterView(sim.shutters, W);
     this.drawFlux = fluxView(sim.fields, W);
     const sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
     W.add(skyline(venueFor(tier),H*1.65));
@@ -74,12 +76,12 @@ export class CombatSession extends BaseSession {
       const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, .72, .04), side: THREE.DoubleSide });
       const ring = new THREE.Mesh(new THREE.RingGeometry(RELAY_RADIUS - .35, RELAY_RADIUS, 48), gold);
       ring.rotation.x = -Math.PI / 2; ring.position.y = .06;
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.1), gold);
-      gem.position.y = 2.5; gem.scale.y = 1.6;
-      const column = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 11, 8), gold);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.85), gold);
+      gem.position.y = 3.1; gem.scale.y = 1.4;
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(.064, .064, 11, 8), gold);
       column.position.y = 5.5;
       const field = new THREE.Mesh(new THREE.CylinderGeometry(.4, 2, 10, 20, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xffb122, transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending }));
+        new THREE.MeshBasicMaterial({ color: 0xffb122, transparent: true, opacity: .12, depthWrite: false, blending: THREE.AdditiveBlending }));
       field.position.y = 5;
       g.add(ring, gem, column, field);
       mergeStatic(g);
@@ -173,6 +175,7 @@ export class CombatSession extends BaseSession {
     this.sim.step(dt, it); for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
   }
   protected ended() { if (this.sim.state === 'lost') { this.deadT += 1 / 120; return this.deadT > 0.05; } return this.sim.state !== 'active'; }
+  private drawShutters: (time:number) => void;
   private drawFlux: (time:number) => void;
   protected finish(): SessionResult {
     const s = this.sim.stats, won = this.sim.state === 'won', fs = cycleFinalScore(s, won, this.tier.scoreMul, DIFFICULTIES[this.diff].scoreMul), { audio } = this.ctx;
@@ -213,6 +216,9 @@ export class CombatSession extends BaseSession {
       case 'discharge':
         vfx.ring(e.x,(e.y ?? 0)+.42,e.z,mine ? 0x4fe3ff : 0xff3288,.8,16,.45);
         break;
+      case 'shutter':
+        hud.toast(e.clean ? 'GAP CLEARED · BOOST +40%' : 'RAIL DRAG · AIM BETWEEN GREEN POSTS', e.clean ? 'good' : 'warn');
+        audio.sfx(e.clean ? 'pad' : 'ricochet'); xr.pulse('both', .25, 60); break;
       case 'flux':
         hud.toast(e.cut ? 'BOOST CUT · PULSE FIRED' : 'FLUX DRAG · BOOST THROUGH PINK', e.cut ? 'good' : 'warn');
         audio.sfx(e.cut ? 'pad' : 'ricochet'); xr.pulse('both', .3, 70); break;
@@ -240,6 +246,7 @@ export class CombatSession extends BaseSession {
   protected view(dt: number, alpha: number, a: Actions) {
     const { engine, hud, audio, vfx, xr } = this.ctx, sim = this.sim, P = sim.player, t = engine.elapsed, cam = engine.camera, H = sim.half;
     this.drawFlux(sim.time);
+    this.drawShutters(sim.time);
     for (const m of this.timed) m.uniforms.uTime.value = t; this.ambient.update(t, this.phase === 'play' ? clamp(0.4 + this.sim.aliveRivals() * 0.1 + (this.sim.player.boosting ? 0.3 : 0), 0, 1) : 0.2);
     const pu = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; if (pu.w > 0.01) { pu.z += dt * 60; pu.w *= Math.exp(-1.6 * dt); }
     this.crowd?.update(dt, t); this.patrol.update(dt); vfx.update(dt);

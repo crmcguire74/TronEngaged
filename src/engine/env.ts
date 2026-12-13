@@ -83,6 +83,11 @@ export function suppliedSky(th: Theme, assets: { envPano(env: string): string | 
 
 export function venueFor(t: { id:number; environment:string; mode:string }) {
   const venues = ['tempest', 'orbit', 'rift', 'sundown', 'spire'] as const;
+  if (t.id===1) return t.mode==='discs' ? 'vault' : 'umbra';
+  if (t.id===2 && t.mode==='cycle-race') return 'aurora';
+  if (t.id%14===6 || t.id%14===11) return 'umbra';
+  if (t.id%14===8 || t.id%14===13) return 'aurora';
+  if (t.id%14===4 || t.id%14===9) return 'vault';
   // Alternate familiar environments with excursions beyond the city.
   if (t.id % 2 || t.mode === 'cycle-race') {
     if (/red-sector|corruption|reactor/.test(t.environment)) return 'rift';
@@ -97,7 +102,10 @@ export function arenaSky(th: Theme, assets: { texture(path: string): THREE.Textu
   const sky = skyDome(th, assets.texture('panoramas/city/' + venue + '.webp'), 1500,
     venue !== 'sundown' && !spire ? { lo:-11, hi:34, gain:venue === 'orbit' ? .68 : .92, mix:.78, turn } :
     { lo: spire ? -15 : -14, hi: spire ? 45 : 46, gain: spire ? .88 : .62, mix: spire ? .86 : .65, turn });
-  if (venue === 'rift') {
+  if (venue === 'aurora' || venue === 'vault') {
+    (sky.material as THREE.ShaderMaterial).uniforms.uAcc.value.setHex(venue==='aurora'?0x56ffce:0xce61df);
+  }
+  if (venue === 'rift' || venue === 'umbra') {
     (sky.material as THREE.ShaderMaterial).uniforms.uAcc.value.setHex(0xf64232);
   }
   // No procedural stars or skyline noise behind the painted horizon.

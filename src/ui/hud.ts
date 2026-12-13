@@ -1,3 +1,4 @@
+import { instruments } from './instruments';
 import { eventLabel } from '../progression/types';
 import * as THREE from 'three';
 import type { HudApi } from '../app/context';
@@ -38,6 +39,9 @@ export class Hud implements HudApi {
       this.subEl.classList.remove('on'); this.vrT = this.radarT = 0; } }
 
   immersive = false;
+  private _extraMap = false;
+  get extraMap() { return this._extraMap; }
+  set extraMap(v: boolean) { this._extraMap = v; this.root.classList.toggle('extra-map', v); }
   reducedFlashes = false;
   update(d: Record<string, any>) {
     this.data = d; if (!this.mode) return; const tier = d.tier;
@@ -54,7 +58,7 @@ export class Hud implements HudApi {
       this.set('mission', job.done ? '1' : '0', 'data-on');
       this.style('fill','transform','scaleX(' + job.value/job.goal.target + ')');
     }
-    this.set('echo', this.mode === 'discs' ? d.echo === 2 ? '◆ ECHO READY' : 'ECHO  ' + d.echo + ' / 2' : '');
+    this.set('echo', this.mode === 'discs' ? d.link ? 'ARC LINK  ' + d.link + 's' : d.echo === 2 ? '◆ ECHO READY' : 'ECHO  ' + d.echo + ' / 2' : '');
     if (this.mode !== 'discs') this.style('tach','transform','scaleX(' + Math.min(1, Math.round(d.speed*3.6)/(this.mode==='combat'?180:280)) + ')');
     this.set('scoreLabel', this.mode === 'race' ? 'SKILL PTS' : 'SCORE');
     this.set('score', String(d.score ?? 0).padStart(6, '0')); this.set('menuHint', this.menuHint);
@@ -157,6 +161,12 @@ export class Hud implements HudApi {
     this.vrT -= dt; if (this.vrT > 0) return false; this.vrT = 0.08;
     const c = this.vrCanvas.getContext('2d')!, W = 1024, H = 512, d = this.data; c.clearRect(0, 0, W, H); this.vrTexture.needsUpdate = true;
     c.fillStyle = 'rgba(3,7,12,0.94)'; c.fillRect(0, 0, W, H); if (!this.mode || !d.tier) return true;
+    if (this.vrMode==='dash' && this.mode!=='discs') {
+      const msg = this.countText || this.bannerText || (performance.now()-this.lastToastT<1800 ? this.lastToast : '') ||
+        this.coachText || (this.subEl.classList.contains('on') ? this.subEl.textContent ?? '' : '');
+      instruments(c,d,this.mode==='combat',this.radar,msg,this.menuHint);
+      return true;
+    }
     const F = (px: number, w = 600) => `${w} ${px}px "Saira Condensed", sans-serif`;
     c.textBaseline = 'top'; c.textAlign = 'left';
     const stat = (label: string, value: string, x: number, y: number, col = '#e8f4ff', size = 92) => { c.fillStyle = '#8fa6bd'; c.font = F(30, 500); c.fillText(label, x, y); c.fillStyle = col; c.font = F(size); c.fillText(value, x, y + 30); };
@@ -170,7 +180,7 @@ export class Hud implements HudApi {
     c.fillStyle = '#4fe3ff'; c.fillRect(0, 0, W, 6); c.fillStyle = '#8fa6bd'; c.font = F(28, 500); c.fillText((eventLabel(d.tier)) + ' · ' + String(d.tier.name).toUpperCase().slice(0, 26), 28, 20,590);
     if (this.mode === 'discs') {
       c.fillStyle = d.echo === 2 ? '#ffcb62' : '#70edff'; c.font=F(35,700);
-      c.fillText(d.echo === 2 ? '◆ ECHO ARMED' : 'ECHO   ' + d.echo + ' / 2',710,14);
+      c.fillText(d.link ? 'ARC LINK  '+d.link+'s' : d.echo === 2 ? '◆ ECHO ARMED' : 'ECHO   ' + d.echo + ' / 2',710,14);
     }
     const now = performance.now(), msg = this.countText || this.bannerText || (now - this.lastToastT < 1800 ? this.lastToast : '');
     let warn = '';

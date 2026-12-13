@@ -25,6 +25,12 @@ export interface BossDef { title: string; phases: BossPhase[] }
 const base: Archetype = { label: 'Sentinel', role: 'Direct shots, basic evasion', model: 'ivory', disc: 'ivory', tint: 0xdfeaff, scale: 1, hp: 60, speed: 3.2, throwSpeed: 19, cooldown: [2.6, 3.8], windup: 0.75, shieldUse: 0.34, dodgeUse: 0.15, bankShot: 0, homing: 0, burst: 1, aimError: 0.075, lead: 0.3, discs: 1, hopRate: 0.08 };
 
 export const ARCHETYPES: Record<string, Archetype> = {
+  prism: {
+    ...base, label:'Prism', role:'Break the violet shell, bank a shot or parry to bypass it',
+    model:'crimson', disc:'crimson', tint:0xd46bff, hp:68, speed:3.5, windup:.89,
+    cooldown:[2.9,3.6], bankShot:.48, shieldUse:0, dodgeUse:.27,
+    upgrades:[{hpAbove:.4, name:'Refraction', over:{homing:1.15, windup:1.05}}],
+  },
   specter: {
     ...base, label:'Specter', role:'Fans three blades out from a single wind-up',
     model:'crimson', disc:'crimson', tint:0xff3288, hp:65, speed:4.2, windup:1.1,

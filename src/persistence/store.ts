@@ -6,7 +6,7 @@ export interface Settings {
   quality: 'low' | 'medium' | 'high'; bloom: number; reducedFlashes: boolean; reducedMotion: boolean; threatShapes: boolean;
   sensitivity: number; invertY: boolean; deadzone: number; padSensitivity: number; aimAssist: boolean; steerAssist: boolean; autoRecall: boolean;
   bindings: Record<string, string>;
-  vr: { snapTurn: boolean; snapAngle: number; seated: boolean; vignette: number; throwMode: 'aim' | 'gesture'; moveSpeed: number; height: number; leftHanded: boolean; /** cockpit seat trim in metres, set with the right stick while riding */ seat: number; /** where the overhead map sits on a cycle */ map: 'left' | 'right' | 'far-left' | 'far-right' | 'top' | 'off'; cycleView: 'auto' | 'cockpit' | 'chase' };
+  vr: { extraMap: boolean; stableStereo: boolean; snapTurn: boolean; snapAngle: number; seated: boolean; vignette: number; throwMode: 'aim' | 'gesture'; moveSpeed: number; height: number; leftHanded: boolean; /** cockpit seat trim in metres, set with the right stick while riding */ seat: number; /** where the overhead map sits on a cycle */ map: 'left' | 'right' | 'far-left' | 'far-right' | 'top' | 'off'; cycleView: 'auto' | 'cockpit' | 'chase' };
   difficulty: DifficultyId; discCamera: 'first' | 'chase'; cycleCamera: 'chase' | 'cockpit'; skin: string; cycle: string; trail: string; /** which disc model the player throws */ disc: string;
 }
 export interface TierRecord { best: number; difficulty: DifficultyId; time: number; clears: number; scoring: number; /** best mastery stars, 0-3 */ stars?: number }
@@ -28,7 +28,7 @@ export function defaultSettings(): Settings {
     quality: 'high', bloom: 1, reducedFlashes: false, reducedMotion: false, threatShapes: true,
     sensitivity: 1, invertY: false, deadzone: 0.15, padSensitivity: 1, aimAssist: true, steerAssist: false, autoRecall: false,
     bindings: { ...DEFAULT_BINDINGS },
-    vr: { snapTurn: true, snapAngle: 30, seated: false, vignette: 0.6, throwMode: 'aim', moveSpeed: 1, height: 0, leftHanded: false, seat: 0, map: 'left', cycleView: 'auto' },
+    vr: { extraMap: false, stableStereo: true, snapTurn: true, snapAngle: 30, seated: false, vignette: 0.6, throwMode: 'aim', moveSpeed: 1, height: 0, leftHanded: false, seat: 0, map: 'left', cycleView: 'auto' },
     difficulty: 'standard', discCamera: 'first', cycleCamera: 'chase', skin: 'azure', cycle: 'blade', trail: 'ion', disc: 'azure',
   };
 }

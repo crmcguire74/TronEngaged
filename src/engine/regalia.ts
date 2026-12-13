@@ -15,10 +15,11 @@ function tooling(color:number) {
   }
   function line(path: Point[], width:number, lit=true) {
     const curve=new THREE.CatmullRomCurve3(path.map(p=>new THREE.Vector3(...p)));
-    return part(new THREE.TubeGeometry(curve,12,width,5),[0,0,0],lit);
+    return part(new THREE.TubeGeometry(curve,Math.min(12,(path.length-1)*4),width,5),[0,0,0],lit);
   }
   function oval(at:Point, radii:Point) {
-    const o=part(new THREE.SphereGeometry(1,16,10),at);
+    const small=Math.max(...radii)<.08;
+    const o=part(new THREE.SphereGeometry(1,small ? 10 : 16,small ? 6 : 10),at);
     o.scale.set(...radii); return o;
   }
   function arc(at:Point,r:number,w:number,span=1,lit=true) {
@@ -109,4 +110,77 @@ export function binnacle(color:number) {
     p.line([[s*.33,.925,.32],[s*.398,.922,.43],[s*.479,.965,.361],[s*.49,1.015,.24]],.003);
   }
   return p.finish();
+}
+
+/** Palm-relative dorsal shell. Fingers remain skinned and free to curl around the bar. */
+export function gauntlet(side:'left'|'right',color:number) {
+  const s=side==='left'?-1:1, p=tooling(color);
+  const shell=p.oval([s*.026,0,.013],[.014,.045,.061]);
+  shell.rotation.y=-s*.12;
+  for (let i=0;i<4;i++) {
+    const y=(i-1.5)*.021;
+    p.oval([s*.029,y,-.023],[.013,.011,.022]).rotation.x=y*3;
+    p.line([[s*.039,y,-.03],[s*.043,y,-.017],[s*.039,y,-.009]],.0017);
+  }
+  for(const a of [-1,1]) {
+    p.line([[s*.03,a*.036,-.007],[s*.038,a*.028,.023],[s*.029,a*.014,.066]],.002);
+  }
+  p.arc([s*.041,0,.021],.017,.003).rotation.y=Math.PI/2;
+  p.arc([s*.042,0,.021],.009,.0014).rotation.y=Math.PI/2;
+  return p.finish();
+}
+
+export function bracer(color:number) {
+  const p=tooling(color);
+  for(const s of [-1,1]) {
+    p.line([[s*.038,-.084,-.038],[s*.034,.04,-.048],[s*.03,.133,-.034]],.008,false);
+    p.line([[s*.034,-.078,-.046],[s*.031,.038,-.056],[s*.027,.132,-.041]],.0022);
+  }
+  for(let i=0;i<5;i++){
+    const y=.04+i*.021;
+    p.part(new THREE.BoxGeometry(.04,.012,.012),[0,y,-.055+i*.002],i===4).rotation.x=-.24;
+  }
+  p.arc([0,.158,0],.045,.004,1,false).rotation.x=Math.PI/2;
+  p.arc([0,.151,0],.045,.0018).rotation.x=Math.PI/2;
+  return p.finish();
+}
+
+/** Folded rails under the screen, recessed cooling fins and two floating steering grips. */
+export function consoleFrame(color:number) {
+  const p=tooling(color);
+  for(const s of [-1,1]){
+    const rail:Point[]=[[s*.235,.99,.31],[s*.176,.959,.20],[s*.10,.952,.103],[s*.067,.937,.052]];
+    p.line(rail,.023,false);
+    p.line(rail.map(([x,y,z])=>[x,y+.018,z-.015]),.0028);
+    for(let i=0;i<6;i++){
+      const x=.063+i*.019;
+      p.part(new THREE.BoxGeometry(.012,.012,.096),[s*x,.987,.219],false).rotation.set(-.14,s*.32,0);
+    }
+    // Short scale on each shoulder of the cowl.
+    for(let j=0;j<5;j++) p.part(new THREE.BoxGeometry(.009,.004,.023),[s*(.094+j*.013),.992,.158+j*.008],true).rotation.y=-s*.32;
+    p.oval([s*.34,.95,.388],[.044,.043,.056]);
+    p.arc([s*.35,.958,.354],.03,.004).rotation.y=s*.39;
+    p.line([[s*.29,.963,.38],[s*.349,1.005,.427],[s*.46,1.011,.40],[s*.486,.973,.298]],.012,false);
+    p.line([[s*.29,.976,.38],[s*.349,1.018,.427],[s*.46,1.024,.40],[s*.486,.986,.298]],.003);
+  }
+  return p.finish();
+}
+
+/** Fitted in world metres before conversion back to imported machine coordinates. */
+export function tailKit(root:THREE.Object3D,color:number) {
+  root.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(root);
+  if(box.isEmpty()) return;
+  const w=THREE.MathUtils.clamp((box.max.x-box.min.x)*.38,.18,.48);
+  const h=THREE.MathUtils.clamp(box.max.y*.63,.48,.88);
+  const end=box.min.z, p=tooling(color);
+  for(const s of [-1,1]){
+    const path:Point[]=[[s*w,h-.14,end+.83],[s*w*1.08,h+.04,end+.54],[s*w*.8,h+.09,end+.24],[s*w*.55,h+.07,end+.03]];
+    p.line(path,.045,false);
+    p.line(path.map(([x,y,z])=>[x,y+.041,z-.023]),.009);
+    for(let i=0;i<3;i++) p.part(new THREE.BoxGeometry(.065,.024,.085),[s*(w*.55+i*.067),h+.058-i*.037,end+.045+i*.076],true).rotation.y=-s*.58;
+  }
+  const kit=p.finish();
+  kit.applyMatrix4(root.matrixWorld.clone().invert());
+  root.add(kit);
 }

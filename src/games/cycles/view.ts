@@ -1,4 +1,4 @@
-import { binnacle, helm, turbine } from '../../engine/regalia';
+import { binnacle, helm, turbine, tailKit, consoleFrame, bracer } from '../../engine/regalia';
 import * as THREE from 'three';
 import type { Ctx } from '../../app/context';
 import type { Instance } from '../../engine/assets';
@@ -137,13 +137,16 @@ export class CycleView {
     });
     if (!this.inst.missing && !FIT[model]) cleanLines(this.inst.root, color, this.power);
     if (model === 'blade') this.inst.root.add(turbine(color));
-    if (!this.inst.missing) revealMaterials(this.inst.root, this.reveal, new THREE.Color(color).multiplyScalar(0.9), 0.34);
     const fit = FIT[model];
     if (fit && !this.inst.missing) {
       const r = this.inst.root; r.scale.setScalar(fit.s); r.rotation.y = fit.turn;
       // the offsets are in the model's own units, so they are applied inside the scaled frame
       r.position.set((fit.x ?? 0) * fit.s, fit.y * fit.s, (fit.z ?? 0) * fit.s);
       accentTint(r, color);
+    }
+    if (!this.inst.missing) {
+      if (model !== 'blade') tailKit(this.inst.root,color);
+      revealMaterials(this.inst.root, this.reveal, new THREE.Color(color).multiplyScalar(.9), .34);
     }
     this.body.add(this.inst.root); this.inst.play('Drive', 0);
     // rivals get a low-detail copy for distance; it reuses the processed materials above, so it costs no extra shaders
@@ -289,7 +292,7 @@ export class CycleView {
   /** Builds the cockpit up front (hidden), so its shaders compile during loading rather than on the first switch. */
   prepareCockpit() {
     const a = this.ctx.assets; if (this.cockpit || !['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].some((k) => a.has(k))) return;
-    this.cockpit = this.buildCockpit(); if (a.has('cockpit5')) this.cockpit.add(binnacle(this.color)); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
+    this.cockpit = this.buildCockpit(); if (a.has('cockpit5')) this.cockpit.add(binnacle(this.color),consoleFrame(this.color)); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
   }
   private buildCockpit() {
     const assets = this.ctx.assets, key = ['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].find((k) => assets.has(k))!, c = assets.instance(key, { cloneMaterials: true }).root, holo = key === 'cockpit5';
@@ -298,8 +301,8 @@ export class CycleView {
       // v5's display is a free-standing holographic pane; older cockpits set it behind dark glass, a little under full
       if (name === 'Screen') {
         // The v5 screen pivots at its centre, with 15 cm of clearance to either dial.
-        if (holo) { o.scale.multiplyScalar(1.57); o.position.y += 0.045; }
-        o.material = holo ? new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, toneMapped: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }) : new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, color: 0xb8c4cc, toneMapped: false }); o.renderOrder = 5; }
+        if (holo) { o.scale.multiplyScalar(1.69); o.position.y += .057; }
+        o.material = holo ? new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, toneMapped: false, side: THREE.DoubleSide }) : new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, color: 0xb8c4cc, toneMapped: false }); o.renderOrder = 5; }
       else if (name === 'Tyre') o.material = new THREE.MeshStandardMaterial({ name, color: 0x030405, metalness: 0.3, roughness: 0.38, envMapIntensity: 0.9 });
       else if (name === 'Trim') { m.color.setScalar(0); m.roughness = 0.6; m.envMapIntensity = 0; m.emissive = new THREE.Color(this.color); m.emissiveIntensity = TRIM_EMISSIVE; this.trims.push(m); }
       else if (name === 'Holo') { o.material = holoFrame(this.color); o.renderOrder = 4; }
@@ -345,7 +348,7 @@ export class CycleView {
       const band = new THREE.Mesh(new THREE.TorusGeometry(0.0515, 0.006, 8, 32), new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 1, roughness: 0.09, envMapIntensity: 1 })); band.rotation.x = Math.PI / 2; band.position.y = 0.08; arm.add(band);
       // the forearm's local -Z ends up on top once it is aimed forward from the elbow
       const spine = new THREE.Mesh(new THREE.BoxGeometry(0.008, ARM * 0.55, 0.004), neon); spine.position.set(0, -0.06, -0.0575); arm.add(spine);
-      arm.castShadow = false; c.add(arm);
+      arm.add(bracer(this.color)); arm.castShadow = false; c.add(arm);
       this.gloves.push({ g, pivot, wrist, arm, axis: along, elbow: new THREE.Vector3(sx * G.elbow[0], G.elbow[1], G.elbow[2]), side: sx });
     }
     buildMaterials(c, this.buildU, this.color); this.driveArms(); return c;
@@ -364,7 +367,7 @@ export class CycleView {
   drive(steer: number, throttle: number, brake: number, speed01: number, boosting: boolean, dt: number, kmh = 0) {
     if (!this.fp || !this.yoke) return;
     this.steerV = damp(this.steerV, clamp(steer, -1, 1), 9, dt); this.throttleV = damp(this.throttleV, clamp(throttle, 0, 1), 7, dt); this.brakeV = damp(this.brakeV, clamp(brake, 0, 1), 9, dt);
-    const tt = this.ctx.engine.elapsed, buzz = (0.0025 + speed01 * 0.004 + (boosting ? 0.006 : 0)) * Math.sin(tt * 71);
+    const tt = this.ctx.engine.elapsed, buzz = this.ctx.xr.presenting || this.ctx.engine.reducedMotion ? 0 : (0.0025 + speed01 * 0.004 + (boosting ? 0.006 : 0)) * Math.sin(tt * 71);
     for (const r of this.rings) r.rotation.x += (kmh / 3.6) * dt / 0.57; // the rings roll with the road
     this.yoke.rotation.z = this.steerV * 0.34 + buzz; this.yoke.position.y = this.yokeY + buzz * 0.4 - this.brakeV * 0.008;
     for (const h of this.gloves) { h.pivot.quaternion.setFromAxisAngle(h.axis, h.side < 0 ? -this.throttleV * 0.3 : 0); h.g.pose(0.88 + this.brakeV * 0.12); }
@@ -376,7 +379,7 @@ export class CycleView {
   /** Light-wall lamps beside the display: off, recharging (k: 0..1), ready, or laying a wall (bright, strobing). */
   setWall(state: 'none' | 'charging' | 'ready' | 'on', k = 0) {
     if (!this.lamps.length) return; const tt = this.ctx.engine.elapsed;
-    const col = state === 'on' ? this.lampCol.set(this.color).multiplyScalar(Math.sin(tt * 22) > 0 ? 2.2 : 1.2) : state === 'ready' ? this.lampCol.set(0x2aff8a).multiplyScalar(0.9 + 0.3 * Math.sin(tt * 4)) : state === 'charging' ? this.lampCol.set(0x1a2430).lerp(LAMP_DIM.set(this.color), k * 0.35) : this.lampCol.set(0x1a2430);
+    const col = state === 'on' ? this.lampCol.set(this.color).multiplyScalar(this.ctx.xr.presenting || this.ctx.engine.reducedFlashes ? 1.6 : Math.sin(tt * 22) > 0 ? 2.2 : 1.2) : state === 'ready' ? this.lampCol.set(0x2aff8a).multiplyScalar(0.9 + 0.3 * Math.sin(tt * 4)) : state === 'charging' ? this.lampCol.set(0x1a2430).lerp(LAMP_DIM.set(this.color), k * 0.35) : this.lampCol.set(0x1a2430);
     for (const m of this.lamps) m.color.copy(col);
     for (const m of this.trims) m.emissiveIntensity = TRIM_EMISSIVE * this.power.value * (state === 'on' ? 1.7 + 0.6 * Math.sin(tt * 22) : 1);
   }

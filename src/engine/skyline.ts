@@ -6,14 +6,14 @@ import { mergeStatic } from './merge';
  * Built once in normalized space. Two batches independent of the number of supports. */
 export function skyline(venue:ReturnType<typeof venueFor>, radius:number) {
   const root = new THREE.Group();
-  const hot = venue === 'rift', orbital = venue === 'orbit', urban = venue === 'tempest';
+  const hot = venue === 'rift', orbital = venue === 'orbit', urban = venue === 'tempest' || venue === 'vault';
   const iron = new THREE.MeshStandardMaterial({color:0x172635,metalness:.74,roughness:.28});
-  const neon = new THREE.MeshBasicMaterial({color:new THREE.Color(hot ? 0xff4523 : orbital ? 0xffc373 : 0x8ccfff).multiplyScalar(1.65)});
+  const neon = new THREE.MeshBasicMaterial({color:new THREE.Color(hot ? 0xff4523 : orbital || venue==='umbra' ? 0xffc373 : venue==='aurora'?0x66ffcf:venue==='vault'?0xff68b9:0x8ccfff).multiplyScalar(1.65)});
   const box = (parent:THREE.Object3D,x:number,y:number,z:number,w:number,h:number,d:number,light=false) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),light ? neon : iron);
     m.position.set(x,y,z);parent.add(m);return m;
   };
-  const n=orbital ? 8 : hot ? 12 : 16;
+  const n=orbital || venue==='aurora' ? 8 : hot || venue==='umbra' ? 12 : 16;
   for (let i=0;i<n;i++) {
     const a=(i+.5)*2*Math.PI/n, h=hot ? 32+16*(i%3) : orbital ? 29 : 46;
     const g=new THREE.Group();
@@ -28,7 +28,13 @@ export function skyline(venue:ReturnType<typeof venueFor>, radius:number) {
       box(stack,s*1.8,h-.8,0,.45,4,1,true);
       for (let j=0;j<4;j++) box(stack,1.6*s,10+j*1.4,-3.1,1.1,.28,.2,true);
     }
-    if (hot) continue;
+    if (venue==='aurora') {
+      for(const s of [-1,1]) {
+        box(stack,6*s,13,0,2,61,3).rotation.z=s*.13;
+        box(stack,6*s,13,-1.54,.16,61,.12,true).rotation.z=s*.13;
+      }
+    }
+    if (hot || venue==='umbra') continue;
     const b=Math.PI/n, length=200*Math.sin(b)+.1;
     const rail=new THREE.Group();
     rail.position.set(length*.5*Math.cos(b),orbital ? 24 : urban ? 38 : 30,-length*.5*Math.sin(b));

@@ -93,3 +93,66 @@ describe('fan throws', () => {
     expect(sim.discs.some(d=>d.temp)).toBe(false);
   });
 });
+
+describe('Prism and Arc Link', () => {
+  function encounter() {
+    const sim=new DiscSim(buildDiscConfig(DISC_TIERS[3],'standard'));
+    const enemy=sim.fighters.find(f=>f.kind==='prism')!;
+    enemy.spawnT=enemy.invuln=0;
+    const hit=(i:number,bank=false)=>{
+      sim.throwDisc(sim.player,1);
+      const disc=sim.disc(sim.player.discIds[i])!;
+      if (bank) disc.bounces=1;
+      sim['hitFighter'](disc,enemy);
+    };
+    return {sim,enemy,hit};
+  }
+  it('absorbs one direct throw, allows a follow-up and restores the shell',()=>{
+    const {sim,enemy,hit}=encounter();
+    const hp=enemy.hp;
+    hit(0);
+    expect(enemy.hp).toBe(hp);
+    expect(sim.hasShell(enemy)).toBe(false);
+    hit(1);
+    expect(enemy.hp).toBeLessThan(hp);
+    sim.time+=3.61;
+    expect(sim.hasShell(enemy)).toBe(true);
+  });
+  it('lets a banked throw bypass the shell and spends one link',()=>{
+    const {sim,enemy,hit}=encounter();
+    sim.player.shield=0;
+    sim.linkUntil=6;
+    const hp=enemy.hp;
+    hit(0,true);
+    expect(enemy.hp).toBeLessThan(hp);
+    expect(sim.hasShell(enemy)).toBe(true);
+    expect(sim.linkUntil).toBe(0);
+    expect(sim.player.shield===16 || sim.events.some(e=>e.type==='arcLink')).toBe(true);
+  });
+});
+
+describe('moving shutters',()=>{
+  it('scales with rank in both modes, leaving Apprentice clear',()=>{
+    for(const tier of RACE_TIERS) {
+      const race=new RaceSim(buildRaceConfig(tier,'standard','blade'));
+      expect(race.shutters.length).toBe(tier.id<3 ? 0 : 1+Math.floor((tier.id-1)/83*2.99));
+    }
+    expect(new CombatSim(buildCombatConfig(COMBAT_TIERS[1],'standard')).shutters).toHaveLength(1);
+    expect(new CombatSim(buildCombatConfig(COMBAT_TIERS.at(-1)!,'standard')).shutters).toHaveLength(2);
+    expect(new CombatSim(buildCombatConfig(COMBAT_TIERS.at(-1)!,'apprentice')).shutters).toHaveLength(0);
+  });
+  it('checks the swept intersection once, respects the edges and rewards precision',()=>{
+    const sim=new CombatSim(buildCombatConfig(COMBAT_TIERS[1],'standard'));
+    const gate=sim.shutters[0];
+    const center=gate.opening(0);
+    const rider={id:1,px:center-8,x:center+8,pz:-1,z:1,discCd:3,boost:.2};
+    expect(gate.cross(rider,0)).toBe('clear');
+    expect(rider.discCd).toBe(1);
+    expect(rider.boost).toBeCloseTo(.6);
+    expect(gate.cross(rider,.05)).toBeUndefined();
+    rider.x=rider.px=gate.half+1;
+    expect(gate.cross(rider,4)).toBeUndefined();
+    rider.x=rider.px=gate.half-.1;
+    expect(gate.cross(rider,4)).toBe('drag');
+  });
+});
