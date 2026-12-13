@@ -18,12 +18,12 @@ export class Hud implements HudApi {
 
   constructor(parent: HTMLElement) {
     this.root.innerHTML = `
-      <div class="hud-tl"><div class="hud-tier"><span data-q="tierNo"></span><b data-q="tierName"></b></div><div class="hud-obj"><span data-q="objLabel"></span><div class="pips" data-q="pips"></div></div><div class="hud-menuhint" data-q="menuHint"></div></div>
+      <div class="hud-tl"><div class="hud-tier"><span data-q="tierNo"></span><b data-q="tierName"></b></div><div class="hud-obj"><span data-q="objLabel"></span><div class="pips" data-q="pips"></div></div><div class="mission" data-q="mission"><b data-q="task"></b><span data-q="progress"></span><i data-q="fill"></i></div><div class="hud-menuhint"  data-q="menuHint"></div></div>
       <div class="hud-tc"><div class="boss" data-q="boss"><div class="boss-name"><b data-q="bossName"></b><span data-q="bossPhase"></span></div><div class="boss-bar"><i data-q="bossFill"></i></div></div>
         <div class="race-pos" data-q="racePos"><b data-q="pos"></b><span data-q="posOf"></span></div><div class="alert" data-q="alert"></div></div>
       <div class="hud-tr"><div class="score"><span data-q="scoreLabel">SCORE</span><b data-q="score">0</b></div><div class="combo" data-q="combo"></div><div class="laps" data-q="laps"></div></div>
       <div class="hud-bl"><div class="meter integrity"><label>INTEGRITY</label><div class="segs" data-q="hp"></div></div><div class="meter shield"><label data-q="shieldLabel">SHIELD</label><div class="bar"><i data-q="shield"></i></div></div><div class="ability" data-q="ability"></div></div>
-      <div class="hud-bc"><div class="discs" data-q="discs"></div><div class="speedo" data-q="speedo"><b data-q="speed">0</b><span>KM/H</span><div class="bar boost"><i data-q="boost"></i></div><label data-q="boostLabel">BOOST</label></div></div>
+      <div class="hud-bc"><div class="echo" data-q="echo"></div><div class="discs" data-q="discs"></div><div class="speedo" data-q="speedo"><div class="tach"><i data-q="tach"></i></div><b data-q="speed">0</b><span>KM/H</span><div class="bar boost"><i data-q="boost"></i></div><label data-q="boostLabel">BOOST</label></div></div>
       <div class="hud-br"><div class="radar"></div></div>
       <div class="hud-center"><svg class="reticle" viewBox="-40 -40 80 80" data-q="reticle"><circle r="15" class="r-ring"/><circle r="15" class="r-charge" data-q="charge" pathLength="100"/><circle r="1.6" class="r-dot"/><path d="M-26 0h-7M26 0h7M0 -26v-7M0 26v7" class="r-tick"/></svg><div class="threats" data-q="threats"></div><div class="hint" data-q="hint"></div></div>`;
     this.root.querySelectorAll<HTMLElement>('[data-q]').forEach((e) => (this.q[e.dataset.q!] = e));
@@ -34,7 +34,8 @@ export class Hud implements HudApi {
   private set(k: string, v: string, attr?: string) { const key = k + (attr ?? ''); if (this.cache.get(key) === v) return; this.cache.set(key, v); const e = this.q[k]; if (!e) return; if (attr === 'html') e.innerHTML = v; else if (attr) e.setAttribute(attr, v); else e.textContent = v; }
   private style(k: string, prop: string, v: string) { const key = k + '|' + prop; if (this.cache.get(key) === v) return; this.cache.set(key, v); this.q[k]?.style.setProperty(prop, v); }
 
-  show(mode: 'discs' | 'combat' | 'race' | null) { this.mode = mode; this.root.dataset.mode = mode ?? 'none'; this.root.style.display = mode ? '' : 'none'; this.cache.clear(); if (!mode) { this.toasts.innerHTML = ''; this.bannerEl.classList.remove('on'); this.count(null); this.coach(null); this.data = {}; this.vrSeat = null; } }
+  show(mode: 'discs' | 'combat' | 'race' | null) { this.mode = mode; this.root.dataset.mode = mode ?? 'none'; this.root.style.display = mode ? '' : 'none'; this.cache.clear(); if (!mode) { this.toasts.innerHTML = ''; this.bannerEl.classList.remove('on'); this.count(null); this.coach(null); this.data = {}; this.vrSeat = null; this.vrMode = 'belt'; this.bannerText = this.lastToast = '';
+      this.subEl.classList.remove('on'); this.vrT = this.radarT = 0; } }
 
   immersive = false;
   reducedFlashes = false;
@@ -46,8 +47,21 @@ export class Hud implements HudApi {
     // Headset panels read the same data directly. Avoid rebuilding invisible desktop markup.
     if (this.immersive) return;
     this.set('tierNo', eventLabel(tier)); this.set('tierName', tier.endless ? tier.name.split('· ')[1] ?? '' : tier.name);
+    const job = d.contract;
+    if (job) {
+      this.set('task', job.done ? '◆ Contract +' + job.goal.bonus : '◇ ' + job.goal.label);
+      this.set('progress', job.done ? 'WIN TO BANK' : job.value + ' / ' + job.goal.target);
+      this.set('mission', job.done ? '1' : '0', 'data-on');
+      this.style('fill','transform','scaleX(' + job.value/job.goal.target + ')');
+    }
+    this.set('echo', this.mode === 'discs' ? d.echo === 2 ? '◆ ECHO READY' : 'ECHO  ' + d.echo + ' / 2' : '');
+    if (this.mode !== 'discs') this.style('tach','transform','scaleX(' + Math.min(1, Math.round(d.speed*3.6)/(this.mode==='combat'?180:280)) + ')');
+    this.set('scoreLabel', this.mode === 'race' ? 'SKILL PTS' : 'SCORE');
     this.set('score', String(d.score ?? 0).padStart(6, '0')); this.set('menuHint', this.menuHint);
     if (this.mode === 'discs') {
+      this.set('racePos', '0', 'data-on');
+      this.set('ability','','html');
+      this.set('alert','','data-s');
       const segs = 10, on = Math.ceil((Math.max(0, d.hp) / d.maxHp) * segs); let h = ''; for (let i = 0; i < segs; i++) h += `<i class="${i < on ? 'on' : ''}"></i>`; this.set('hp', h, 'html'); this.style('hp', '--low', on <= 3 ? '1' : '0');
       this.style('shield', 'width', Math.max(0, (d.shield / d.maxShield) * 100).toFixed(1) + '%'); this.set('shieldLabel', d.shieldLock ? 'SHIELD OFFLINE' : d.shieldUp ? 'SHIELD ▣ UP' : 'SHIELD'); this.set('shieldLabel', d.shieldLock ? 'lock' : d.shieldUp ? 'up' : '', 'data-s');
       this.set('discs', (d.discs as string[]).map((s) => `<i class="disc ${s}"><b></b></i>`).join(''), 'html');
@@ -79,7 +93,14 @@ export class Hud implements HudApi {
   private drawRadar(r: any) {
     const c = this.radar.getContext('2d')!, S = this.radar.width; c.clearRect(0, 0, S, S); this.mapTexture.needsUpdate = true; if (!r) return;
     c.fillStyle = 'rgba(3,7,12,0.86)'; c.fillRect(0, 0, S, S); c.strokeStyle = 'rgba(150,215,255,0.55)'; c.lineWidth = 2; c.strokeRect(1, 1, S - 2, S - 2);
-    c.textBaseline = 'top'; c.textAlign = 'left'; c.fillStyle = '#8fa6bd'; c.font = '500 15px "Share Tech Mono", monospace'; c.fillText(r.kind === 'grid' ? 'ARENA · OVERHEAD' : 'TRACK · OVERHEAD', 10, 9);
+    c.lineWidth=1; c.strokeStyle='#59badd32'; c.beginPath();
+    for (let x=32;x<S;x+=32) { c.moveTo(x,0);c.lineTo(x,S);c.moveTo(0,x);c.lineTo(S,x); }
+    c.stroke();
+    c.textBaseline = 'top'; c.textAlign = 'left'; c.fillStyle = '#abdff8'; c.font = '500 15px "Share Tech Mono", monospace'; c.fillText(r.kind === 'grid' ? 'ARENA · OVERHEAD' : 'TRACK · OVERHEAD', 10, 9);
+    const fields = (k:number) => {
+      c.strokeStyle='#ff4378'; c.lineWidth=3;
+      for (const f of r.fields ?? []) { c.beginPath(); c.arc(f.x*k,f.z*k,Math.max(4,f.radius*k),0,6.29); c.stroke(); }
+    };
     const arrow = (x: number, y: number, h: number, col: string, size: number, ring: boolean) => {
       const fx = Math.sin(h), fy = Math.cos(h), rx = fy, ry = -fx; c.beginPath(); c.moveTo(x + fx * size * 1.5, y + fy * size * 1.5); c.lineTo(x - fx * size + rx * size, y - fy * size + ry * size); c.lineTo(x - fx * size * 0.4, y - fy * size * 0.4); c.lineTo(x - fx * size - rx * size, y - fy * size - ry * size); c.closePath();
       c.fillStyle = col; c.fill(); if (ring) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); c.beginPath(); c.arc(x, y, size * 2.6, 0, 6.3); c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1.5; c.stroke(); }
@@ -92,6 +113,7 @@ export class Hud implements HudApi {
       c.fillStyle = 'rgba(160,220,255,0.3)'; for (const o of r.obstacles) { if (o.state === 'off') continue; c.globalAlpha = o.state === 'warn' ? 0.4 : 1; c.fillRect((o.x - o.hx) * k, (o.z - o.hz) * k, o.hx * 2 * k, o.hz * 2 * k); } c.globalAlpha = 1;
       for (const cy of r.cycles) { if (cy.gone) continue; c.strokeStyle = cy.color; c.lineWidth = cy.player ? 3 : 2; c.lineJoin = 'round'; c.beginPath(); const t = cy.trail; let pen = false; for (let i = 0; i < t.length; i += 2) { if (t[i] !== t[i]) { pen = false; continue; } if (pen) c.lineTo(t[i] * k, t[i + 1] * k); else { c.moveTo(t[i] * k, t[i + 1] * k); pen = true; } } if (pen && !cy.air) c.lineTo(cy.x * k, cy.z * k); c.stroke(); }
       for (const p of r.pickups) if (p.alive) { c.fillStyle = '#ffe14a'; c.save(); c.translate(p.x * k, p.z * k); c.rotate(0.785); c.fillRect(-3.5, -3.5, 7, 7); c.restore(); }
+      fields(k);
       for (const b of r.relays ?? []) if (!b.claimed) {
         c.strokeStyle = '#ffcf40'; c.lineWidth = 3; c.beginPath(); c.arc(b.x * k, b.z * k, 7, 0, 2 * Math.PI); c.stroke();
       }
@@ -102,6 +124,7 @@ export class Hud implements HudApi {
       const path = () => { c.beginPath(); c.moveTo(p[0] * k, p[1] * k); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i] * k, p[i + 1] * k); if (r.closed) c.closePath(); };
       path(); c.strokeStyle = 'rgba(79,227,255,0.22)'; c.lineWidth = 9; c.stroke(); path(); c.strokeStyle = 'rgba(190,235,255,0.9)'; c.lineWidth = 2; c.stroke();
       c.fillStyle = '#fff'; c.fillRect(p[0] * k - 1.5, p[1] * k - 8, 3, 16);
+      fields(k);
       for (const h of r.hazards) { c.fillStyle = '#ff4d5e'; c.fillRect(h.x * k - 2.5, h.z * k - 2.5, 5, 5); }
       // discs in flight: a hostile one aimed at the player is a large flashing red diamond, others small
       if (r.discs) for (const d of r.discs) { const s = d.atMe ? 7 : 4; c.save(); c.translate(d.x * k, d.z * k); c.rotate(Math.PI / 4); c.fillStyle = d.mine ? '#9ff3ff' : d.atMe && Math.floor(performance.now() / 120) % 2 ? '#ffffff' : '#ff2a14'; c.fillRect(-s / 2, -s / 2, s, s); c.restore(); }
@@ -138,8 +161,17 @@ export class Hud implements HudApi {
     c.textBaseline = 'top'; c.textAlign = 'left';
     const stat = (label: string, value: string, x: number, y: number, col = '#e8f4ff', size = 92) => { c.fillStyle = '#8fa6bd'; c.font = F(30, 500); c.fillText(label, x, y); c.fillStyle = col; c.font = F(size); c.fillText(value, x, y + 30); };
     const bar = (x: number, y: number, w: number, h: number, k: number, col: string) => { c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(x, y, w, h); c.fillStyle = col; c.fillRect(x, y, w * Math.max(0, Math.min(1, k)), h); c.strokeStyle = 'rgba(150,215,255,0.45)'; c.lineWidth = 2; c.strokeRect(x, y, w, h); };
+    const gradient = c.createLinearGradient(0,0,0,390);
+    gradient.addColorStop(0,'#102e43'); gradient.addColorStop(.67,'#03101d');gradient.addColorStop(1,'#061b27');
+    c.fillStyle=gradient; c.fillRect(0,0,W,390);
+    c.strokeStyle='#40819a'; c.lineWidth=3; c.strokeRect(6,6,W-12,H-12);
+    c.fillStyle='#24617c'; c.fillRect(358,76,2,290); c.fillRect(672,76,2,290);
     // header: tier + headline message
-    c.fillStyle = '#4fe3ff'; c.fillRect(0, 0, W, 6); c.fillStyle = '#8fa6bd'; c.font = F(28, 500); c.fillText((eventLabel(d.tier)) + ' · ' + String(d.tier.name).toUpperCase().slice(0, 26), 28, 20);
+    c.fillStyle = '#4fe3ff'; c.fillRect(0, 0, W, 6); c.fillStyle = '#8fa6bd'; c.font = F(28, 500); c.fillText((eventLabel(d.tier)) + ' · ' + String(d.tier.name).toUpperCase().slice(0, 26), 28, 20,590);
+    if (this.mode === 'discs') {
+      c.fillStyle = d.echo === 2 ? '#ffcb62' : '#70edff'; c.font=F(35,700);
+      c.fillText(d.echo === 2 ? '◆ ECHO ARMED' : 'ECHO   ' + d.echo + ' / 2',710,14);
+    }
     const now = performance.now(), msg = this.countText || this.bannerText || (now - this.lastToastT < 1800 ? this.lastToast : '');
     let warn = '';
     if (this.mode === 'discs') {
@@ -159,7 +191,7 @@ export class Hud implements HudApi {
         c.fillRect(28 + i * 21, 322 - h, 16, h);
       }
       c.fillStyle = '#a7eaff'; c.font = F(34);
-      c.fillText(d.boosting ? 'BOOST »»' : d.grind ? 'BOOST ▲ CHARGING' : d.draft ? 'SLIPSTREAM' : d.drift ? 'DRIFT' : 'BOOST', 28, 336, 340);
+      if (!d.power && !d.wallMax && d.integrity === undefined) c.fillText(d.boosting ? 'BOOST »»' : d.grind ? 'BOOST ▲ CHARGING' : d.draft ? 'SLIPSTREAM' : d.drift ? 'DRIFT' : 'BOOST', 28, 336, 340);
       if (this.mode === 'combat') { stat('RIVALS', String(d.rivals), 400, 76, '#ffb62e'); stat('WALL AHEAD', d.wall < 60 ? Math.round(d.wall) + ' m' : 'CLEAR', 400, 232, d.wall < 12 ? '#ff4d5e' : d.wall < 28 ? '#ffb62e' : '#6dffb0', 64); if (d.wall < 28) warn = d.wall < 12 ? '▲ TURN NOW ▲' : '▲ WALL AHEAD — TURN'; else if (d.shrinking) warn = 'BOUNDARY CLOSING'; if (d.power) { c.fillStyle = '#ffb62e'; c.font = F(30); c.fillText('ABILITY: ' + String(d.power).toUpperCase(), 28, 330); } }
       else { stat(d.solo ? 'TIME' : 'PLACE', d.solo ? fmtTime(d.time) : `P${d.place}/${d.field}`, 400, 76, '#ffb62e', d.solo ? 64 : 92); stat(d.lapLabel.startsWith('LAP') ? 'LAP' : 'PROGRESS', d.lapLabel.replace('LAP ', ''), 400, 232, '#e8f4ff', 64); if (d.elim !== undefined) warn = `CUT IN ${Math.ceil(d.elim)}s${d.place === d.active ? ' — YOU ARE LAST' : ''}`; else if (d.storm) warn = 'STORM CELL'; if (d.integrity !== undefined) { c.fillStyle = '#4fe3ff'; c.font = F(30); c.fillText('INTEGRITY ' + '■ '.repeat(Math.max(0, d.integrity)), 28, 330); }
         // light wall: which button, and whether it is ready, laying or recharging
@@ -176,10 +208,12 @@ export class Hud implements HudApi {
     }
     // footer: warning > message > coaching > subtitle
     const sub = this.subEl.classList.contains('on') ? this.subEl.textContent ?? '' : '';
-    const line = warn || msg || this.coachText || sub; const hot = !!warn && (this.mode !== 'combat' || d.wall < 12 || this.reducedFlashes || Math.floor(now / 180) % 2 === 0);
+    const job=d.contract;
+    const goal=job ? (job.done ? '◆ WIN TO BANK +' + job.goal.bonus : '◇ '+job.goal.label.toUpperCase()+'   '+job.value+' / '+job.goal.target) : '';
+    const line = warn || msg || this.coachText || sub || goal; const hot = !!warn && (this.mode !== 'combat' || d.wall < 12 || this.reducedFlashes || Math.floor(now / 180) % 2 === 0);
     c.fillStyle = warn ? (hot ? '#ff4d5e' : '#3a0d12') : 'rgba(79,227,255,0.14)'; c.fillRect(0, 392, W, 78);
-    c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = F(line.length > 44 ? 34 : 46); c.fillText(line.slice(0, 64), W / 2, line.length > 44 ? 414 : 406);
-    c.fillStyle = '#dbe9f6'; c.font = F(this.menuHint.length > 52 ? 25 : 30, 600); c.fillText(this.menuHint, W / 2, 474); c.textAlign = 'left';
+    c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = F(line.length > 44 ? 34 : 46); c.fillText(line.slice(0, 64), W / 2, line.length > 44 ? 414 : 406,980);
+    c.fillStyle = '#dbe9f6'; c.font = F(this.menuHint.length > 52 ? 25 : 30, 600); c.fillText(line!==goal ? goal + '   /   ' + this.menuHint : this.menuHint, W / 2, 474,970); c.textAlign = 'left';
     return true;
   }
   /** Small reminder of how to open the menu, set per input device. */ menuHint = '';

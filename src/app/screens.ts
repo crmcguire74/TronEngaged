@@ -1,3 +1,4 @@
+import { contract } from '../progression/contracts';
 import { CAMPAIGN_SIZE, TRIALS } from '../progression/trials';
 import type { App } from './app';
 import type { Item, Screen } from '../ui/menu';
@@ -89,6 +90,16 @@ export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefi
   else rows.push(['Format', String(t.params.format)], ['Field', String((t.enemies[0]?.count ?? 0) + 1)]);
   if (t.unlocks.length) rows.push(['Rewards', t.unlocks.map(id => COSMETICS.find(c => c.id === id)?.label ?? id.split(':')[1]).join(', ')]);
   if (t.modifiers.length) rows.push(['Modifiers', t.modifiers.join(', ').replace(/-/g, ' ')]);
+  if (t.mode==='discs') rows.push(['Echo', 'Two hits arm seeking blades']);
+  else {
+    const easy=app.store.data.settings.difficulty==='apprentice';
+    rows.push(['Boost cut',easy && t.mode==='cycle-race' ? 'Boost through pink rings for points' : 'Boost through pink to pulse nearby rivals']);
+    const hasVesper=t.mode==='cycle-combat' ? t.id>=7 && t.enemies.reduce((n,e)=>n+e.count,0)>1
+      : t.id>=8 && !!t.enemies[0]?.count && !['timetrial','gauntlet'].includes(String(t.params.format));
+    if (!easy && hasVesper) rows.push(['Vesper', 'Pink rider can pulse back']);
+  }
+  const job = contract(t);
+  rows.push(['Contract +' + job.bonus, job.label + ' ×' + job.target + ' and win']);
   rows.push(['Score multiplier', '×' + (t.scoreMul * DIFFICULTIES[app.store.data.settings.difficulty].scoreMul).toFixed(2)]);
   // mastery goals, with the stars already earned on this tier
   const goals = trial === undefined ? medalGoals(t) : [], have = app.store.data.completed[tierKey(t)]?.stars ?? 0; goals.forEach((g, i) => rows.push([`${i < have ? '★' : '☆'} ${i + 1}`, g]));

@@ -22,20 +22,39 @@ function towerMaterial(th: Theme, seed: number): THREE.ShaderMaterial {
     fragmentShader: `uniform vec3 uAcc, uAcc2; uniform float uTime, uSeed; varying vec2 vUv; varying vec3 vW; varying vec3 vN;
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21) + uSeed); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main(){
-        // window lattice: a cell grid up the face, a fraction of it lit, a few cells pulsing
-        vec2 g = vec2(floor(vUv.x * 7.0), floor(vUv.y * 26.0));
-        float r = h21(g), lit = step(0.62, r);
-        float pulse = 0.65 + 0.35 * sin(uTime * (0.6 + r * 2.2) + r * 30.0);
-        vec2 f = fract(vec2(vUv.x * 7.0, vUv.y * 26.0));
-        float pane = step(0.14, f.x) * step(f.x, 0.86) * step(0.2, f.y) * step(f.y, 0.8);
-        vec3 col = vec3(0.004, 0.006, 0.011);
-        col += mix(uAcc, uAcc2, step(0.86, r)) * lit * pane * pulse * 0.9;
-        // a bright band runs round the crown and the base of every block
-        float band = smoothstep(0.985, 1.0, vUv.y) + smoothstep(0.02, 0.0, vUv.y);
-        col += uAcc * band * 1.4;
-        // edge sheen so the silhouette reads against the sky
-        vec3 v = normalize(cameraPosition - vW); col += uAcc * pow(max(0.0, 1.0 - abs(dot(v, normalize(vN)))), 4.0) * 0.5;
-        float fade = 1.0 - smoothstep(420.0, 1100.0, length(vW - cameraPosition)); col *= 0.25 + 0.75 * fade;
+        // Vertical smoked-glass fins. Fade fine features before they alias at racing speed.
+        vec3 eye = cameraPosition-vW;
+        float dist = length(eye);
+        vec3 v = eye/max(dist,.001), n = normalize(vN);
+        float glancing = 1.0-abs(dot(v,n));
+        float depth = clamp(dist*.005,0.,1.);
+        float edge = min(vUv.x,1.-vUv.x);
+        float lintel = min(vUv.y,1.-vUv.y);
+        vec2 uv = vec2(vUv.x*12.,vW.y*.56);
+        vec2 g = floor(uv), f = fract(uv);
+        float r = h21(g+floor(vW.xz*.014));
+        float detail = 1.-smoothstep(.28,1.15,fwidth(uv.y));
+        float cut = smoothstep(.1,.17,f.x)*(1.-smoothstep(.84,.9,f.x));
+        float joint = 1.-smoothstep(.012,.055,min(f.x,1.-f.x));
+        float slit = smoothstep(.63,.7,f.y)*(1.-smoothstep(.8,.87,f.y));
+        float lit = smoothstep(.75,.94,r)*slit*cut*detail;
+        vec3 metal = vec3(.016,.031,.052) + .045*uAcc;
+        float spec = .5+.5*sin(7.*v.x+9.*v.z+v.y*3.);
+        vec3 col = metal*(.18 + .38*spec + .48*glancing + .14*f.x);
+        col += vec3(.14,.23,.3)*pow(spec,8.)*glancing;
+        col *= 1. - joint*detail*.64;
+        col += mix(vec3(.72,.9,1.),vec3(1.,.53,.2),step(.95,r))*lit;
+        // Spandrels and setback crowns. A travelling highlight climbs the edge rail.
+        float ledge = abs(fract(vW.y*.096)-.5);
+        col *= .38+.62*smoothstep(.025,.055,ledge);
+        col += uAcc*.42*(1.-smoothstep(.004,.016,abs(ledge-.048)));
+        float strip = abs(edge-.045);
+        float hot = smoothstep(.1,.5,fract(vUv.y*2.-uTime*.085));
+        float rail = 1.-smoothstep(.003,.008+fwidth(edge)*.35,strip);
+        col += mix(uAcc,vec3(.75,.92,1.),.48)*rail*(.55+.58*hot);
+        col += uAcc*.21*(1.-smoothstep(0.,.039,strip));
+        col += uAcc2*(1.-smoothstep(.002,.006,abs(lintel-.026)));
+        col = mix(col,vec3(.055,.114,.175),depth*depth*.68);
         gl_FragColor = vec4(col, 1.0); ${TONE} }`,
   });
 }
@@ -136,11 +155,15 @@ function cityCanyon(t: Track, f: TrackFeature, th: Theme, groundY: number, rng: 
       q.setFromEuler(e.set(0, yaw + rng.range(-0.1, 0.1), 0));
       v.set(t.x[i] - t.tz[i] * s * off, base + h / 2, t.z[i] + t.tx[i] * s * off); sc.set(w, h, dep);
       boxes.push(m.clone().compose(v, q, sc));
+      // Step the upper floors back without adding another draw.
+      v.y += h*.61;
+      sc.set(w*.79,h*.23,dep*.79);
+      boxes.push(m.clone().compose(v,q,sc));
     }
   }
   if (boxes.length) {
     const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, boxes.length);
-    boxes.forEach((mm, k) => inst.setMatrixAt(k, mm)); inst.frustumCulled = false; g.add(inst);
+    boxes.forEach((mm, k) => inst.setMatrixAt(k, mm)); inst.computeBoundingSphere(); g.add(inst);
   }
   // sky-bridges arcing over the road: dark spans with a lit underside, high enough to clear everything
   const beam = new THREE.MeshStandardMaterial({ color: 0x06090e, metalness: 0.9, roughness: 0.35 });

@@ -1,3 +1,4 @@
+import { rank } from './contracts';
 import { Rng, clamp, hashSeed } from '../engine/math';
 import { buildArena, validateArena, type ArenaDef } from '../games/discs/arena';
 import type { DiscSimConfig } from '../games/discs/sim';
@@ -48,7 +49,7 @@ export function buildDiscConfig(t: TierDefinition, diff: DifficultyId, seedSalt 
     // From Standard up rivals are sharper (+0.1 skill), take a quarter more to bring down, and their discs fly 6%
     // faster: players cleared the whole ladder at the original tuning. Apprentice keeps it. (More simultaneous
     // attackers made it easier: every rival winding up is a rival with its shield down.)
-    aiSkill: D.aiSkill + (hard ? 0.1 : 0), hazardMul: D.hazards, maxAttackers: num(t, 'maxAttackers', 1), discSpeedMul: num(t, 'discSpeed', 1) * (hard ? 1.06 : 1), platformHp: num(t, 'platformHp', 4), enemyHpMul: hard ? 1.25 : 1, enemyDmgMul: hard ? 1.2 : 1,
+    aiSkill: D.aiSkill + (hard ? 0.1 + .09 * rank(t) : 0), hazardMul: D.hazards, maxAttackers: num(t, 'maxAttackers', 1), discSpeedMul: num(t, 'discSpeed', 1) * (hard ? 1.06 + .07 * rank(t) : 1), platformHp: num(t, 'platformHp', 4), enemyHpMul: hard ? 1.25 : 1, enemyDmgMul: hard ? 1.2 : 1,
   };
 }
 
@@ -72,7 +73,8 @@ export function buildCombatConfig(t: TierDefinition, diff: DifficultyId, seedSal
   const D = DIFFICULTIES[diff]; const rivals: RivalDef[] = [];
   const models = combatRivalModels(t);
   for (const e of t.enemies) for (let i = 0; i < e.count; i++) rivals.push({ profile: e.type as RivalDef['profile'], skill: e.difficulty, model: models[rivals.length] });
-  return { survivalSeconds: has(t, 'survival') ? num(t, 'seconds', 30) : undefined, half: num(t, 'half', 70), seed: hashSeed('combat', t.id, t.name, seedSalt), speed: num(t, 'speed', 24) * (diff === 'apprentice' ? 0.9 : 1), rivals, modifiers: t.modifiers, pillars: num(t, 'pillars'), aiSkill: D.aiSkill, hazardMul: D.hazards, resources: D.resources };
+  if (diff !== 'apprentice' && t.id>=7 && rivals.length>1) rivals[0].profile='vesper';
+  return { survivalSeconds: has(t, 'survival') ? num(t, 'seconds', 30) : undefined, half: num(t, 'half', 70), seed: hashSeed('combat', t.id, t.name, seedSalt), speed: num(t, 'speed', 24) * (diff === 'apprentice' ? 0.9 : 1), rivals, modifiers: t.modifiers, pillars: num(t, 'pillars'), pressure: rank(t), aiSkill: D.aiSkill + (diff === 'apprentice' ? 0 : rank(t) * .11), hazardMul: D.hazards, resources: D.resources };
 }
 
 export function buildRaceConfig(t: TierDefinition, diff: DifficultyId, playerModel: string, stage = 0, seedSalt = 0): RaceConfig {
@@ -94,5 +96,5 @@ export function buildRaceConfig(t: TierDefinition, diff: DifficultyId, playerMod
   const floor = t.endless ? 0 : diff === 'apprentice' && has(t, 'elite') ? -0.12 : clamp((15 - t.id) / 13, 0, 1) * 0.22 + (diff === 'apprentice' ? 0 : 0.08 + mid);
   for (let i = 0; i < models.length; i++) rivals.push({ skill: Math.min(1, (e.difficulty + floor) * (1 - 0.06 * ((i * 7) % 4))), model: models[i] });
   // from the fourth tier on, riders can be rammed off the road
-  return { track, seed, laps: num(t, 'laps', 2), format, rivals, modifiers: t.id >= 4 ? [...t.modifiers, 'ramming'] : t.modifiers, aiSkill: D.aiSkill, hazardMul: D.hazards, resources: D.resources, passPlace: num(t, 'passPlace', 3), playerModel, hazards: num(t, 'hazards'), pads: num(t, 'pads', 3) };
+  return { track, seed, laps: num(t, 'laps', 2), format, rivals, modifiers: t.id >= 4 ? [...t.modifiers, 'ramming'] : t.modifiers, pressure: rank(t), aiSkill: D.aiSkill + (diff === 'apprentice' ? 0 : rank(t) * .11), hazardMul: D.hazards, resources: D.resources, passPlace: num(t, 'passPlace', 3), playerModel, hazards: num(t, 'hazards'), pads: num(t, 'pads', 3) };
 }

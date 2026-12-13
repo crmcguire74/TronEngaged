@@ -10,7 +10,7 @@ export interface DiscStats { throws: number; hits: number; ricochetHits: number;
 export function discFinalScore(s: DiscStats, won: boolean, tierMul: number, diffMul: number): { total: number; lines: [string, number][] } {
   const lines: [string, number][] = [['Combat', s.score]];
   if (won) {
-    const acc = s.throws > 0 ? s.hits / s.throws : 0;
+    const acc = s.throws > 0 ? Math.min(1,s.hits / s.throws) : 0;
     lines.push(['Accuracy ' + Math.round(acc * 100) + '%', Math.round(acc * 600)]);
     lines.push(['Efficiency', Math.max(0, 400 - s.throws * 8)]);
     lines.push(['Integrity', Math.max(0, Math.round(500 - s.damageTaken * 5))]);
@@ -21,7 +21,7 @@ export function discFinalScore(s: DiscStats, won: boolean, tierMul: number, diff
 }
 
 export const CYCLE_POINTS = { beacon: 250, trapKill: 400, rivalDown: 150, grindPerMeter: 1.5, survivalPerSec: 6, boostNearMiss: 60, win: 600 };
-export interface CycleStats { trapKills: number; rivalsDown: number; grindMeters: number; nearMisses: number; time: number; score: number; pickups: number; beacons?: number }
+export interface CycleStats { breaches?: number; trapKills: number; rivalsDown: number; grindMeters: number; nearMisses: number; time: number; score: number; pickups: number; beacons?: number }
 export function cycleFinalScore(s: CycleStats, won: boolean, tierMul: number, diffMul: number): { total: number; lines: [string, number][] } {
   const lines: [string, number][] = [
     ['Traps ×' + s.trapKills, s.trapKills * CYCLE_POINTS.trapKill],
@@ -36,13 +36,14 @@ export function cycleFinalScore(s: CycleStats, won: boolean, tierMul: number, di
   return { total: Math.round(base * tierMul * diffMul), lines };
 }
 
-export interface RaceStats { place: number; field: number; time: number; parTime: number; overtakes: number; cleanSections: number; sections: number; scrapes: number; driftMeters: number; bestLap: number; /** disc tiers: discs that struck a rival */ discHits?: number; takedowns?: number }
+export interface RaceStats { breaches?: number; place: number; field: number; time: number; parTime: number; overtakes: number; cleanSections: number; sections: number; scrapes: number; driftMeters: number; bestLap: number; /** disc tiers: discs that struck a rival */ discHits?: number; takedowns?: number }
 export const RACE_PLACE_POINTS = [1000, 700, 500, 350, 250, 180, 120, 80];
 export function raceFinalScore(s: RaceStats, passed: boolean, tierMul: number, diffMul: number): { total: number; lines: [string, number][] } {
   const lines: [string, number][] = [
     ['Placement P' + s.place, RACE_PLACE_POINTS[Math.min(s.place - 1, RACE_PLACE_POINTS.length - 1)] ?? 0],
     ['Pace', Math.max(0, Math.round((s.parTime - s.time) * 12) + 300)],
     ['Clean sectors ' + s.cleanSections + '/' + s.sections, s.cleanSections * 60],
+    ['Boost cuts ×' + (s.breaches ?? 0), (s.breaches ?? 0)*100],
     ['Overtakes ×' + s.overtakes, s.overtakes * 90],
     ['Drift ' + Math.round(s.driftMeters) + ' m', Math.round(s.driftMeters * 0.8)],
     ['Takedowns ×' + (s.takedowns ?? 0), (s.takedowns ?? 0) * 220],

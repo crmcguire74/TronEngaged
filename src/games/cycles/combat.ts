@@ -1,3 +1,4 @@
+import { FluxField } from './flux';
 import { Rng, clamp, approach } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import { CYCLE_POINTS, type CycleStats } from '../../progression/scoring';
@@ -9,7 +10,7 @@ export interface CycleIntent { turn: -1 | 0 | 1; accel: number; boost: boolean; 
 export interface RivalDef { profile: CycleAi['profile']; skill: number; model: string }
 export interface CombatConfig {
   survivalSeconds?: number; half: number; seed: number; speed: number; rivals: readonly RivalDef[]; modifiers: readonly string[];
-  pillars: number; aiSkill: number; hazardMul: number; resources: number;
+  pillars: number; pressure?: number; aiSkill: number; hazardMul: number; resources: number;
 }
 /**
  * Jump ramp ('ramps' tiers): riding up it in its launch direction throws the cycle into the air for AIR_TIME seconds.
@@ -67,7 +68,8 @@ export class CombatSim {
   ramps: Ramp[] = []; arrows: Arrow[] = []; decks: Deck[] = []; discs: GridDisc[] = []; readonly discsOn: boolean; private discId = 1; private rivalDiscT = 8; cycles: Cycle[] = []; obstacles: Obstacle[] = []; pickups: Pickup[] = []; lanes: IonLane[] = []; events: SimEvent[] = [];
   time = 0; state: 'active' | 'won' | 'lost' = 'active';
   half: number; readonly half0: number; readonly gw: number; grid: Uint8Array; stamp: Uint32Array; stampId = 0;
-  stats: CycleStats = { trapKills: 0, rivalsDown: 0, grindMeters: 0, nearMisses: 0, time: 0, score: 0, pickups: 0 };
+  readonly fields: FluxField[] = [];
+  stats: CycleStats = { trapKills: 0, rivalsDown: 0, grindMeters: 0, nearMisses: 0, breaches: 0, time: 0, score: 0, pickups: 0 };
   player!: Cycle;
   turnBias = 0;
   private nearUntil = 0;
@@ -89,6 +91,9 @@ export class CombatSim {
       this.cycles.push(c);
     }
     this.player = this.cycles[0];
+    const count = 3 + Math.floor((cfg.pressure ?? 0)*4);
+    for (let i=0; i<count; i++) this.fields.push(new FluxField(0,0,4.5));
+    this.updateFields();
     if (cfg.modifiers.includes('relay')) {
       const route = [[0, .26], [.52, .26], [.52, -.45]];
       if (cfg.modifiers.includes('relay-four')) route.push([-.46, -.45]);
@@ -138,11 +143,22 @@ export class CombatSim {
   freeDist(x: number, z: number, dir: number, max: number) { const [dx, dz] = DIRS[dir]; for (let s = 1; s <= max; s++) if (this.solid(x + dx * s, z + dz * s)) return s - 1; return max; }
   aliveRivals() { let n = 0; for (const c of this.cycles) if (!c.isPlayer && c.alive) n++; return n; }
 
+  private updateFields() {
+    const pressure = this.cfg.pressure ?? 0;
+    for (let i=0; i<this.fields.length; i++) {
+      const f=this.fields[i], a=i*2*Math.PI/this.fields.length;
+      const offset = Math.sin((this.time-1.5)*(.55+pressure)*1.2)*this.half*.22;
+      f.x = this.half*.42*Math.sin(a) + offset*Math.cos(a);
+      f.z = this.half*.42*Math.cos(a) - offset*Math.sin(a);
+    }
+  }
+
   step(dt: number, intent: CycleIntent) {
     // finished: freeze in place (prev = current), or the view keeps blending between the last two steps and everything shakes
     if (this.state !== 'active') { for (const c of this.cycles) { c.px = c.x; c.pz = c.z; } return; }
     this.time += dt; this.stats.time = this.time; this.nearCd -= dt;
     this.stepArena(dt);
+    this.updateFields();
     for (const c of this.cycles) {
       if (!c.alive) { if (!c.trailGone && this.time - c.deathT > 1.3) { c.trailGone = true; for (let i = 0; i < this.grid.length; i++) if (this.grid[i] === c.id) this.grid[i] = 0; this.events.push({ type: 'trailGone', id: c.id }); } continue; }
       this.stepCycle(c, c.isPlayer ? intent : aiDrive(this, c, dt), dt);
@@ -178,6 +194,29 @@ export class CombatSim {
     const canBoost = it.boost && c.boost > 0.02;
     if (canBoost !== c.boosting) { c.boosting = canBoost; this.events.push({ type: 'boost', id: c.id, on: canBoost }); }
     if (c.boosting) c.boost = Math.max(0, c.boost - 0.46 * dt); else c.boost = Math.min(1, c.boost + (c.isPlayer && this.cfg.modifiers.includes('capacitor') ? 0.085 : 0.06) * dt);
+    if (!c.lvl && c.airT<=0 && c.phaseT<=0) for (const f of this.fields) {
+      const contact = f.touch(this.time,c);
+      if (!contact) continue;
+      const cut = contact === 'cut';
+      if (cut) {
+        c.boost = Math.min(1,c.boost+.42);
+        if (c.isPlayer || c.ai?.profile === 'vesper') {
+          for (const other of this.cycles) {
+            if (other === c || other.lvl || other.airT>0 || other.phaseT>0 || !other.alive) continue;
+            if ((other.x-c.x)**2+(other.z-c.z)**2 < 16**2) {
+              other.shockT = Math.max(other.shockT,.9);
+              if (other.isPlayer) this.events.push({type:'jammed'});
+            }
+          }
+          this.events.push({type:'discharge',id:c.id,x:c.x,z:c.z});
+        }
+      }
+      else c.shockT = Math.max(c.shockT,(.55 + (this.cfg.pressure ?? 0)*.55)*this.cfg.hazardMul);
+      if (c.isPlayer) {
+        if (cut) this.stats.breaches!++;
+        this.events.push({ type:'flux', cut });
+      }
+    }
     let ion = false; for (const ln of this.lanes) if (c.dir % 2 === ln.axis && (ln.axis === 0 ? Math.abs(c.z - ln.z) < ln.hw && Math.abs(c.x - ln.x) < ln.len : Math.abs(c.x - ln.x) < ln.hw && Math.abs(c.z - ln.z) < ln.len)) ion = true;
     if (ion !== c.ion) { c.ion = ion; if (c.isPlayer) this.events.push({ type: 'ion', on: ion }); }
     if (ion) c.boost = Math.min(1, c.boost + 0.22 * dt);

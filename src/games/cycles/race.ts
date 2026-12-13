@@ -1,3 +1,4 @@
+import { FluxField } from './flux';
 import { Rng, approach, clamp, lerp, wrapAngle } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import type { RaceStats } from '../../progression/scoring';
@@ -31,7 +32,7 @@ export const DISC_COOLDOWN = 4, DISC_RANGE = 70;
 export interface RaceRival { skill: number; model: string }
 export interface RaceConfig {
   track: Track; seed: number; laps: number; format: RaceFormat; rivals: readonly RaceRival[]; modifiers: readonly string[];
-  aiSkill: number; hazardMul: number; resources: number; passPlace: number; playerModel: string; hazards: number; pads: number;
+  pressure?: number; aiSkill: number; hazardMul: number; resources: number; passPlace: number; playerModel: string; hazards: number; pads: number;
 }
 export interface Racer {
   id: number; isPlayer: boolean; model: string; veh: VehicleStats; skill: number;
@@ -75,7 +76,8 @@ export class RaceSim {
   racers: Racer[] = []; hazards: Hazard[] = []; pads: Pad[] = []; gates: ChargeGate[] = []; slows: SlowZone[] = []; events: SimEvent[] = [];
   /** Present on tiers with the 'interceptor' modifier. */ jet: Interceptor | null = null;
   time = 0; state: 'active' | 'won' | 'lost' = 'active'; checkpoints: number[] = []; parTime: number;
-  stats: RaceStats = { place: 1, field: 1, time: 0, parTime: 0, overtakes: 0, cleanSections: 0, sections: 0, scrapes: 0, driftMeters: 0, bestLap: 0, takedowns: 0 };
+  readonly fields: FluxField[] = [];
+  stats: RaceStats = { place: 1, field: 1, breaches: 0, time: 0, parTime: 0, overtakes: 0, cleanSections: 0, sections: 0, scrapes: 0, driftMeters: 0, bestLap: 0, takedowns: 0 };
   /** The field shares one rhythm for laying walls, so a rider in the pack is not walled over and over. */ private rivalWallAt = 0;
   player!: Racer; elimT = 0; elimEvery = 0; private lapStart = 0; private sectorClean = true; private endT = -1; private lastPlace = 0;
 
@@ -132,6 +134,15 @@ export class RaceSim {
       this.hazards.push({ idx, d: sweep ? 0 : this.rng.range(-lim, lim), r: 1.3, amp: sweep ? lim : 0, w: this.rng.range(0.9, 1.5), phase: this.rng.range(0, 6), x: 0, y: 0, z: 0 });
     }
     if (cfg.modifiers.includes('storm')) for (let k = 0; k < 3; k++) { const i0 = Math.round(((k + 0.45) / 3) * t.n); this.slows.push({ i0, i1: i0 + Math.round(70 / t.step) }); }
+    const count = 2 + Math.floor((cfg.pressure ?? 0)*4);
+    for (let i=0; i<count; i++) {
+      // Leave a clear run to the first jump. Keep clear of sentries.
+      let idx = Math.round(t.n * (.24 + .65*i/count));
+      while (idx < t.n-2 && (this.hazards.some(h => Math.abs(h.idx-idx)<6) ||
+        this.gates.some(g => Math.abs(g.idx-idx)<6))) idx++;
+      this.fieldIndices.push(idx);
+      this.fields.push(new FluxField(0,0,Math.min(3,t.width*.19)));
+    }
     this.updateHazards();
     const laps = t.closed ? cfg.laps : 1, pv = VEHICLES[cfg.playerModel] ?? VEHICLES.azure;
     this.parTime = this.stats.parTime = (t.length * laps) / (pv.top * (cfg.format === 'timetrial' ? 0.56 : 0.7));
@@ -141,7 +152,14 @@ export class RaceSim {
   }
 
   totalLaps() { return this.track.closed ? this.cfg.laps : 1; }
-  private updateHazards() { for (const h of this.hazards) { const d = h.amp ? Math.sin(this.time * h.w + h.phase) * h.amp : h.d; h.d = d; trackPoint(this.track, h.idx, d, pt); h.x = pt.x; h.y = pt.y; h.z = pt.z; } }
+  private fieldIndices:number[] = [];
+  private updateHazards() {
+    for (let i=0; i<this.fields.length; i++) {
+      const f=this.fields[i], t=this.track;
+      const d = Math.sin(this.time*(.55+.65*(this.cfg.pressure ?? 0))+i*2.4)*t.width*.24;
+      trackPoint(t,this.fieldIndices[i],d,f);
+    }
+    for (const h of this.hazards) { const d = h.amp ? Math.sin(this.time * h.w + h.phase) * h.amp : h.d; h.d = d; trackPoint(this.track, h.idx, d, pt); h.x = pt.x; h.y = pt.y; h.z = pt.z; } }
 
   step(dt: number, intent: RaceIntent) {
     // finished: freeze in place (prev = current), or the view keeps blending between the last two steps and everything shakes
@@ -423,6 +441,41 @@ export class RaceSim {
       }
     }
     if (this.lightwalls && r.wallCd > 0) for (const g of this.gates) if (inRange(g.idx, g.idx + 1) && Math.abs(r.d - g.d) < g.r - 0.6) { r.wallCd = 0; g.flash = 0.6; this.events.push({ type: 'charge', id: r.id, mine: r.isPlayer, idx: g.idx, d: g.d }); }
+    if (r.vaultTime <= 0) for (const f of this.fields) {
+      if (Math.abs(f.y-r.y)>2) continue;
+      const contact = f.touch(this.time,r);
+      if (!contact) continue;
+      const cut = contact === 'cut';
+      // Apprentice teaches timing for points without changing the racing line.
+      if (this.cfg.hazardMul < 1) {
+        if (r.isPlayer && cut) {
+          this.stats.breaches!++;
+          this.events.push({ type:'flux', cut, training:true });
+        }
+        continue;
+      }
+      if (cut) {
+        r.boost = Math.min(1,r.boost+.36);
+        if (r.isPlayer || (r.id === 1 && (this.cfg.pressure ?? 0) >= .08)) {
+          for (const other of this.racers) {
+            if (other === r || other.finished || other.out || other.vaultTime>0 || other.downT>0) continue;
+            if ((other.x-r.x)**2+(other.z-r.z)**2+(other.y-r.y)**2 < 16**2) {
+              other.boost = Math.max(0,other.boost-.35);
+              if (other.isPlayer) this.events.push({type:'jammed'});
+            }
+          }
+          this.events.push({type:'discharge',id:r.id,x:r.x,y:r.y,z:r.z});
+        }
+      }
+      else {
+        const drag = 1 - (.15+.18*(this.cfg.pressure ?? 0))*this.cfg.hazardMul;
+        r.vx *= drag; r.vz *= drag;
+      }
+      if (r.isPlayer) {
+        if (cut) this.stats.breaches!++;
+        this.events.push({ type:'flux', cut });
+      }
+    }
     let slow = false; for (const s of this.slows) if (inRange(s.i0, s.i1)) slow = true;
     if (r.vaultTime > 0) slow = false;
     if (slow !== r.slow) { r.slow = slow; if (r.isPlayer) this.events.push({ type: 'storm', on: slow }); }
@@ -567,6 +620,12 @@ export class RaceSim {
     it.steer = clamp(-err * 2.6, -1, 1);
     it.accel = r.speed < target ? 1 : 0; it.brake = r.speed > target + 4 ? clamp((r.speed - target) / 12, 0.2, 1) : 0;
     it.boost = (r.boost > 0.45 && maxC < 0.012 && sk > 0.3 && Math.abs(err) < 0.2) || (passing && hard && r.boost > 0.15 && maxC < 0.02 && sk > 0.25 && Math.abs(err) < 0.35);
+    if (hard && r.id===1 && !r.isPlayer && (this.cfg.pressure ?? 0)>=.08 &&
+        r.boost>.1 && maxC<.023 && Math.abs(err)<.26) {
+      for (const f of this.fields) {
+        if ((f.x-r.x)**2+(f.z-r.z)**2<14**2) it.boost=true;
+      }
+    }
     // leaning in: the steer is held hard toward the blocker, which is what the contact model reads as a ram
     if (leanIn) it.steer = clamp(it.steer * 1.8, -1, 1);
     it.ability = this.cfg.modifiers.includes('aggressive') && sk > 0.6 && r.pulseCd <= 0 && Math.hypot(this.player.x - r.x, this.player.z - r.z) < 9 && this.time > 8;

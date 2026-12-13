@@ -25,6 +25,12 @@ export interface BossDef { title: string; phases: BossPhase[] }
 const base: Archetype = { label: 'Sentinel', role: 'Direct shots, basic evasion', model: 'ivory', disc: 'ivory', tint: 0xdfeaff, scale: 1, hp: 60, speed: 3.2, throwSpeed: 19, cooldown: [2.6, 3.8], windup: 0.75, shieldUse: 0.34, dodgeUse: 0.15, bankShot: 0, homing: 0, burst: 1, aimError: 0.075, lead: 0.3, discs: 1, hopRate: 0.08 };
 
 export const ARCHETYPES: Record<string, Archetype> = {
+  specter: {
+    ...base, label:'Specter', role:'Fans three blades out from a single wind-up',
+    model:'crimson', disc:'crimson', tint:0xff3288, hp:65, speed:4.2, windup:1.1,
+    cooldown:[3.3,4.1], dodgeUse:.48, shieldUse:.15, throwSpeed:18,
+    upgrades:[{ hpAbove:.48, name:'Convergence', over:{ homing:.65, windup:.95 } }],
+  },
   sentinel: { ...base, tint: 0xff7426, disc: 'crimson' },
   guardian: { ...base, label: 'Guardian', role: 'Blocks head-on throws — bank it or bait it', model: 'crimson', disc: 'crimson', tint: 0xff7a3c, hp: 90, speed: 2.6, shieldUse: 0.9, dodgeUse: 0.05, cooldown: [3, 4.2], windup: 0.8, aimError: 0.06 },
   striker: { ...base, label: 'Striker', role: 'Fast, dodges, throws in bursts', tint: 0xffe14a, shieldUse: 0.2, hp: 55, speed: 5.4, throwSpeed: 23, cooldown: [2.2, 3.2], windup: 0.6, dodgeUse: 0.75, burst: 2, discs: 2, hopRate: 0.35, aimError: 0.07, lead: 0.55 },

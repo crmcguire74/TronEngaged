@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { buildCombatConfig, buildDiscConfig, buildRaceConfig } from '../progression/build';
+import { CYCLE_TIERS, RACE_TIERS, COMBAT_TIERS } from '../progression/tiers/cycles';
+import { DISC_TIERS } from '../progression/tiers/discs';
+import { TRIALS } from '../progression/trials';
+import { ContractRun } from '../progression/contracts';
+import { DiscSim, emptyIntent } from '../games/discs/sim';
+import { RaceSim } from '../games/cycles/race';
+import { CombatSim } from '../games/cycles/combat';
+import { FluxField } from '../games/cycles/flux';
+import { DT } from './bots';
+
+describe('contracts', () => {
+  it('has an attainable positive threshold and a win-only payout on each event', () => {
+    for (const t of [...DISC_TIERS, ...CYCLE_TIERS, ...TRIALS]) {
+      const job = new ContractRun(t);
+      const {key, target, bonus} = job.goal;
+      expect(target, t.name).toBeGreaterThan(0);
+      const result = {total:42, lines:[]};
+      job.update({[key]: target-.1}).bank(result,true);
+      expect(result.total).toBe(42);
+      job.update({[key]: target+2}).bank(result,false);
+      expect(result.total).toBe(42);
+      expect(job.value).toBe(target);
+      job.bank(result,true);
+      expect(result.total).toBe(42+bonus);
+      expect(result.lines).toHaveLength(1);
+    }
+  });
+  it('scales the field count and tactical difficulty with campaign progress', () => {
+    const first = new CombatSim(buildCombatConfig(COMBAT_TIERS[0], 'standard'));
+    const last = new CombatSim(buildCombatConfig(COMBAT_TIERS.at(-1)!, 'standard'));
+    expect(first.fields.length).toBeLessThan(last.fields.length);
+    expect(first.cfg.aiSkill).toBeLessThan(last.cfg.aiSkill);
+    expect(last.cycles[1].ai?.profile).toBe('vesper');
+    for (const t of RACE_TIERS) {
+      const sim = new RaceSim(buildRaceConfig(t,'standard','blade'));
+      const {key,target} = new ContractRun(t).goal;
+      if (key === 'breaches') expect(sim.fields.length).toBeGreaterThanOrEqual(target);
+      if (key === 'cleanSections') expect(sim.checkpoints.length).toBeGreaterThanOrEqual(target);
+    }
+  });
+});
+
+describe('flux fields', () => {
+  it('resolves contacts separately and cannot drain continuously', () => {
+    const field=new FluxField(1,2,3), rider={id:1,x:1,z:2,boosting:false};
+    expect(field.touch(0,rider)).toBe('drag');
+    expect(field.touch(.1,rider)).toBeUndefined();
+    expect(field.touch(.2,{...rider,id:2,boosting:true})).toBe('cut');
+    expect(field.touch(7,{...rider,z:12})).toBeUndefined();
+    expect(field.touch(7,rider)).toBe('drag');
+  });
+  it('pulses nearby grounded riders, refunds energy and credits one boost cut', () => {
+    const sim = new RaceSim(buildRaceConfig(RACE_TIERS[0],'standard','blade'));
+    const r=sim.player, rival=sim.racers[0], f=sim.fields[0];
+    Object.assign(r,{x:f.x, y:f.y, z:f.z, boosting:true,boost:.1});
+    Object.assign(rival,{x:f.x+5, y:f.y,z:f.z,boost:1});
+    sim['zones'](r,DT);
+    expect(sim.stats.breaches).toBe(1);
+    expect(r.boost).toBeGreaterThan(.4);
+    expect(rival.boost).toBeCloseTo(.65);
+    expect(sim.events.some(e=>e.type==='discharge')).toBe(true);
+  });
+});
+
+describe('fan throws', () => {
+  it('arms Echo on two real hits and consumes it on the next throw', () => {
+    const sim=new DiscSim(buildDiscConfig(DISC_TIERS[0],'standard'));
+    const enemy=sim.fighters[1], player=sim.player;
+    enemy.spawnT=enemy.invuln=0;
+    player.ax=0;player.ay=0;player.az=-1;
+    for(let i=0;i<2;i++) {
+      sim.throwDisc(player,1);
+      sim['hitFighter'](sim.disc(player.discIds[i])!,enemy);
+    }
+    expect(sim.echo).toBe(2);
+    sim.throwDisc(player,1);
+    expect(sim.echo).toBe(0);
+    const blades=sim.discs.filter(d=>d.temp);
+    expect(blades).toHaveLength(2);
+    expect(blades[0].target).toBe(enemy.id);
+    expect(blades[1].homing).toBeGreaterThan(0);
+    expect(player.discIds).toHaveLength(3);
+  });
+  it('cleans up both Specter blades when their owner goes down', () => {
+    const sim=new DiscSim(buildDiscConfig(DISC_TIERS[1],'standard'));
+    const rival=sim.fighters.find(f=>f.kind==='specter')!;
+    sim.throwDisc(rival,1);
+    expect(sim.discs.filter(d=>d.temp && d.team===1)).toHaveLength(2);
+    rival.alive=false;
+    sim.step(DT,emptyIntent());
+    expect(sim.discs.some(d=>d.temp)).toBe(false);
+  });
+});

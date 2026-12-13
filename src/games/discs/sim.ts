@@ -167,6 +167,7 @@ export class DiscSim {
 
   // Recent shield usage decays when the player switches tactics.
   guardHabit = 0;
+  echo = 0;
   counterUntil = 0;
   // ---------------------------------------------------------------- step
   step(dt: number, playerIntent: DiscIntent) {
@@ -448,13 +449,26 @@ export class DiscSim {
     if (f.isPlayer) this.stats.throws++;
     this.events.push({ type: 'throw', id: f.id, disc: d.id, x: d.x, y: d.y, z: d.z, homing: d.homing > 0, charge, weapon: w });
     // a Split charge fans the throw into three: two copies 12 degrees either side, which derez when they are spent
-    if (f.isPlayer && this.buff === 'split') {
-      this.buff = ''; const ids: number[] = [];
+    const split = f.isPlayer && this.buff === 'split';
+    const echo = f.isPlayer && this.echo === 2 && !split && !pierce;
+    if (split || echo || f.kind === 'specter') {
+      if (split) this.buff = '';
+      if (echo) this.echo = 0; const ids: number[] = [];
       for (const a of [-0.21, 0.21]) {
         const c = Math.cos(a), sn = Math.sin(a), t: Disc = { ...d, id: this.nextId++, hit: new Set(), temp: true, vx: d.vx * c + d.vz * sn, vz: -d.vx * sn + d.vz * c };
+        if (echo) {
+          // Each blade tracks the closest live target in its own forward cone.
+          let best = .65;
+          for (const rival of this.fighters) {
+            if (!rival.alive || rival.team === f.team || rival.spawnT > 0) continue;
+            const x = rival.x-t.x, z = rival.z-t.z;
+            const dot = (x*t.vx+z*t.vz)/(Math.hypot(x,z)*speed || 1);
+            if (dot > best) { best = dot; t.target = rival.id; t.homing = 3.6; }
+          }
+        }
         this.discs.push(t); ids.push(t.id);
       }
-      this.events.push({ type: 'split', id: f.id, discs: ids, x: d.x, y: d.y, z: d.z });
+      this.events.push({ type: 'split', echo, id: f.id, discs: ids, x: d.x, y: d.y, z: d.z });
     }
   }
 
@@ -518,8 +532,12 @@ export class DiscSim {
     for (const d of this.discs) {
       const owner = this.fighter(d.owner);
       d.px = d.x; d.py = d.y; d.pz = d.z;
+      if (d.temp && (!owner?.alive || d.state !== 'flying')) {
+        d.dead = true;
+        this.events.push({ type:'discGone', disc:d.id, x:d.x, y:d.y, z:d.z });
+        continue;
+      }
       if (!owner || !owner.alive) { if (d.state !== 'held') { d.state = 'held'; this.events.push({ type: 'discGone', disc: d.id }); } continue; }
-      if (d.temp && d.state !== 'flying') { d.dead = true; this.events.push({ type: 'discGone', disc: d.id, x: d.x, y: d.y, z: d.z }); continue; }
       if (d.state === 'held') { d.x = owner.x; d.y = owner.y + 1.2; d.z = owner.z; continue; }
       d.age += dt;
       if (d.state === 'returning') {
@@ -708,6 +726,7 @@ export class DiscSim {
     this.events.push({ type: 'hit', id: f.id, by: d.owner, x: d.x, y: d.y, z: d.z, dx, dz, bounces: d.bounces, parried: d.parried });
     const byPlayer = (owner?.isPlayer && !d.parried) || (d.parried && d.team === 0);
     if (byPlayer && f.team === 1) {
+      if (!d.temp && this.echo < 2 && ++this.echo === 2) this.events.push({type:'echoReady'});
       this.stats.hits++; if (d.bounces > 0) this.stats.ricochetHits++;
       this.combo++; this.comboT = DISC_POINTS.comboWindow; this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
       if (this.combo % 3 === 0 && this.cfg.modifiers.includes('hit-chain')) {

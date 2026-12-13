@@ -1,10 +1,12 @@
+import { skyline } from '../../engine/skyline';
+import { fluxView } from './fluxView';
 import { eventLabel } from '../../progression/types';
 import * as THREE from 'three';
 import { BaseSession, ctl, fmtTime, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
 import type { SimEvent } from '../../engine/events';
 import { CITY_PANO, tuneEmissive } from '../../engine/assets';
-import { CITY_REFLECTION, TONE, edgeBlock, gridFloor, hardlight, lights, arenaSky, theme, type Theme } from '../../engine/env';
+import { CITY_REFLECTION, TONE, edgeBlock, gridFloor, hardlight, lights, venueFor, arenaSky, theme, type Theme } from '../../engine/env';
 import { Ribbon } from '../../engine/vfx';
 import { Ambient } from '../../engine/ambient';
 import { Carrier, Drones, Patrol } from '../../engine/patrol';
@@ -64,9 +66,12 @@ export class RaceSession extends BaseSession {
     const cfg = buildRaceConfig(tier, diff, ctx.settings.cycle, stage, tier.endless ? salt : 0), sim = (this.sim = new RaceSim(cfg)), t = cfg.track, th = (this.th = theme(tier.environment)), W = this.world, eng = ctx.engine, hw = t.width / 2;
     this.introDur = CYCLE_INTRO; this.format = cfg.format; this.cockpit = ctx.settings.cycleCamera === 'cockpit'; this.vrFirst = ctx.settings.vr.cycleView !== 'chase'; this.early = !tier.endless && tier.id <= 4;
     this.fog = new THREE.FogExp2(th.fog, th.fogDensity); eng.scene.fog = this.fog;
-    const sky = arenaSky(th, ctx.assets, 'sundown', -.25 - Math.atan2(t.tz[0], t.tx[0]) / (2 * Math.PI)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, false);
+    this.drawFlux = fluxView(sim.fields, W);
+    const sky = arenaSky(th, ctx.assets, venueFor(tier), -.25 - Math.atan2(t.tz[0], t.tx[0]) / (2 * Math.PI)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, false);
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, minY = 1e9; for (let i = 0; i < t.n; i++) { minX = Math.min(minX, t.x[i]); maxX = Math.max(maxX, t.x[i]); minZ = Math.min(minZ, t.z[i]); maxZ = Math.max(maxZ, t.z[i]); minY = Math.min(minY, t.y[i]); if (i % 3 === 0) this.radarPts.push(t.x[i], t.z[i]); }
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, R = Math.max(maxX - minX, maxZ - minZ) / 2; this.ext = { cx, cz, r: R + 10 }; const groundY = minY - 26;
+    const towers=skyline(venueFor(tier),R*1.65);
+    towers.position.set(cx,minY,cz); W.add(towers);
     // patrol skimmers circle the circuit, sweeping it with searchlights
     this.patrol = new Patrol(ctx.assets, { cx, cz, radius: R * 0.75, height: minY + 72, floorY: minY, count: ctx.xr.presenting || ctx.settings.quality === 'low' ? 0 : 2, color: th.accent }); W.add(this.patrol.group);
     // a camera drone paces the player, and a heavy carrier crosses the sky beyond the circuit
@@ -193,10 +198,12 @@ export class RaceSession extends BaseSession {
     this.sim.step(dt, it); for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
   }
   protected ended() { return this.sim.state !== 'active'; }
+  private drawFlux: (time:number) => void;
   protected finish(): SessionResult {
     const sim = this.sim, s = sim.stats, won = sim.state === 'won', fs = raceFinalScore(s, won, this.tier.scoreMul, DIFFICULTIES[this.diff].scoreMul), { audio } = this.ctx, f = this.format;
     audio.engine(false); audio.intensity = 0.25; this.ctx.hud.coach(null); if (won) { audio.sfx('win'); audio.cheer(1.4); audio.vo(s.place === 1 ? 'winner' : 'you_win', s.place === 1 ? 'First across the line.' : 'Event complete.'); } else { audio.sfx('lose'); audio.vo('you_lose', 'Event failed.'); }
     const detail = f === 'timetrial' ? `${fmtTime(s.time)} against ${fmtTime(sim.parTime)}` : f === 'pursuit' ? (won ? 'Runner intercepted' : 'The runner escaped') : f === 'gauntlet' ? (won ? 'Integrity held' : 'Integrity lost') : f === 'elimination' ? (won ? 'Last rider running' : 'Cut from the field') : `P${s.place} of ${s.field}${won ? '' : ` — top ${sim.cfg.passPlace} required`}`;
+    this.contractRun.update(this.sim.stats).bank(fs, won);
     return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? 'EVENT WON' : 'EVENT LOST', detail,
       stats: [['Position', `P${s.place} / ${s.field}`], ['Time', fmtTime(s.time)], ['Best lap', s.bestLap ? fmtTime(s.bestLap) : '—'], ['Overtakes', String(s.overtakes)], ['Takedowns', String(s.takedowns ?? 0)], ['Clean sectors', `${s.cleanSections} / ${s.sections}`], ['Rail contacts', String(s.scrapes)]] };
   }
@@ -221,6 +228,13 @@ export class RaceSession extends BaseSession {
       case 'boost': if (e.on) audio.sfx('boost', mine ? undefined : this.pos(e.id)); break;
       case 'drift': if (e.on) audio.sfx('drift'); break;
       case 'driftBoost': hud.toast('DRIFT BOOST', 'good'); audio.sfx('pad'); break;
+      case 'jammed': hud.toast('VESPER · DRIVE JAMMED', 'warn'); audio.sfx('ricochet'); break;
+      case 'discharge':
+        vfx.ring(e.x,(e.y ?? 0)+.42,e.z,mine ? 0x4fe3ff : 0xff3288,.8,16,.45);
+        break;
+      case 'flux':
+        hud.toast(e.training ? 'BOOST CUT · +100' : e.cut ? 'BOOST CUT · PULSE FIRED' : 'FLUX DRAG · BOOST THROUGH PINK', e.cut ? 'good' : 'warn');
+        audio.sfx(e.cut ? 'pad' : 'ricochet'); xr.pulse('both', .3, 70); break;
       case 'vault': if (mine) { audio.sfx('boost'); hud.toast(this.sim.overdriveUntil > this.sim.time ? 'OVERDRIVE · BOOST FULL' : 'VAULT · AIR ROUTE', 'good'); xr.pulse('both', 0.35, 60); } break;
       case 'charge': if (e.mine && !this.sim.player.vaultTime) { audio.sfx('pad'); audio.sfx('ready'); hud.toast('LIGHT WALL RECHARGED', 'good'); hud.flash('good'); xr.pulse('both', 0.5, 70); } break;
       case 'pad': if (this.padT <= 0) { this.padT = 0.6; audio.sfx('pad'); hud.toast('BOOST PAD', 'good'); } break;
@@ -288,6 +302,7 @@ export class RaceSession extends BaseSession {
       else if (this.phase === 'play' || this.phase === 'outro') c.set(this.th.accent2).multiplyScalar(0.7 + 0.3 * Math.sin(this.t * 2.4));
       else c.setRGB(0.18, 0.03, 0.02);
     }
+    this.drawFlux(sim.time);
     for (const m of this.timed) m.uniforms.uTime.value = t; this.patrol.update(dt); this.ambient.update(t, this.phase === 'play' ? clamp(this.sim.player.speed / this.sim.player.veh.top, 0, 1) : 0.2); vfx.update(dt); this.padT -= dt;
     for (let i = 0; i < this.gv.length; i++) {
       const mesh = this.gv[i], flash = sim.gates[i].flash / .6;
@@ -332,7 +347,7 @@ export class RaceSession extends BaseSession {
     const me = this.cv[pi]; me.firstPerson(first); me.setPower(this.phase === 'intro' ? smooth(clamp(this.t / this.introDur * 1.4 - 0.2, 0, 1)) : 1);
     // cockpit: the yoke and hands follow the controls, and the lamps beside the display show the light wall's state
     const live = this.phase === 'play'; me.drive(live ? this.intent.steer : 0, live ? this.intent.accel : 0, live ? this.intent.brake : 0, sp01, P.boosting, dt, P.speed * 3.6);
-    me.setWall(!sim.lightwalls ? 'none' : P.wallT > 0 ? 'on' : P.wallCd <= 0 ? 'ready' : 'charging', 1 - P.wallCd / WALL_COOLDOWN); if (this.phase === 'outro') me.unseal(); hud.vrMode = first ? 'dash' : 'belt'; hud.drawVR(dt);
+    me.setWall(!sim.lightwalls ? 'none' : P.wallT > 0 ? 'on' : P.wallCd <= 0 ? 'ready' : 'charging', 1 - P.wallCd / WALL_COOLDOWN); if (this.phase === 'outro') me.unseal(); hud.vrMode = first ? 'dash' : 'belt';
     if (this.xr && !seated) { if (!this.recentred) { this.recentred = true; this.offset.copy(cam.position); this.vrYaw = yaw; } this.start.placeBeside(px, py, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
     else if (this.xr) {
       // rider-relative frame: follows heading in yaw only (horizon stabilised), with a speed/turn-scaled comfort vignette
@@ -389,16 +404,25 @@ export class RaceSession extends BaseSession {
       if (sim.overdriveUntil > sim.time) tip = `OVERDRIVE · HOLD ${boost} FOR FREE BOOST · ${Math.ceil(sim.overdriveUntil - sim.time)}s`;
       else if (sim.linkUntil > sim.time) tip = `VAULT ANOTHER GATE FOR OVERDRIVE · ${Math.ceil(sim.linkUntil - sim.time)}s`;
       else if (sim.vault && sim.time < 5 && this.moved) tip = `HOLD ${boost} THROUGH GOLD TO VAULT · LINK TWO FOR OVERDRIVE`;
+      if (P.downT<=0 && P.vaultTime<=0 && !P.boosting && this.early && !sim.stats.breaches) {
+        for (const f of sim.fields) {
+          const dx=f.x-P.x, dz=f.z-P.z;
+          if (dx*dx+dz*dz < 70*70 && dx*T.tx[P.idx]+dz*T.tz[P.idx]>5) {
+            tip='HOLD '+boost+' THROUGH PINK FOR '+(sim.cfg.hazardMul<1 ? 'BONUS POINTS' : 'A PULSE');
+            break;
+          }
+        }
+      }
       hud.coach(tip);
     }
     cam.getWorldPosition(this.v); cam.getWorldDirection(this.v2); audio.listener(this.v.x, this.v.y, this.v.z, this.v2.x, this.v2.y, this.v2.z);
     if (this.phase === 'play' || this.phase === 'countdown') audio.engineSet(this.phase === 'play' ? sp01 * 1.1 + 0.05 : 0.1, P.boosting, sp01);
     if (this.phase === 'play') audio.intensity = damp(audio.intensity, clamp(0.6 + sp01 * 0.25 + (P.lap >= sim.totalLaps() - 1 ? 0.15 : 0), 0, 1), 2, dt);
     const laps = sim.totalLaps(), solo = this.format === 'timetrial' || this.format === 'gauntlet', active = sim.racers.filter((r) => !r.out).length;
-    const tgt = sim.racers[0]; const data: Record<string, any> = { tier: this.tier, speed: P.speed, boost: P.boost, boosting: P.boosting, drift: P.drifting, draft: P.draft, pulse: sim.lightwalls ? P.wallCd : P.pulseCd, abilityName: sim.lightwalls ? 'LIGHT WALL' : 'PULSE', abilityKey: ctl(dev, 'E', 'B', xr.labels.ability), wallOn: sim.lightwalls ? P.wallT : 0, wallLay: WALL_LAY, wallMax: sim.lightwalls ? WALL_COOLDOWN : 0, takedowns: this.kills, place: P.place, field: active, active, solo, time: sim.time, best: sim.stats.bestLap, par: this.format === 'timetrial' ? sim.parTime : 0, score: 0, format: FORMAT_LABEL[this.format], storm: this.storm,
-      lapLabel: T.closed ? `LAP ${clamp(P.lap + 1, 1, laps)}/${laps}` : `${Math.round((P.idx / T.n) * 100)}%`, radar: this.radarFn ??= () => { const sim = this.sim, T = sim.track; return { kind: 'track', pts: this.radarPts, closed: T.closed, extent: this.ext.r, cx: this.ext.cx, cz: this.ext.cz, hazards: sim.hazards, discs: sim.discsOn ? sim.flying.map((d) => ({ x: d.x, z: d.z, mine: d.owner === sim.player.id, atMe: d.target === sim.player.id })) : null, walls: sim.walls.length ? sim.walls.filter((_, i) => i % 2 === 0).map((w) => ({ x0: w.x0, z0: w.z0, x1: w.x1, z1: w.z1, color: css(this.colors[w.owner - 1]) })) : null, racers: sim.racers.map((r, i) => ({ x: r.x, z: r.z, h: r.h, color: css(this.colors[i]), player: r.isPlayer, out: r.out || r.downT > 0 })) }; } };
+    const tgt = sim.racers[0]; const data: Record<string, any> = { contract: this.contractRun.update(this.sim.stats), tier: this.tier, speed: P.speed, boost: P.boost, boosting: P.boosting, drift: P.drifting, draft: P.draft, pulse: sim.lightwalls ? P.wallCd : P.pulseCd, abilityName: sim.lightwalls ? 'LIGHT WALL' : 'PULSE', abilityKey: ctl(dev, 'E', 'B', xr.labels.ability), wallOn: sim.lightwalls ? P.wallT : 0, wallLay: WALL_LAY, wallMax: sim.lightwalls ? WALL_COOLDOWN : 0, takedowns: this.kills, place: P.place, field: active, active, solo, time: sim.time, best: sim.stats.bestLap, par: this.format === 'timetrial' ? sim.parTime : 0, score: sim.stats.cleanSections*60 + sim.stats.overtakes*90 + (sim.stats.breaches ?? 0)*100 + Math.round(sim.stats.driftMeters*.8) + (sim.stats.takedowns ?? 0)*220, format: FORMAT_LABEL[this.format], storm: this.storm,
+      lapLabel: T.closed ? `LAP ${clamp(P.lap + 1, 1, laps)}/${laps}` : `${Math.round((P.idx / T.n) * 100)}%`, radar: this.radarFn ??= () => { const sim = this.sim, T = sim.track; return { kind: 'track', fields:this.sim.fields, pts: this.radarPts, closed: T.closed, extent: this.ext.r, cx: this.ext.cx, cz: this.ext.cz, hazards: sim.hazards, discs: sim.discsOn ? sim.flying.map((d) => ({ x: d.x, z: d.z, mine: d.owner === sim.player.id, atMe: d.target === sim.player.id })) : null, walls: sim.walls.length ? sim.walls.filter((_, i) => i % 2 === 0).map((w) => ({ x0: w.x0, z0: w.z0, x1: w.x1, z1: w.z1, color: css(this.colors[w.owner - 1]) })) : null, racers: sim.racers.map((r, i) => ({ x: r.x, z: r.z, h: r.h, color: css(this.colors[i]), player: r.isPlayer, out: r.out || r.downT > 0 })) }; } };
     if (this.format === 'gauntlet') data.integrity = P.integrity; if (this.format === 'elimination' && this.phase === 'play') data.elim = sim.elimT; if (this.format === 'pursuit' && !tgt.out) data.gap = Math.max(0, Math.round((tgt.progress - P.progress) * T.step));
-    hud.update(data); this.viewDiscs(dt, t); this.applyKillCam(dt);
+    hud.update(data); hud.drawVR(dt); this.viewDiscs(dt, t); this.applyKillCam(dt);
   }
   private radarFn: (() => any) | null = null; private ambient!: Ambient;
   // ---------------------------------------------------------------- race discs (view)

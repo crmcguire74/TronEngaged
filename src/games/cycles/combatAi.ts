@@ -1,7 +1,7 @@
 import { DIRS, type CombatSim, type Cycle, type CycleIntent } from './combat';
 
 /** Tactical profiles (PRD 12.2): aggressive trapping, evasive survival, coordinated containment, opportunistic interception. */
-export interface CycleAi { profile: 'aggressor' | 'evader' | 'container' | 'opportunist' | 'champion'; skill: number; thinkT: number; slot: number; lastTurn: number; intent: CycleIntent; warned?: boolean }
+export interface CycleAi { profile: 'vesper' | 'aggressor' | 'evader' | 'container' | 'opportunist' | 'champion'; skill: number; thinkT: number; slot: number; lastTurn: number; intent: CycleIntent; warned?: boolean }
 
 const qx = new Int16Array(4096), qz = new Int16Array(4096);
 /** Bounded flood fill over the occupancy map: how much room is reachable from a cell. */
@@ -55,6 +55,18 @@ export function aiDrive(sim: CombatSim, c: Cycle, dt: number): CycleIntent {
     else if (ai.profile === 'container') { const side = ai.slot % 2 ? 1 : -1, lead = 12; tx = P.x + pdx * lead - pdz * side * 11; tz = P.z + pdz * lead + pdx * side * 11; w = 1.3; }
     else if (ai.profile === 'opportunist') { const pressed = sim.freeDist(P.x, P.z, P.dir, 30) < 16; tx = P.x + pdx * (pressed ? 9 : -6); tz = P.z + pdz * (pressed ? 9 : -6); w = pressed ? 2 : 0.7; }
   }
+  // Vesper cuts across the next flux field in the player's path, then chases the exit.
+  if (ai.profile === 'vesper') {
+    tx=P.x+pdx*14; tz=P.z+pdz*14; w=1.8;
+    const aimX=tx, aimZ=tz;
+    let best=38;
+    for (const field of sim.fields) {
+      const d=Math.hypot(field.x-aimX,field.z-aimZ);
+      if (d<best && Math.hypot(c.x-field.x,c.z-field.z)>6) {
+        best=d; tx=field.x; tz=field.z;
+      }
+    }
+  }
   // Champions aim across the likely exit after repeated turns in one direction.
   if (!c.isPlayer && ai.profile === 'champion' && Math.abs(sim.turnBias) > 0.5) {
     const [dx, dz] = DIRS[(P.dir + Math.sign(sim.turnBias) + 4) % 4];
@@ -92,6 +104,9 @@ export function aiDrive(sim: CombatSim, c: Cycle, dt: number): CycleIntent {
   const hunter = ai.profile === 'aggressor' || ai.profile === 'champion' || ai.profile === 'container';
   intent.accel = tight ? -1 : ahead > 22 ? 1 : 0;
   intent.boost = hunter && !tight && ahead > 34 && pd > 8 && pd < 60 && c.boost > 0.25 && sk > 0.3;
+  if (ai.profile === 'vesper' && !tight && ahead>19 && c.boost>.14) {
+    intent.boost = sim.fields.some(f=>Math.hypot(f.x-c.x,f.z-c.z)<14);
+  }
   if (c.power === 'shock' && pd < 22) intent.ability = true;
   if (c.power === 'purge' && tight) intent.ability = true;
   if (c.power === 'phase' && ahead < 3 && left < 3 && right < 3) intent.ability = true;

@@ -1,3 +1,4 @@
+import { ContractRun } from '../progression/contracts';
 import * as THREE from 'three';
 import type { Engine } from '../engine/engine';
 import type { Assets } from '../engine/assets';
@@ -26,7 +27,10 @@ export abstract class BaseSession {
   phase: 'intro' | 'countdown' | 'play' | 'outro' | 'done' = 'intro'; t = 0; result: SessionResult | null = null;
   readonly world = new THREE.Group(); protected acc = 0; protected introDur = 4.2; protected outroDur = 2.6; private lastCount = 4; timeScale = 1;
   abstract readonly mode: GameMode;
-  constructor(readonly ctx: Ctx, readonly tier: TierDefinition, readonly diff: DifficultyId) {}
+  protected readonly contractRun: ContractRun;
+  constructor(readonly ctx: Ctx, readonly tier: TierDefinition, readonly diff: DifficultyId) {
+    this.contractRun = new ContractRun(tier);
+  }
   get xr() { return this.ctx.xr.presenting; }
 
   // ---------------------------------------------------------------- kill-cam

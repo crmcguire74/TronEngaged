@@ -11,6 +11,16 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
     brief += ' Thread the moving gold ring for extra damage and 18 shield.';
   }
   if (modifiers.includes('roam')) brief = 'Follow the cyan street markings. Clear each patrol to open the next district. ' + brief;
+  if ([11,16,19,24,29,33,40,41].includes(n)) {
+    const i=enemies.findIndex(e => e.type==='sentinel' || e.type==='striker');
+    if(i>=0) {
+      const old=enemies[i];
+      enemies.splice(i,1,e('specter',1,old.difficulty));
+      if(old.count>1) enemies.push({...old,count:old.count-1});
+      brief += ' Dodge the pink fan.';
+    }
+  }
+  if (n === 1) brief += ' Land two hits to arm the Echo fan.';
   if (n > 1) modifiers = [...modifiers, 'hit-chain'];
   if (n === 2) brief += ' Chain three hits to charge your next throw.';
   if (n >= 9 && n <= 42) modifiers.push('adaptive');
@@ -33,7 +43,7 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
  */
 export const DISC_TIERS: readonly TierDefinition[] = [
   tier('First Light', 'Drop the Sentinel, then face a Striker throwing in pairs. Parry just before impact to fire back.', [e('sentinel', 1, 0.1)], ['duel', 'rally', 'counterflow'], {}, { waves: [[e('striker', 1, 0.2)]] }),
-  tier('Second Footing', 'Two platforms a side. Jump toward the other platform to hop across, and keep both Sentinels guessing.', [e('sentinel', 2, 0.15)], [], { playerPlatforms: 2, enemyPlatforms: 2, heights: 'flat' }),
+  tier('Second Footing', 'Jump between decks. Dodge the pink Specter’s three-way fan. Its blades curve inward at half health.', [e('sentinel', 1, 0.15), e('specter', 1, 0.15)], [], { playerPlatforms: 2, enemyPlatforms: 2, heights: 'flat' }),
   tier('Quickdraw', 'A gold Striker: fast, evasive, throws in pairs. Raise your shield at the last instant to parry a disc straight back. Rally is live: every parry and hit makes your throws faster and harder, up to 1.6×. Take a hit and it resets.', [e('striker', 1, 0.22), e('sentinel', 1, 0.25)], ['rally'], { playerPlatforms: 2, enemyPlatforms: 2, heights: 'flat', discSpeed: 1.1 }),
   tier('Elevation', 'Platforms at different heights. Hop between them and aim up or down at a mixed pair. Gold amplifier rings hang over the gap: throw through one for a faster, harder hit.', [e('sentinel', 1, 0.35), e('striker', 1, 0.3)], ['amp'], { playerPlatforms: 2, enemyPlatforms: 3, heights: 'steps' }, { unlocks: ['trail:amber'] }),
   tier('First Guardian', 'A shield-bearer. Head-on throws are blocked: wait for it to throw, then strike, or flank it from your other platform.', [e('boss-guardian', 1, 0.45)], ['cover'], { playerPlatforms: 2, enemyPlatforms: 2, heights: 'flat' }, { boss: 'boss-guardian', unlocks: ['skin:cobalt'] }),
@@ -139,6 +149,10 @@ function elite(name: string, roster: string, rules: string, brief: string, unloc
   const sector = Math.floor((n - 42) / 6);
   const skill = 0.8 + 0.025 * sector;
   const [enemies, ...waves] = roster.split(' / ').map(group => group.split(' ').map(type => e(type, 1, skill)));
+  if (n%3 === 0 && enemies.length > 1) {
+    const i = enemies.findIndex(e => ['striker','ricochet','hunter','sentinel'].includes(e.type));
+    if (i>=0) { enemies[i] = e('specter',1,skill); brief += ' Watch for the Specter fan.'; }
+  }
   const boss = roster.startsWith('boss-') ? roster : undefined;
   const modifiers = ['adaptive', ...rules.split(' ')];
   return tier(name, brief, enemies, modifiers, {

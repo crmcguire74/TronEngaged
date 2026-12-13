@@ -1,3 +1,5 @@
+import { skyline } from '../../engine/skyline';
+import { fluxView } from './fluxView';
 import { eventLabel } from '../../progression/types';
 import * as THREE from 'three';
 import { mergeStatic } from '../../engine/merge';
@@ -5,7 +7,7 @@ import { BaseSession, ctl, type Ctx, type SessionResult } from '../../app/contex
 import type { Actions } from '../../input/input';
 import type { SimEvent } from '../../engine/events';
 import { Carrier, Drones, Patrol } from '../../engine/patrol';
-import { TONE, Crowd, boundaryWall, edgeBlock, gridFloor, lights, arenaSky, theme, type Theme } from '../../engine/env';
+import { TONE, Crowd, boundaryWall, edgeBlock, gridFloor, lights, venueFor, arenaSky, theme, type Theme } from '../../engine/env';
 import { CITY_PANO } from '../../engine/assets';
 import { Ambient } from '../../engine/ambient';
 import { angleLerp, clamp, damp, lerp, smooth } from '../../engine/math';
@@ -34,7 +36,9 @@ export class CombatSession extends BaseSession {
     super(ctx, tier, diff); this.introDur = CYCLE_INTRO;
     const sim = (this.sim = new CombatSim(buildCombatConfig(tier, diff, salt))); const th = (this.th = theme(tier.environment)), W = this.world, H = sim.half0, eng = ctx.engine;
     this.cockpit = ctx.settings.cycleCamera === 'cockpit'; this.vrFirst = ctx.settings.vr.cycleView !== 'chase'; this.early = !tier.endless && tier.id <= 5;
-    const sky = arenaSky(th, ctx.assets, tier.environment === 'core-reactor' ? 'spire' : 'sundown'); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
+    this.drawFlux = fluxView(sim.fields, W);
+    const sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
+    W.add(skyline(venueFor(tier),H*1.65));
     // the floor outside the arena is dropped and dimmed so the play space reads as a bounded deck
     const outer = gridFloor(3000, th, 12, { fade: 700, glow: 0.1 }); outer.position.y = -5; W.add(outer); this.timed.push(outer.material as THREE.ShaderMaterial);
     this.floor = gridFloor(H * 2, th, 8, { sky, fade: H * 3, glow: .32, offset: 4 }); W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
@@ -169,11 +173,13 @@ export class CombatSession extends BaseSession {
     this.sim.step(dt, it); for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
   }
   protected ended() { if (this.sim.state === 'lost') { this.deadT += 1 / 120; return this.deadT > 0.05; } return this.sim.state !== 'active'; }
+  private drawFlux: (time:number) => void;
   protected finish(): SessionResult {
     const s = this.sim.stats, won = this.sim.state === 'won', fs = cycleFinalScore(s, won, this.tier.scoreMul, DIFFICULTIES[this.diff].scoreMul), { audio } = this.ctx;
     audio.engine(false); audio.intensity = 0.2;
     if (won) { audio.sfx('win'); audio.cheer(1.5); this.crowd?.excite(1.6); audio.vo('winner', 'Arena cleared.'); } else { audio.sfx('lose'); audio.vo('game_over', this.tier.id > 4 ? TAUNTS[Math.floor(this.sim.time * 7) % TAUNTS.length] : 'Ribbon severed. Try again.'); }
     this.ctx.hud.coach(null);
+    this.contractRun.update(this.sim.stats).bank(fs, won);
     return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? (this.sim.relays.length && this.sim.relayCount === this.sim.relays.length ? 'RELAY COMPLETE' : this.sim.aliveRivals() ? 'SURVIVED' : 'ARENA CLEARED') : 'RIBBON SEVERED', detail: won ? this.tier.name : this.crashCause(),
       stats: [['Traps', String(s.trapKills)], ['Rivals down', String(s.rivalsDown)], ['Wall riding', Math.round(s.grindMeters) + ' m'], ['Close calls', String(s.nearMisses)], ['Survived', s.time.toFixed(1) + ' s']] };
   }
@@ -203,6 +209,13 @@ export class CombatSession extends BaseSession {
       case 'phaseChain': hud.toast('ONE MORE CLOSE CALL IN 10s FOR PHASE', 'info'); break;
       case 'phaseReady': hud.toast('PHASE READY · USE POWER TO CROSS WALLS', 'good'); audio.sfx('ready'); break;
       case 'nearMiss': audio.sfx('nearMiss'); hud.toast('CLOSE CALL  +60', 'good'); break;
+      case 'jammed': hud.toast('VESPER · DRIVE JAMMED', 'warn'); audio.sfx('ricochet'); break;
+      case 'discharge':
+        vfx.ring(e.x,(e.y ?? 0)+.42,e.z,mine ? 0x4fe3ff : 0xff3288,.8,16,.45);
+        break;
+      case 'flux':
+        hud.toast(e.cut ? 'BOOST CUT · PULSE FIRED' : 'FLUX DRAG · BOOST THROUGH PINK', e.cut ? 'good' : 'warn');
+        audio.sfx(e.cut ? 'pad' : 'ricochet'); xr.pulse('both', .3, 70); break;
       case 'relay': {
         const g = this.relayViews[e.index]; g.visible = false;
         vfx.ring(g.position.x, .15, g.position.z, 0xffb224, 1, 10, .45);
@@ -226,6 +239,7 @@ export class CombatSession extends BaseSession {
 
   protected view(dt: number, alpha: number, a: Actions) {
     const { engine, hud, audio, vfx, xr } = this.ctx, sim = this.sim, P = sim.player, t = engine.elapsed, cam = engine.camera, H = sim.half;
+    this.drawFlux(sim.time);
     for (const m of this.timed) m.uniforms.uTime.value = t; this.ambient.update(t, this.phase === 'play' ? clamp(0.4 + this.sim.aliveRivals() * 0.1 + (this.sim.player.boosting ? 0.3 : 0), 0, 1) : 0.2);
     const pu = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; if (pu.w > 0.01) { pu.z += dt * 60; pu.w *= Math.exp(-1.6 * dt); }
     this.crowd?.update(dt, t); this.patrol.update(dt); vfx.update(dt);
@@ -268,7 +282,7 @@ export class CombatSession extends BaseSession {
     this.cv[0].firstPerson(first); this.cv[0].setPower(this.phase === 'intro' ? smooth(clamp(this.t / this.introDur * 1.4 - 0.2, 0, 1)) : 1);
     // cockpit: a 90° turn flicks the yoke over and back; the lamps glow steadily because the trail is always laying
     const dy = Math.atan2(Math.sin(yaw - this.yokeYaw), Math.cos(yaw - this.yokeYaw)); this.yokeYaw = yaw; this.yokeKick = clamp(this.yokeKick * Math.exp(-7 * dt) - dy * 0.9, -1, 1);
-    this.cv[0].drive(this.yokeKick, this.phase === 'play' ? clamp(this.intent.accel + 0.5, 0, 1) : 0, this.phase === 'play' ? clamp(-this.intent.accel, 0, 1) : 0, sp01, P.boosting, dt, P.speed * 3.6); this.cv[0].setWall('charging', 1); if (this.phase === 'outro') this.cv[0].unseal(); hud.vrMode = first ? 'dash' : 'belt'; hud.drawVR(dt);
+    this.cv[0].drive(this.yokeKick, this.phase === 'play' ? clamp(this.intent.accel + 0.5, 0, 1) : 0, this.phase === 'play' ? clamp(-this.intent.accel, 0, 1) : 0, sp01, P.boosting, dt, P.speed * 3.6); this.cv[0].setWall('charging', 1); if (this.phase === 'outro') this.cv[0].unseal(); hud.vrMode = first ? 'dash' : 'belt';
     if (this.xr && !seated) { if (!this.recentred) { this.recentred = true; this.offset.copy(cam.position); this.vrYaw = yaw; } this.start.placeBeside(px, 0, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
     else if (this.xr) {
       // head-tracked and never rolled; classic turns are snap turns. Chase view sits above and behind for readability.
@@ -291,7 +305,9 @@ export class CombatSession extends BaseSession {
     }
     this.lines.update(px, 0, pz, yaw, P.speed, t, this.phase === 'play' && !engine.reducedMotion && !this.xr ? clamp((sp01 - 0.55) * 2.2, 0, 1) : 0);
     // coaching: goal first, then the one control that matters, until the player has used it
-    if (this.phase === 'play' && sim.relays.length && P.alive) {
+    if (this.phase === 'play' && sim.time < 1.45 && P.alive && !P.boosting && this.early) {
+      hud.coach(ctl(dev,'SHIFT','A',xr.labels.surge) + ' · BOOST THROUGH PINK TO FIRE A PULSE');
+    } else if (this.phase === 'play' && sim.relays.length && P.alive) {
       const turn = ctl(dev, 'A / D TURN', 'STICK ◄ ► TURN', 'FLICK STICK ◄ ► TURN');
       hud.coach(`BEACONS ${sim.relayCount}/${sim.relays.length} · ${!this.turned ? turn : 'OR OUTLAST ALL RIVALS'}`);
     } else if (this.phase === 'play' && this.early && !sim.cfg.survivalSeconds && P.alive) {
@@ -304,9 +320,10 @@ export class CombatSession extends BaseSession {
     cam.getWorldPosition(this.v); cam.getWorldDirection(this.v2); audio.listener(this.v.x, this.v.y, this.v.z, this.v2.x, this.v2.y, this.v2.z);
     if (this.phase === 'play' || this.phase === 'countdown') audio.engineSet(this.phase === 'play' ? sp01 * 1.5 : 0.1, P.boosting, sp01);
     if (this.phase === 'play') audio.intensity = damp(audio.intensity, clamp(0.55 + (wall < 14 ? 0.25 : 0) + sim.aliveRivals() * 0.05 + (P.boosting ? 0.1 : 0), 0, 1), 2, dt);
-    hud.update({ tier: this.tier, speed: P.speed, boost: P.boost, boosting: P.boosting, grind: P.grind, power: P.power, rivals: sim.aliveRivals(), score: Math.round(sim.stats.score), wall, traps: sim.stats.trapKills, shrinking: pulse,
+    hud.update({ contract: this.contractRun.update(this.sim.stats), tier: this.tier, speed: P.speed, boost: P.boost, boosting: P.boosting, grind: P.grind, power: P.power, rivals: sim.aliveRivals(), score: Math.round(sim.stats.score), wall, traps: sim.stats.trapKills, shrinking: pulse,
       // built only on the frames the map is redrawn (every third), not every frame: less garbage, fewer GC pauses
-      radar: this.radarFn ??= () => ({ kind: 'grid', relays: this.sim.relays, decks: this.sim.decks, discs: this.sim.discsOn ? this.sim.discs.map((d) => ({ x: d.x, z: d.z, mine: d.owner === this.sim.player.id, atMe: d.owner !== this.sim.player.id })) : null, half: this.sim.half, half0: this.sim.half0, obstacles: this.sim.obstacles, pickups: this.sim.pickups, cycles: this.sim.cycles.map((c, i) => ({ x: c.x, z: c.z, h: yawOf(c.dir), color: css(this.colors[i]), player: c.isPlayer, alive: c.alive, gone: c.trailGone, trail: c.trail, air: c.airT > 0 })) }) });
+      radar: this.radarFn ??= () => ({ kind: 'grid', fields:this.sim.fields, relays: this.sim.relays, decks: this.sim.decks, discs: this.sim.discsOn ? this.sim.discs.map((d) => ({ x: d.x, z: d.z, mine: d.owner === this.sim.player.id, atMe: d.owner !== this.sim.player.id })) : null, half: this.sim.half, half0: this.sim.half0, obstacles: this.sim.obstacles, pickups: this.sim.pickups, cycles: this.sim.cycles.map((c, i) => ({ x: c.x, z: c.z, h: yawOf(c.dir), color: css(this.colors[i]), player: c.isPlayer, alive: c.alive, gone: c.trailGone, trail: c.trail, air: c.airT > 0 })) }) });
+    hud.drawVR(dt);
     this.viewGridDiscs(dt, t); this.applyKillCam(dt);
   }
   /**

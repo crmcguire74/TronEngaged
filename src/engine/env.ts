@@ -81,11 +81,25 @@ export function suppliedSky(th: Theme, assets: { envPano(env: string): string | 
   const band = assets.envPano(env + '-band'); return band ? skyDome(th, assets.texture(band), 1500, { lo: -28, hi: 42, gain: env === 'menu' ? 0.95 : 0.7, mix: 0.95 }) : null;
 }
 
+export function venueFor(t: { id:number; environment:string; mode:string }) {
+  const venues = ['tempest', 'orbit', 'rift', 'sundown', 'spire'] as const;
+  // Alternate familiar environments with excursions beyond the city.
+  if (t.id % 2 || t.mode === 'cycle-race') {
+    if (/red-sector|corruption|reactor/.test(t.environment)) return 'rift';
+    if (/championship|colosseum|skyway/.test(t.environment)) return 'orbit';
+  }
+  return venues[(t.id - 1 + (t.mode === 'cycle-combat' ? 2 : 0)) % venues.length];
+}
+
 /** Angular sky band for the three play spaces. The same linear texture drives the floor and road. */
-export function arenaSky(th: Theme, assets: { texture(path: string): THREE.Texture }, venue: 'spire' | 'sundown', turn = 0) {
+export function arenaSky(th: Theme, assets: { texture(path: string): THREE.Texture }, venue: ReturnType<typeof venueFor>, turn = 0) {
   const spire = venue === 'spire';
   const sky = skyDome(th, assets.texture('panoramas/city/' + venue + '.webp'), 1500,
+    venue !== 'sundown' && !spire ? { lo:-11, hi:34, gain:venue === 'orbit' ? .68 : .92, mix:.78, turn } :
     { lo: spire ? -15 : -14, hi: spire ? 45 : 46, gain: spire ? .88 : .62, mix: spire ? .86 : .65, turn });
+  if (venue === 'rift') {
+    (sky.material as THREE.ShaderMaterial).uniforms.uAcc.value.setHex(0xf64232);
+  }
   // No procedural stars or skyline noise behind the painted horizon.
   (sky.material as THREE.ShaderMaterial).fragmentShader = `
     uniform sampler2D uPano; uniform vec4 uBand; uniform float uDim;

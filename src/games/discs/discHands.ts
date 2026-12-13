@@ -25,12 +25,26 @@ export class DiscHands {
         const m = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius, len, 12), mat);
         m.rotation.x = Math.PI / 2; m.position.z = z; cuff.add(m);
       }
+      for (let i=0;i<8;i++) {
+        const a=i*Math.PI/4;
+        const plate=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),shell);
+        plate.position.set(.05*Math.sin(a),.05*Math.cos(a),.223);
+        plate.rotation.z=-a; plate.scale.set(.019,.012,.084); cuff.add(plate);
+        const strip=new THREE.Mesh(new THREE.BoxGeometry(.003,.003,.116),ion);
+        strip.position.set(.061*Math.sin(a),.061*Math.cos(a),.223); cuff.add(strip);
+      }
       hand.root.add(mergeStatic(cuff));
     }
     // A beveled hollow disc with separate light rails inside and outside its grip.
     for (const [r,w,y,m] of [[.118,.021,0,shell],[.138,.005,0,this.edge],[.1,.005,.008,ion],[.126,.002,.019,this.edge]] as const) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(r,w,8,64),m);
       ring.rotation.x = Math.PI / 2; ring.position.y = y; this.disc.add(ring);
+    }
+    for (let i=0;i<24;i++){
+      const a=i*Math.PI/12;
+      const notch = new THREE.Mesh(new THREE.BoxGeometry(i%3 ? .003 : .009,.003,.014), i%3 ? this.edge : shell);
+      notch.position.set(.115*Math.sin(a),.021,.115*Math.cos(a));
+      notch.rotation.y=a; this.disc.add(notch);
     }
     this.root.add(mergeStatic(this.disc));
   }

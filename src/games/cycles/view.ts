@@ -1,3 +1,4 @@
+import { binnacle, helm, turbine } from '../../engine/regalia';
 import * as THREE from 'three';
 import type { Ctx } from '../../app/context';
 import type { Instance } from '../../engine/assets';
@@ -135,6 +136,7 @@ export class CycleView {
       if (o.name.startsWith('Wheel') && o.userData.radius) this.wheels.push({ o, r: o.userData.radius });
     });
     if (!this.inst.missing && !FIT[model]) cleanLines(this.inst.root, color, this.power);
+    if (model === 'blade') this.inst.root.add(turbine(color));
     if (!this.inst.missing) revealMaterials(this.inst.root, this.reveal, new THREE.Color(color).multiplyScalar(0.9), 0.34);
     const fit = FIT[model];
     if (fit && !this.inst.missing) {
@@ -152,7 +154,7 @@ export class CycleView {
     }
     const rk = riderKey ?? RIDER[model];
     // a seated rider is posed once and never animated again, so a far copy costs nothing but its own draw
-    const seat = (key: string) => { const r = ctx.assets.instance(key, { cloneMaterials: true }); revealMaterials(r.root, this.reveal, new THREE.Color(color), riderKey ? 0.38 : 0.9); r.play(this.inst.actions.CanopyClose ? 'RideClosed' : 'Ride', 0); if (SEAT[model]) r.root.position.set(...SEAT[model]); else if (this.inst.actions.CanopyClose) r.root.position.set(0, -0.12, -0.21); /* seated inside the canopy line */ r.mixer?.update(0.3); for (const n of ['PropDiscMesh', 'PropShieldMesh']) { const o = r.root.getObjectByName(n); if (o) o.visible = false; } this.body.add(r.root); return r; };
+    const seat = (key: string) => { const r = ctx.assets.instance(key, { cloneMaterials: true }); if (!key.startsWith('lod2')) helm(r.root, color, 'rider'); revealMaterials(r.root, this.reveal, new THREE.Color(color), riderKey ? 0.38 : 0.9); r.play(this.inst.actions.CanopyClose ? 'RideClosed' : 'Ride', 0); if (SEAT[model]) r.root.position.set(...SEAT[model]); else if (this.inst.actions.CanopyClose) r.root.position.set(0, -0.12, -0.21); /* seated inside the canopy line */ r.mixer?.update(0.3); for (const n of ['PropDiscMesh', 'PropShieldMesh']) { const o = r.root.getObjectByName(n); if (o) o.visible = false; } this.body.add(r.root); return r; };
     if (rk && ctx.assets.has(rk)) { this.riderKey = rk; this.rider = seat(riderKey ? rk : lodChar(ctx.assets, rk)); if (!riderKey && ctx.assets.has('lod2' + rk)) { this.riderLo = seat('lod2' + rk); this.riderLo.root.visible = false; } }
     // rivals read against a dark machine through a fresnel rim in their colour, computed in the rider's own shader: the
     // old back-face outline was a second skinned copy of every body, which doubled the riders' cost
@@ -287,7 +289,7 @@ export class CycleView {
   /** Builds the cockpit up front (hidden), so its shaders compile during loading rather than on the first switch. */
   prepareCockpit() {
     const a = this.ctx.assets; if (this.cockpit || !['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].some((k) => a.has(k))) return;
-    this.cockpit = this.buildCockpit(); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
+    this.cockpit = this.buildCockpit(); if (a.has('cockpit5')) this.cockpit.add(binnacle(this.color)); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
   }
   private buildCockpit() {
     const assets = this.ctx.assets, key = ['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].find((k) => assets.has(k))!, c = assets.instance(key, { cloneMaterials: true }).root, holo = key === 'cockpit5';
@@ -296,7 +298,7 @@ export class CycleView {
       // v5's display is a free-standing holographic pane; older cockpits set it behind dark glass, a little under full
       if (name === 'Screen') {
         // The v5 screen pivots at its centre, with 15 cm of clearance to either dial.
-        if (holo) { o.scale.multiplyScalar(1.42); o.position.y += 0.014; }
+        if (holo) { o.scale.multiplyScalar(1.57); o.position.y += 0.045; }
         o.material = holo ? new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, toneMapped: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }) : new THREE.MeshBasicMaterial({ map: this.ctx.hud.vrTexture, color: 0xb8c4cc, toneMapped: false }); o.renderOrder = 5; }
       else if (name === 'Tyre') o.material = new THREE.MeshStandardMaterial({ name, color: 0x030405, metalness: 0.3, roughness: 0.38, envMapIntensity: 0.9 });
       else if (name === 'Trim') { m.color.setScalar(0); m.roughness = 0.6; m.envMapIntensity = 0; m.emissive = new THREE.Color(this.color); m.emissiveIntensity = TRIM_EMISSIVE; this.trims.push(m); }
@@ -322,7 +324,7 @@ export class CycleView {
       const g = new HoloGauge(0.05, this.color, i ? 'DRIVE' : 'KM/H'), at = new THREE.Object3D(); at.position.copy(d.position); at.quaternion.copy(d.quaternion); d.parent!.add(at);
       // v5 panels are bare quads: aim the gauge straight at the eye. Older dial nodes have local -Z facing the eye, so the
       // disc is turned round to face it, and sunk to just in front of the dial face.
-      if (holo) { at.lookAt(new THREE.Vector3(0, EYE.y, EYE.z)); g.mesh.position.z = 0.004; } else { g.mesh.rotation.y = Math.PI; g.mesh.position.z = 0.0045; }
+      if (holo) { at.position.x *= 1.13; at.position.y += .046; at.lookAt(new THREE.Vector3(0, EYE.y, EYE.z)); g.mesh.position.z = 0.004; } else { g.mesh.rotation.y = Math.PI; g.mesh.position.z = 0.0045; }
       at.add(g.mesh); return [g]; });
     this.rings = (['WheelF', 'WheelR'] as const).flatMap((n) => { const w = c.getObjectByName(n); return w ? [w] : []; }); this.canopyK = this.canopyTarget === 1 && this.ctx.engine.elapsed - this.sealAt < 0.5 ? 0 : this.canopyTarget; this.poseCanopy();
     if (this.yoke && assets.has('hands')) for (const sx of [1, -1]) {

@@ -353,3 +353,54 @@ button.chip { color: var(--text); transition: border-color 0.15s, color 0.15s, b
   .m-head p { font-size: 15px; }
   .m-item { min-height: 40px; padding: 6px 8px; }
 }
+
+/* Flight instruments. Keep the middle clear for sightlines and incoming discs. */
+.hud-tl, .hud-tr {
+  gap: 0; max-width: 34vw; padding: 10px 22px 14px 15px;
+  background: linear-gradient(120deg,#020a13f5,#041221db 68%,#0c2c3bc9);
+  border-top: 1px solid #89efffa1; border-left: 3px solid var(--ion);
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%);
+}
+.hud-tr {
+  border-left: 0; border-right: 3px solid var(--ion); padding: 8px 14px 10px 24px;
+  clip-path: polygon(0 0,100% 0,100% 100%,18px 100%,0 calc(100% - 18px));
+}
+.hud .hud-tier,.hud .hud-obj,.hud .hud-menuhint,.hud .score,.hud .laps:not(:empty) { background:none; padding:0; border:0; }
+.hud-tier b { line-height:1.15; letter-spacing:.07em }
+.hud-tier span { white-space:nowrap }
+.hud-obj { margin:4px 0; }
+.hud .hud-obj span,.hud .score span { color:#c0def0;letter-spacing:.16em }
+.hud-menuhint { margin-top:7px;font-size:12px;color:#b1cedc }
+.mission { position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 0;margin-top:1px;color:#ffcd72;font-size:15px;letter-spacing:.1em;background:linear-gradient(#355364,#355364) bottom/100% 2px no-repeat }
+.mission b {font-weight:600}
+.hud .mission span {font:14px var(--mono);color:#fff}
+.mission i { position:absolute;bottom:0;left:0;width:100%;height:2px;transform-origin:left;background:currentColor }
+.mission[data-on='1'] {color:#61ffc5}
+.combo:empty,.laps:empty,.echo:empty {display:none}
+.score b {font:italic 700 34px/1 'Saira Condensed';letter-spacing:.055em;min-width:6ch}
+.hud .speedo,.hud[data-mode="discs"] .hud-bc {
+  padding:11px 40px 8px; background:linear-gradient(0deg,#02111af2,#061727d9);
+  clip-path:polygon(0 0,100% 0,calc(100% - 29px) 100%,29px 100%); border-top:2px solid #8bf4ff;
+}
+.hud .speedo {min-width:245px;grid-template-columns:1fr auto;gap:3px 10px}
+.speedo b {font-style:italic;font-weight:700;font-size:58px;justify-self:end}
+.hud .speedo span,.hud .speedo label {font:14px var(--mono);color:#9ef1ff}
+.speedo label {grid-column:1/-1;letter-spacing:.21em}
+.tach {grid-column:1/-1;width:100%;height:9px;transform:skew(-22deg);background:#203543;mask:repeating-linear-gradient(90deg,black 0 6px,transparent 6px 8px)}
+.tach i {display:block;background:linear-gradient(90deg,#27cafa,#fff);height:100%;transform-origin:left}
+.hud .speedo .bar {height:5px}
+.echo {font:14px var(--mono);color:#aaf7ff;letter-spacing:.15em}
+.hud[data-mode='discs'] .hud-bl {background:linear-gradient(120deg,#020a13ed,#031725a6);padding:10px 17px;border-left:2px solid #66eaff;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
+.ability:empty {display:none}
+.radar {border-bottom:2px solid #62ebff;clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,0 100%)}
+.hud[data-map^="far-"] .hud-br,.hud[data-map="top"] .hud-br {top:calc(var(--pad) + 154px)}
+@media(max-width:760px),(max-height:490px) {
+  .hud-tl,.hud-tr {max-width:39vw;padding:5px 11px 8px}
+  .hud .hud-menuhint,.hud-tier b {display:none}
+  .hud .mission,.hud .mission span {font-size:11px;letter-spacing:0;gap:5px}
+  .hud .speedo,.hud[data-mode='discs'] .hud-bc {min-width:0;padding:5px 21px}
+  .hud .speedo b,.hud .score b {font-size:26px}
+  .disc {width:19px;height:19px}
+  .radar {width:min(24vw,125px)}
+  .hud .hud-coach {top:29%;font-size:12px}
+}
