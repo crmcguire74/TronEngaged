@@ -173,8 +173,16 @@ export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: numb
         vec3 v = normalize(cameraPosition - vW); float fr = pow(1.0 - max(v.y, 0.0), 5.0); col += uLine * fr * 0.025 * fade;
         #ifdef REFLECT_CITY
         vec3 city = reflection(v);
-        col += city * (0.22 + 0.44 * fr) * (0.84 + 0.16 * uLine) * shown * fade;
+        // Temper grazing glare and alternate polished and etched panes.
+        vec2 tile = floor((p+uOffset)/uCell);
+        float polish = .84+.16*fract(dot(tile,vec2(.37,.73)));
+        col += city * polish * (0.16 + 0.34 * fr) * (0.84 + 0.16 * uLine) * shown * fade;
         #endif
+        vec2 joint=abs(fract((p+uOffset)/uCell+.5)-.5)*uCell;
+        float bevel=min(joint.x,joint.y);
+        float closeUp=1.-smoothstep(16.,65.,dist);
+        col+=uLine*.12*exp(-bevel*3.)*closeUp*shown*uGlow;
+        col*=1.-.42*(1.-smoothstep(.012,.012+fwidth(bevel),abs(bevel-.13)))*closeUp;
         // Small luminous registration marks at the principal grid crossings.
         vec2 q = abs(fract((p + uOffset) / (5.0 * uCell) + 0.5) - 0.5) * (5.0 * uCell);
         col += (uLine + 0.25) * major * (1.0 - smoothstep(0.14, 0.24, max(q.x,q.y))) * shown * fade * uGlow;

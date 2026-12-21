@@ -71,11 +71,19 @@ export function helm(root:THREE.Object3D, color:number, style:'rider'|'guard'|'c
     cuff.arc([0,.18,0],.056,.005).rotation.x=Math.PI/2;
     root.getObjectByName(side+'ForeArm')?.add(cuff.finish());
   }
-  if(style==='rider') return;
   const torso=root.getObjectByName('Spine2');
   if(!torso) return;
   const p=tooling(color);
   for(const s of [-1,1]) {
+    // Layered dorsal plates follow the upper spine even in the racing tuck.
+    // Keep a channel down the centre for the stowed disc.
+    for(let i=0;i<3;i++) {
+      const y=.119-i*.059, x=s*(.13-i*.014);
+      p.part(fairing([-.179,x,y,.043,.014],[-.12,x,y+.018,.072,.048],
+        [-.035,x,y+.032,.067,.047]),[0,0,0]);
+      p.line([[x-s*.046,y,-.18],[x,y+.014,-.182],[x+s*.066,y+.04,-.122]],.004);
+    }
+    if(style==='rider') continue;
     const reach = boss ? .16 : .116;
     p.part(fairing([-.18,s*.218,.119,.045,.024],[-.034,s*.2,.119,reach,.1],
       [.10,s*.165,.096,reach,.071],[.153,s*.115,.054,.065,.042]),[0,0,0]);
@@ -86,7 +94,20 @@ export function helm(root:THREE.Object3D, color:number, style:'rider'|'guard'|'c
       p.line([[s*.18,.057,-.11],[s*.32,.108,-.129],[s*.419,.27,-.22]],.014);
     }
   }
-  p.arc([0,.084,.175],.046,.007);
+  if(style==='rider'){
+    p.arc([0,.064,-.179],.092,.019,1,false);
+    p.arc([0,.064,-.197],.088,.006);
+    p.arc([0,.064,-.197],.061,.003);
+  } else {
+    // A stepped breastplate and concentric reactor surround.
+    for(let i=0;i<3;i++){
+      const y=.018-i*.044, w=.154-i*.013;
+      p.part(fairing([.044,0,y,w,.056],[.129,0,y,w,.031],[.166,0,y-.018,w*.6,.009]),[0,0,0]);
+    }
+    p.arc([0,.084,.175],.057,.017,1,false);
+    p.arc([0,.084,.19],.046,.007);
+    p.arc([0,.084,.19],.028,.003);
+  }
   torso.add(p.finish());
 }
 
@@ -94,16 +115,32 @@ export function helm(root:THREE.Object3D, color:number, style:'rider'|'guard'|'c
 export function turbine(color:number) {
   const p=tooling(color);
   for (const s of [-1,1]) {
+    // Sweep the front forks up from the keel. Wheel centres are measured
+    // on Blade in metres. Keep the side blades clear of the tyre contact patch.
+    p.part(fairing([-.85,s*.35,.39,.043,.078],[.1,s*.39,.29,.093,.154],
+      [.82,s*.36,.405,.112,.16],[1.42,s*.265,.57,.06,.094],
+      [1.83,s*.20,.68,.023,.032]),[0,0,0]);
+    p.line([[s*.39,.34,-.8],[s*.48,.205,.13],[s*.46,.31,.84],[s*.32,.56,1.42],[s*.22,.675,1.83]],.013);
+    for(const z of [-1.30,1.45]){
+      const fender=p.arc([s*.205,.57,z],.584,.048,.36,false);
+      fender.rotation.set(.44,Math.PI/2,0,'XYZ');
+      const edge=p.arc([s*.25,.57,z],.585,.009,.36);
+      edge.rotation.copy(fender.rotation);
+    }
     const x=s*.275;
     p.part(fairing([-1.64,x,.755,.104,.119],[-1.19,s*.282,.701,.155,.165],
       [-.58,s*.304,.586,.105,.128],[.22,s*.28,.45,.042,.061]),[0,0,0]);
     p.line([[s*.354,.47,.12],[s*.414,.55,-.58],[s*.44,.714,-1.19],[s*.38,.76,-1.62]],.011);
     p.line([[s*.39,.72,-.55],[s*.36,.775,-1.1],[x,.89,-1.68]],.023);
     p.line([[s*.37,.62,-.67],[s*.395,.65,-1.1],[s*.35,.72,-1.56]],.009);
-    const axis:Point=[x,.755,-1.59];
+    // Recess the exhaust below a pair of rearward swept fins.
+    p.part(fairing([-1.83,s*.44,.98,.015,.032],[-1.39,s*.403,.856,.05,.121],
+      [-.65,s*.35,.662,.042,.066]),[0,0,0]);
+    p.line([[s*.449,.995,-1.83],[s*.45,.927,-1.4],[s*.395,.7,-.66]],.009);
+    const axis:Point=[x,.755,-1.65];
     p.arc(axis,.086,.026,1,false);
-    p.arc([x,.755,-1.616],.079,.009);
-    p.arc([x,.755,-1.612],.042,.014);
+    p.arc([x,.755,-1.677],.079,.009);
+    p.arc([x,.755,-1.673],.042,.014);
     for(let j=0;j<5;j++) {
       const m=p.part(new THREE.BoxGeometry(.07,.016,.06),[s*.394,.67,-.78-j*.074]);
       m.rotation.x=-.48;
@@ -170,6 +207,14 @@ export function bracer(color:number) {
 export function consoleFrame(color:number) {
   const p=tooling(color);
   for(const s of [-1,1]){
+    // Split wind deflectors frame the gauges below the horizon.
+    p.part(fairing([.42,s*.44,.964,.058,.039],[.56,s*.42,1.035,.106,.072],
+      [.77,s*.35,1.079,.092,.071],[1.09,s*.246,1.02,.018,.028]),[0,0,0]);
+    p.line([[s*.415,1.004,.42],[s*.376,1.108,.566],[s*.303,1.15,.77],[s*.23,1.042,1.09]],.004);
+    for(let j=0;j<5;j++){
+      const slot=p.part(new THREE.BoxGeometry(.062,.006,.012),[s*(.448-.008*j),1.102+j*.009,.56+j*.036],j===0);
+      slot.rotation.set(-.24,-s*.23,0);
+    }
     const rail:Point[]=[[s*.235,.99,.31],[s*.176,.959,.20],[s*.10,.952,.103],[s*.067,.937,.052]];
     p.line(rail,.023,false);
     p.line(rail.map(([x,y,z])=>[x,y+.018,z-.015]),.0028);
@@ -196,6 +241,10 @@ export function tailKit(root:THREE.Object3D,color:number) {
   const h=THREE.MathUtils.clamp(box.max.y*.63,.48,.88);
   const end=box.min.z, p=tooling(color);
   for(const s of [-1,1]){
+    // Split tail vanes fit each imported chassis after unit conversion.
+    p.part(fairing([end-.045,s*w*.96,h+.17,.014,.031],
+      [end+.29,s*w*1.09,h+.115,.061,.101],[end+.84,s*w*.96,h-.08,.022,.07]),[0,0,0]);
+    p.line([[s*w*.96,h+.195,end-.045],[s*w*1.12,h+.217,end+.29],[s*w,h-.023,end+.83]],.009);
     p.part(fairing([end+.018,s*w*.54,h+.046,.052,.043],
       [end+.31,s*w*.87,h+.012,.112,.101],[end+.64,s*w,h-.09,.086,.096],
       [end+1.06,s*w*.91,h-.21,.028,.026]),[0,0,0]);

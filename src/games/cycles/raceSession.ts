@@ -1,3 +1,4 @@
+import { district, raceSpans } from '../../engine/architecture';
 import { fitInterceptor, InterceptorFlight } from './interceptorView';
 import { JET_WALL, raceWallColor, raceWallMarkers } from './raceWalls';
 import { hazardView } from './hazardView';
@@ -79,6 +80,10 @@ export class RaceSession extends BaseSession {
       W.add(bowl); this.timed.push(audience);
     }
     if (!t.spec.town) W.add(lightGallery(t));
+    const city = district(R*1.65+t.width,th,tier.id,ctx.xr.presenting || ctx.settings.quality==='low');
+    city.position.set(cx,minY,cz);
+    W.add(city,raceSpans(t,th.accent));
+    this.timed.push(city.material);
     const towers=skyline(venueFor(tier),R*1.65);
     towers.position.set(cx,minY,cz); W.add(towers);
     // patrol skimmers circle the circuit, sweeping it with searchlights
@@ -101,11 +106,20 @@ export class RaceSession extends BaseSession {
           // energy runs down the road edges ahead of the riders: bright pulses every 70 m, travelling at speed
           float run = smoothstep(0.86, 1.0, fract(v / 70.0 - uTime * 1.15)) + 0.6 * smoothstep(0.93, 1.0, fract(v / 23.0 - uTime * 2.3));
           vec3 col = vec3(0.012, 0.016, 0.026) + uLine * (edge * (1.6 + run * 1.6) + lane * (0.3 + run * 0.5) * fade + bar * 0.06 * fade) + vec3(0.85) * dash * 0.5 * fade + vec3(1.0) * start * 0.7;
+          // Alternating composite panels and luminous directional studs along both shoulders.
+          float shoulder = abs(x)-uW*.5;
+          float seam = abs(fract(v/6.)-.5)*6.;
+          float closeUp = 1.-smoothstep(28.,94.,dist);
+          float slot = 1.-smoothstep(.045,.045+aw,abs(shoulder+.88));
+          float chev = abs(fract((v+abs(x)*.72)/5.)-.5)*5.;
+          float paint = (1.-smoothstep(.18,.18+fwidth(v),chev))*smoothstep(-1.7,-1.1,shoulder);
+          col += uLine*(slot*.42+paint*.88)*closeUp;
+          col *= 1.-.46*(1.-smoothstep(.014,.014+fwidth(v),seam))*closeUp;
           vec3 vd = normalize(cameraPosition - vW); col += uLine * pow(1.0 - max(vd.y, 0.0), 6.0) * 0.08;
           #ifdef REFLECT_CITY
           vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
           vec3 reflected = -reflect(-vd, n);
-          col += reflection(vec3(reflected.x, abs(reflected.y), reflected.z)) * (0.13 + 0.25 * (1.0 - abs(dot(vd, n)))) * fade;
+          col += reflection(vec3(reflected.x, abs(reflected.y), reflected.z)) * (0.09 + 0.19 * (1.0 - abs(dot(vd, n)))) * fade;
           #endif
           gl_FragColor = vec4(col, 1.0); ${TONE} }` });
     W.add(new THREE.Mesh(ribbonGeo(t, -hw, hw, 0, 0), road)); this.timed.push(road);
@@ -446,9 +460,9 @@ export class RaceSession extends BaseSession {
     } else if (this.phase !== 'intro') {
       this.cameraSpeed = damp(this.cameraSpeed, sp01, 5, dt);
       this.camYaw = angleLerp(this.camYaw, yaw, 1 - Math.exp(-(first ? 16 : 6) * dt)); const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
-      if (first) { cam.position.set(px + fx * EYE.z, eyeFloor + EYE.y, pz + fz * EYE.z); cam.lookAt(px + fx * 30, eyeFloor + 0.95, pz + fz * 30); }
+      if (first) me.seatDesktop(cam, this.camYaw, eyeFloor);
       else { const d = 5.6 + this.cameraSpeed * 2.1; this.v.set(px - fx * d, eyeFloor + 2.3 + this.cameraSpeed * .65, pz - fz * d); this.camPos.x = this.v.x; this.camPos.z = this.v.z; this.camPos.y = damp(this.camPos.y, this.v.y, 8, dt); cam.position.copy(this.camPos); cam.lookAt(px + fx * 10, eyeFloor + 1.1, pz + fz * 10); }
-      const tf = engine.reducedMotion ? 66 : (first ? 74 : 62) + this.cameraSpeed * (first ? 10 : 18) + (P.boosting ? 7 : 0); if (Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 4, dt); cam.updateProjectionMatrix(); }
+      const tf = engine.reducedMotion ? 66 : 62 + this.cameraSpeed * 18 + (P.boosting ? 7 : 0); if (!first && Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 4, dt); cam.updateProjectionMatrix(); }
     }
     // light walls: one instanced slab per piece, in its owner's colour, sinking away as it expires
     if (sim.lightwalls) {

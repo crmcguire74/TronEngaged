@@ -1,3 +1,4 @@
+import { district, arenaFins } from '../../engine/architecture';
 import { breachPylon } from './structures';
 import { HandDisc, flightDiscs } from './handDisc';
 import { shutterView } from './shutterView';
@@ -48,6 +49,9 @@ export class CombatSession extends BaseSession {
       const {bowl,audience}=grandstand(H*1.64,4);
       W.add(bowl); this.timed.push(audience);
     } else W.add(skyline(venueFor(tier),H*1.65));
+    const city = district(H*1.8,th,tier.id,ctx.xr.presenting || ctx.settings.quality==='low');
+    W.add(city,arenaFins(H,th.accent));
+    this.timed.push(city.material);
     // the floor outside the arena is dropped and dimmed so the play space reads as a bounded deck
     const outer = gridFloor(3000, th, 12, { fade: 700, glow: 0.1 }); outer.position.y = -5; W.add(outer); this.timed.push(outer.material as THREE.ShaderMaterial);
     this.floor = gridFloor(H * 2, th, 8, { sky, fade: H * 3, glow: .32, offset: 4 }); W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
@@ -202,7 +206,7 @@ export class CombatSession extends BaseSession {
       case 'turn': if (mine) this.turned = true; audio.sfx('turn', mine ? undefined : pos); this.cv[e.id - 1].lean = e.turn * 0.5; vfx.sparks(e.x, 0.2, e.z, col, 8, 5, 0.25); if (mine) { xr.pulse('both', 0.25, 20); input.rumble(0.15, 0.3, 40); } break;
       case 'crash': {
         audio.sfx('crash', e); const [dx, dz] = DIRS[e.dir]; vfx.shatter(e.x, 0, e.z, col, 120, 1.3, { x: dx * 0.6, z: dz * 0.6 }, 9 + e.speed * 0.15); vfx.ring(e.x, 0.1, e.z, col, 0.5, 14, 0.7); const u = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; u.set(e.x, e.z, 0, 1);
-        engine.addShake(e.player ? 1 : clamp(1 - Math.hypot(e.x - this.sim.player.x, e.z - this.sim.player.z) / 80, 0, 0.6));
+        if (!this.cockpit) engine.addShake(e.player ? 1 : clamp(1 - Math.hypot(e.x - this.sim.player.x, e.z - this.sim.player.z) / 80, 0, 0.6));
         // a rival you trapped: a short, light slow-down while play goes on, with the camera left on the player. Only the
         // last rival, when the round is already won and nothing is left to steer round, gets the camera swing.
         if (!e.player && e.by === this.sim.player.id) { const last = this.sim.aliveRivals() === 0; if (last) { this.slowmo(this.xr ? 0.7 : 1.6, this.xr ? 0.5 : 0.18); this.killCam(e.x, 0, e.z, 1.7); } else this.slowmo(0.5, 0.6); xr.pulse('both', 0.8, 180); }
@@ -220,7 +224,7 @@ export class CombatSession extends BaseSession {
       case 'cdiscHit': vfx.shatter(e.x, 1, e.z, e.player ? 0xff2a14 : col, 50, 1, undefined, 7); if (e.by === this.sim.player.id && !e.player) { hud.toast('DISC TAKEDOWN', 'score'); audio.cheer(1); } else if (e.player) { hud.toast('HIT BY A DISC', 'danger'); } break;
       case 'cdiscSpent': vfx.sparks(e.x, 1, e.z, 0xffffff, 14, 5, 0.3); audio.sfx('ricochet', { x: e.x, y: 1, z: e.z }); break;
       case 'jump': audio.sfx('boost', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); vfx.sparks(e.x, 0.3, e.z, col, 24, 6, 0.4, { x: 0, y: 1, z: 0 }); if (mine) { hud.toast('AIRBORNE — NO WALL BEHIND YOU', 'info'); xr.pulse('both', 0.6, 90); input.rumble(0.5, 0.5, 90); } break;
-      case 'land': vfx.ring(e.x, 0.05, e.z, col, 0.4, 5, 0.4); vfx.sparks(e.x, 0.1, e.z, 0xffffff, 30, 7, 0.4); audio.sfx('land', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); if (mine) { engine.addShake(0.45); xr.pulse('both', 0.9, 140); input.rumble(0.9, 0.7, 160); } break;
+      case 'land': vfx.ring(e.x, 0.05, e.z, col, 0.4, 5, 0.4); vfx.sparks(e.x, 0.1, e.z, 0xffffff, 30, 7, 0.4); audio.sfx('land', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); if (mine) { if (!this.cockpit) engine.addShake(0.45); xr.pulse('both', 0.9, 140); input.rumble(0.9, 0.7, 160); } break;
       case 'phaseChain': hud.toast('ONE MORE CLOSE CALL IN 10s FOR PHASE', 'info'); break;
       case 'phaseReady': hud.toast('PHASE READY · USE POWER TO CROSS WALLS', 'good'); audio.sfx('ready'); break;
       case 'nearMiss': audio.sfx('nearMiss'); hud.toast('CLOSE CALL  +60', 'good'); break;
@@ -311,6 +315,7 @@ export class CombatSession extends BaseSession {
     this.start?.tick(dt); const seated = !this.start || this.start.seated;
     if (a.camera && this.xr && seated && this.phase !== 'intro') { this.vrFirst = !this.vrFirst; this.ctx.settings.vr.cycleView = this.vrFirst ? 'cockpit' : 'chase'; hud.toast(this.vrFirst ? 'COCKPIT VIEW' : 'CHASE VIEW', 'info'); }
     const first = this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro' && P.alive;
+    this.trails[0].mat.uniforms.uChase.value = !first && P.alive ? 1 : 0;
     this.cv[0].firstPerson(first); this.cv[0].setPower(this.phase === 'intro' ? smooth(clamp(this.t / this.introDur * 1.4 - 0.2, 0, 1)) : 1);
     // cockpit: a 90° turn flicks the yoke over and back; the lamps glow steadily because the trail is always laying
     const dy = Math.atan2(Math.sin(yaw - this.yokeYaw), Math.cos(yaw - this.yokeYaw)); this.yokeYaw = yaw; this.yokeKick = clamp(this.yokeKick * Math.exp(-7 * dt) - dy * 0.9, -1, 1);
@@ -335,9 +340,9 @@ export class CombatSession extends BaseSession {
       xr.update(dt, false); engine.vignetteAmount = this.ctx.settings.vr.vignette * clamp(sp01 * (first ? 0.6 : 0.3) + (P.boosting ? 0.2 : 0) + turning * 0.5 + (P.airT > 0 ? 0.35 : 0), 0, 1) * (this.phase === 'play' ? 1 : 0);
     } else if (this.phase !== 'intro') {
       this.camYaw = angleLerp(this.camYaw, yaw, 1 - Math.exp(-(first ? 60 : 7.5) * dt)); const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
-      if (first) { cam.position.set(px + fx * EYE.z, py + EYE.y, pz + fz * EYE.z); cam.lookAt(px + fx * 30, py * 0.6 + 0.95, pz + fz * 30); }
+      if (first) this.cv[0].seatDesktop(cam, this.camYaw, py);
       else { const out = P.alive ? 1 : 1.6, d = (6.4 + sp01 * 1.65) * out; this.camPos.set(px - fx * d, (2.8 + sp01 * 0.7) * out + py * 0.7, pz - fz * d); cam.position.copy(this.camPos); cam.lookAt(px + fx * 9, 1.2 + py * 0.5, pz + fz * 9); }
-      const tf = engine.reducedMotion ? 64 : (first ? 74 : 62) + sp01 * (first ? 8 : 16) + (P.boosting ? 6 : 0); if (Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 5, dt); cam.updateProjectionMatrix(); }
+      const tf = engine.reducedMotion ? 64 : 62 + sp01 * 16 + (P.boosting ? 6 : 0); if (!first && Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 5, dt); cam.updateProjectionMatrix(); }
     }
     this.lines.update(px, 0, pz, yaw, P.speed, t, this.phase === 'play' && !engine.reducedMotion && !this.xr ? clamp((sp01 - 0.55) * 2.2, 0, 1) : 0);
     // coaching: goal first, then the one control that matters, until the player has used it

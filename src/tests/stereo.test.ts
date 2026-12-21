@@ -1,3 +1,4 @@
+import { CycleView } from "../games/cycles/view";
 import * as THREE from 'three';
 import type { Engine } from '../engine/engine';
 import { XRManager } from '../engine/xr';
@@ -75,5 +76,34 @@ describe('platform geometry under the headset', () => {
     }
     expect(area).toBeCloseTo(.5*sides*radius*radius*Math.sin(2*Math.PI/sides));
     geo.dispose();
+  });
+});
+
+describe('cycle instruments under acceleration',()=>{
+  it('keeps the same dashboard projection over turns, climbing and boost',()=>{
+    const root=new THREE.Group(), cockpit=new THREE.Group(), yoke=new THREE.Group();
+    root.add(cockpit);
+    cockpit.add(yoke);
+    const engine={elapsed:0,reducedMotion:false};
+    const view:CycleView=Object.assign(Object.create(CycleView.prototype),{
+      root,cockpit,yoke,fp:true,yokeY:0,steerV:0,brakeV:0,throttleV:0,
+      gloves:[],rings:[],gauges:[],ctx:{engine,xr:{presenting:false}},
+    });
+    const camera=new THREE.PerspectiveCamera(62,1.6,.02,1800);
+    let baseline:THREE.Matrix4 | undefined;
+    for(let i=0;i<120;i++){
+      engine.elapsed=i/60;
+      root.position.set(i*.7,Math.sin(i*.1),i*1.2);
+      cockpit.rotation.x=.1*Math.sin(i*.2);
+      view.drive(0,1,0,i/120,i>60,1/60,i*2);
+      view.seatDesktop(camera,i*.035,root.position.y+.12);
+      camera.updateMatrixWorld();
+      root.updateMatrixWorld();
+      const clip=camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse).multiply(yoke.matrixWorld);
+      baseline ??= clip;
+      expect(Math.max(...clip.elements.map((x,j)=>Math.abs(x-baseline!.elements[j])))).toBeLessThan(1e-9);
+    }
+    view.drive(1,1,0,1,true,1/60,240);
+    expect(yoke.rotation.z).toBeGreaterThan(0);
   });
 });

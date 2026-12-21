@@ -15,6 +15,7 @@ test('moving wall uploads only its live segment and retains pending turns until 
   position.clearUpdateRanges();
   uv.clearUpdateRanges();
   wall.update(path, 3, 4, 2);
+  expect(wall.mat.uniforms.uLength.value).toBe(7);
   expect(position.updateRanges).toEqual([{ start: 36, count: 36 }]);
   expect(uv.updateRanges).toEqual([{ start: 24, count: 24 }]);
   wall.update([], 0, 0, 3);

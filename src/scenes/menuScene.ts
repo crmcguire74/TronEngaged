@@ -1,3 +1,4 @@
+import { helm, tailKit } from '../engine/regalia';
 import { concourse } from '../engine/concourse';
 import * as THREE from 'three';
 import type { Ctx } from '../app/context';
@@ -42,8 +43,8 @@ export class MenuScene {
     if (assets.has('pedestal')) { const p = assets.instance('pedestal', { cloneMaterials: true }).root; tuneEmissive(p, 0.05); p.traverse((o: any) => { if (o.isMesh) { o.material.color.multiplyScalar(0.25); o.castShadow = false; } }); p.scale.setScalar(r / 12.39); p.position.y = 0.6; H.add(p); }
     const ring = new THREE.Mesh(new THREE.TorusGeometry(r - 0.06, 0.035, 6, 72), new THREE.MeshBasicMaterial({ color: new THREE.Color(c1).multiplyScalar(0.9) })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.63; H.add(ring);
     const key = 'char:' + settings.skin;
-    if (assets.has(key)) { this.runner = assets.instance(key, { cloneMaterials: true }); tuneEmissive(this.runner.root, 1.3); this.runner.play('Idle', 0); const s = this.runner.root.getObjectByName('PropShieldMesh'); if (s) s.visible = false; this.runner.root.position.y = 0.6; this.runner.root.rotation.y = -0.5; H.add(this.runner.root); }
-    const cyc = assets.instance('cycle:azure', { cloneMaterials: true }); tuneEmissive(cyc.root, 1.5); cyc.root.position.set(-2.9, 0, -2.6); cyc.root.rotation.y = 1.95; H.add(cyc.root);
+    if (assets.has(key)) { this.runner = assets.instance(key, { cloneMaterials: true }); tuneEmissive(this.runner.root, 1.3); helm(this.runner.root,0x4fe3ff,'guard'); this.runner.play('Idle', 0); const s = this.runner.root.getObjectByName('PropShieldMesh'); if (s) s.visible = false; this.runner.root.position.y = 0.6; this.runner.root.rotation.y = -0.5; H.add(this.runner.root); }
+    const cyc = assets.instance('cycle:azure', { cloneMaterials: true }); tuneEmissive(cyc.root, 1.5); tailKit(cyc.root,0x4fe3ff); cyc.root.position.set(-2.9, 0, -2.6); cyc.root.rotation.y = 1.95; H.add(cyc.root);
     const l1 = new THREE.PointLight(c1, 40, 16, 1.6); l1.position.set(-2.6, 3.2, 2.6); const l2 = new THREE.PointLight(c2, 26, 14, 1.6); l2.position.set(-3.4, 2.2, -4.2); const l3 = new THREE.PointLight(0xffffff, 14, 12, 1.8); l3.position.set(0.5, 4.5, 3.5); H.add(l1, l2, l3);
   }
 

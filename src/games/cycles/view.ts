@@ -374,14 +374,13 @@ export class CycleView {
   }
   /**
    * First-person controls, every frame: the yoke rolls with the steering, the right grip twists open with the throttle,
-   * both hands bear down under braking, and the bars buzz with speed and boost.
+   * both hands bear down under braking. Keep the instruments vibration-free.
    */
   drive(steer: number, throttle: number, brake: number, speed01: number, boosting: boolean, dt: number, kmh = 0) {
     if (!this.fp || !this.yoke) return;
     this.steerV = damp(this.steerV, clamp(steer, -1, 1), 9, dt); this.throttleV = damp(this.throttleV, clamp(throttle, 0, 1), 7, dt); this.brakeV = damp(this.brakeV, clamp(brake, 0, 1), 9, dt);
-    const tt = this.ctx.engine.elapsed, buzz = this.ctx.xr.presenting || this.ctx.engine.reducedMotion ? 0 : (0.0025 + speed01 * 0.004 + (boosting ? 0.006 : 0)) * Math.sin(tt * 71);
     for (const r of this.rings) r.rotation.x += (kmh / 3.6) * dt / 0.57; // the rings roll with the road
-    this.yoke.rotation.z = this.steerV * 0.34 + buzz; this.yoke.position.y = this.yokeY + buzz * 0.4 - this.brakeV * 0.008;
+    this.yoke.rotation.z = this.steerV * 0.34; this.yoke.position.y = this.yokeY - this.brakeV * 0.008;
     for (const h of this.gloves) { h.pivot.quaternion.setFromAxisAngle(h.axis, h.side < 0 ? -this.throttleV * 0.3 : 0); h.g.pose(0.88 + this.brakeV * 0.12); }
     this.driveArms();
     // gauges: left reads speed, right reads drive (throttle, pinned while boosting); light arcs fill 270° clockwise from bottom-left
@@ -411,6 +410,17 @@ export class CycleView {
     if (!this.cockpit) return;
     this.cockpit.position.y = floorY - this.root.position.y;
     this.cockpit.rotation.x = 0;
+  }
+  /** Desktop uses the same smoothed heading and height for both camera
+   * and instruments. Speed effects belong to the world outside the cockpit. */
+  seatDesktop(cam: THREE.PerspectiveCamera, yaw: number, floorY: number) {
+    this.seatCockpit(yaw, floorY);
+    const {x,z} = this.root.position;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    cam.position.set(x + fx * EYE.z, floorY + EYE.y, z + fz * EYE.z);
+    cam.lookAt(x + fx * 30, floorY + .95, z + fz * 30);
+    const fov = this.ctx.engine.reducedMotion ? 66 : 78;
+    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
   /** yaw: heading (0 = +z). snap=true applies heading instantly (classic 90° turns). */
   pose(x: number, y: number, z: number, yaw: number, dt: number, speed01: number, snap = false, pitch = 0) {
@@ -486,12 +496,15 @@ export class WallTrail {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2).setUsage(THREE.DynamicDrawUsage));
     const idx = new Uint16Array(MAX_SEG * 18); for (let i = 0; i < MAX_SEG; i++) for (let k = 0; k < 3; k++) { const a = i * VPS + k * 4; idx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 18 + k * 6); }
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, 0);
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 1 }, uTime: { value: 0 } },
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 1 }, uChase: { value: 0 }, uLength: { value: 0 }, uTime: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       // uv.y: 0 at the foot and 1 at the top of the face; the cap is drawn at 1 (brightest) and the floor strip at -1 (a
       // soft glow that fades across its width)
-      fragmentShader: `uniform vec3 uColor; uniform float uOpacity, uTime; varying vec2 vUv; void main(){
-        if (vUv.y < -0.5) { float spill = 1.0 - abs(vUv.y + 2.0); gl_FragColor = vec4(uColor * 1.6, spill * spill * 0.72 * uOpacity); ${TONE} return; }
+      fragmentShader: `uniform vec3 uColor; uniform float uOpacity, uTime, uLength, uChase; varying vec2 vUv; void main(){
+        // Soften only the last metres of the rider's own wall in chase view.
+        float tail = smoothstep(.3,5.,uLength-vUv.x);
+        float opacity = uOpacity * mix(1.,.13+.87*tail,uChase);
+        if (vUv.y < -0.5) { float spill = 1.0 - abs(vUv.y + 2.0); gl_FragColor = vec4(uColor * 1.6, spill * spill * 0.72 * opacity); ${TONE} return; }
         float y = vUv.y, edge = min(y, 1.0 - y);
         float hot = 1.0 - smoothstep(0.005, 0.032, edge);
         float halo = exp2(-edge * 14.0);
@@ -499,7 +512,7 @@ export class WallTrail {
         float wave = pow(0.5 + 0.5 * cos(vUv.x * 0.55 - uTime * 3.0), 8.0);
         vec3 light = uColor * (0.68 + halo * 1.6 + bands * 0.075 + wave * 0.23);
         light += hot * (uColor * 1.7 + vec3(0.48));
-        gl_FragColor = vec4(light, min(1.0, 0.54 + y * 0.17 + halo * 0.42) * uOpacity); ${TONE} }` });
+        gl_FragColor = vec4(light, min(1.0, 0.54 + y * 0.17 + halo * 0.42) * opacity); ${TONE} }` });
     this.mat.forceSinglePass = true;
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false;
   }
@@ -530,7 +543,7 @@ export class WallTrail {
     const n = Math.min(MAX_SEG, pts.length / 2); let u = 0; const y = (i: number) => (lv?.[i] ?? 0) * lvH;
     const first = n === this.built ? n - 1 : 0;
     if (n !== this.built) { for (let i = 0; i < n - 1; i++) u = this.seg(i, pts[i * 2], pts[i * 2 + 1], pts[i * 2 + 2], pts[i * 2 + 3], u, y(i)); this.built = n; this.uBuilt = u; } else u = this.uBuilt;
-    if (n > 0) { if (live) this.seg(n - 1, pts[(n - 1) * 2], pts[(n - 1) * 2 + 1], hx, hz, u, y(n - 1)); else this.seg(n - 1, NaN, 0, NaN, 0, u); }
+    if (n > 0) { if (live) u = this.seg(n - 1, pts[(n - 1) * 2], pts[(n - 1) * 2 + 1], hx, hz, u, y(n - 1)); else this.seg(n - 1, NaN, 0, NaN, 0, u); }
     const g = this.mesh.geometry;
     // Preserve pending changes when several simulation updates precede a draw.
     if (n) for (const key of ['position', 'uv']) {
@@ -541,6 +554,7 @@ export class WallTrail {
       attr.addUpdateRange(start, n * stride - start);
       attr.needsUpdate = true;
     }
+    this.mat.uniforms.uLength.value = u;
     g.setDrawRange(0, n * 18); this.mat.uniforms.uTime.value = t;
   }
 }

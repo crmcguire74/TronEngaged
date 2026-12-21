@@ -1,3 +1,4 @@
+import { district, discRotors } from '../../engine/architecture';
 import { courtFrame, glassDeck, sideGlass } from './glassCourt';
 import { grandstand } from '../../engine/grandstand';
 import { meridianVault, vaultDeck } from './meridian';
@@ -176,6 +177,10 @@ export class DiscSession extends BaseSession {
     if (tier.modifiers.includes('siege')) this.drawSiege = siegeView(W,tier.modifiers.includes('salvo') ? 2 : 1);
     this.sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(this.sky); this.timed.push(this.sky.material as THREE.ShaderMaterial);
     const L = lights(W, th, !A.districts && ctx.settings.quality === 'high' && !ctx.xr.presenting, 34); L.key.position.set(10, 34, 16);
+    const city = district(A.radius*2.35,th,tier.id,ctx.xr.presenting || ctx.settings.quality==='low');
+    W.add(city);
+    this.timed.push(city.material);
+    if (!A.districts) W.add(discRotors(A.radius,th.accent));
     if (A.districts) {
       this.floor = gridFloor(A.radius * 2.5, th, 4, { sky: this.sky, fade: 135, glow: .25 });
       W.add(this.floor, cityStreet(A, this.sim.cfg.seed, this.bv, this.timed));
