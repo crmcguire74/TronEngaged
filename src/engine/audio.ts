@@ -169,7 +169,13 @@ export class AudioEngine {
   /** One-shot effect by name; pass a position for spatialised playback. */
   sfx(name: string, pos?: Pos, k = 1) {
     if (!this.ctx || this.ctx.state !== 'running') return;
-    const now = this.ctx.currentTime, last = this.lastPlayed.get(name) ?? -1; if (now - last < (REPEAT_GAP[name] ?? 0.03) || this.live >= 28) return; this.lastPlayed.set(name, now);
+    // Reserve one slot for the player's crash voice during a crowded impact.
+    const localScream = name === 'scream' && !pos;
+    const cue = localScream ? 'player-scream' : name;
+    const now = this.ctx.currentTime;
+    const last = this.lastPlayed.get(cue) ?? -1;
+    if (now - last < (REPEAT_GAP[name] ?? .03) || this.live >= (localScream ? 29 : 28)) return;
+    this.lastPlayed.set(cue, now);
     const { node: d, t } = this.out(pos, 0.9); const r = 0.94 + Math.random() * 0.12;
     // a supplied recording (any of its numbered variants, picked at random) takes the place of the synthesised effect
     const own = this.variants[name.toLowerCase()], rec = own ? { gain: 0.75, layer: false } : SFX_SAMPLE[name], smp = rec && this.source(own ? own[Math.floor(Math.random() * own.length)] : name);

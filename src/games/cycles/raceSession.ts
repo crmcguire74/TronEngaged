@@ -275,13 +275,36 @@ export class RaceSession extends BaseSession {
       case 'finish': if (!mine) hud.toast(`RIVAL FINISHED — P${e.place}`, 'warn'); break;
       case 'eliminated': vfx.shatter(e.x, e.y, e.z, col, 100, 1.3); audio.sfx('shatter', mine ? undefined : e); this.cv[e.id - 1].root.visible = false; if (!mine && e.rail) { hud.toast('RIVAL OFF THE ROAD', 'score'); audio.cheer(0.9); } else if (!mine && e.wall) { hud.toast(e.by === this.sim.player.id ? 'RIVAL DESTROYED ON YOUR WALL' : 'RIVAL DESTROYED', e.by === this.sim.player.id ? 'score' : 'warn'); if (e.by === this.sim.player.id) audio.cheer(1); } else if (!mine) { hud.toast(`RIDER CUT — ${e.left} LEFT`, 'warn'); if (e.left === 2) audio.say('Final runner remaining.'); } break;
       case 'takedown': {
-        // a rival derezzes on your wall (or off the road): big, unmissable, and counted
-        const v = this.cv[e.id - 1], mineKill = e.by === this.sim.player.id && !mine; v.root.visible = false; this.tails[e.id - 1].mesh.visible = false;
-        if (!mine || !(this.xr ? this.vrFirst : this.cockpit)) {
+        const v = this.cv[e.id - 1];
+        const mineKill = e.by === this.sim.player.id && !mine;
+        const hitWall = e.cause === 'wall';
+        const ownCockpit = mine && (this.xr ? this.vrFirst : this.cockpit);
+        v.root.visible = false;
+        this.tails[e.id - 1].mesh.visible = false;
+        if (hitWall) audio.sfx('scream', mine ? undefined : e);
+        if (hitWall && ownCockpit) {
+          // Keep the voxels ahead of the nose and skip the close-range flash.
+          const heading = this.sim.player.h;
+          const x = Math.sin(heading), z = Math.cos(heading);
+          vfx.derez(e.x + x * 3.3, e.y, e.z + z * 3.3, col, {
+            height: .95, count: 200, power: 3.2, dir: { x: x * 1.6, z: z * 1.6 },
+            floorR: this.sim.track.width / 2, cubesOnly: true,
+          });
+          engine.pulseDerez();
+        } else if (!ownCockpit) {
           vfx.derez(e.x, e.y, e.z, col, { height: 1.5, count: mine ? 420 : 260, power: mine ? 11 : 9, floorR: this.sim.track.width / 2, big: mineKill || mine });
         }
-        if (mine) { engine.hurt(1); audio.sfx('grunt'); hud.banner('DEREZZED', 'You rode into a light wall — re-forming', 1500); audio.say('Derezzed.'); xr.pulse('both', 1, 400); input.rumble(1, 1, 450); }
-        else if (e.cause === 'wall' && e.by !== this.sim.player.id && this.sim.racers[e.id - 1].progress > this.sim.player.progress - 3) hud.toast('RIVAL DEREZZED', 'info'); audio.sfx('shatter', e); audio.sfx('explosion', e);
+        if (mine) {
+          engine.hurt(1);
+          if (!hitWall) audio.sfx('grunt');
+          hud.banner('DEREZZED', hitWall ? 'You rode into a light wall — re-forming' : 'Re-forming', 1500);
+          xr.pulse('both', 1, 400);
+          input.rumble(1, 1, 450);
+        } else if (hitWall && !mineKill && this.sim.racers[e.id - 1].progress > this.sim.player.progress - 3) {
+          hud.toast('RIVAL DEREZZED', 'info');
+        }
+        audio.sfx('shatter', e);
+        if (!ownCockpit) audio.sfx('explosion', e);
         // a takedown mid-race never takes the camera: the player is still steering at speed. It gets a short, light
         // slow-down (control stays usable) on top of the banner, sound and rumble below.
         if (mineKill) this.slowmo(0.55, 0.6);

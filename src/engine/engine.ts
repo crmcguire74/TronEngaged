@@ -9,6 +9,7 @@ import { gridEnvironment } from './env';
 import type { Settings } from '../persistence/store';
 
 export const FIXED_DT = 1 / 120;
+const DEREZ_PULSE_DURATION = .8;
 const QUALITY = { low: { dpr: 1, bloom: false, shadows: false }, medium: { dpr: 1.5, bloom: true, shadows: false }, high: { dpr: 2, bloom: true, shadows: true } };
 
 /** Owns the renderer, the persistent camera rig and the desktop post chain. VR renders directly (no composer). */
@@ -21,7 +22,7 @@ export class Engine {
   /** Full-screen fade used for comfort transitions (works in VR: it is a mesh on the camera). */
   private fadeMesh: THREE.Mesh; fade = 0; fadeTarget = 0; fadeSpeed = 3;
   private vignette: THREE.Mesh; vignetteAmount = 0;
-  /** 0..1: the view breaks up into squares of light that wink out. Works in VR (it is a mesh on the camera). */ derez = 0; derezTarget = 0; derezSpeed = 2; private derezMesh: THREE.Mesh;
+  /** 0..1: the view breaks up into squares of light that wink out. Works in VR (it is a mesh on the camera). */ derez = 0; derezTarget = 0; derezSpeed = 2; private derezMesh: THREE.Mesh; private derezPulse = 0;
   /** Eye position at the last render, for distance LODs (one frame stale, which nothing can see). */ readonly viewPos = new THREE.Vector3();
   /** Multiplies every LOD distance: below 1 pulls detail in sooner. Lowered by the frame-time governor under load. */ lodScale = 1;
   /** Damage flash: a red glow round the edge of the view, heaviest on the side the hit came from. A mesh on the camera, so it shows in a headset. */
@@ -45,15 +46,16 @@ export class Engine {
       fragmentShader: 'uniform float uAmt; varying vec3 vP; void main(){ vec3 d = normalize(vP); float a = acos(clamp(-d.z,-1.0,1.0)); float edge = mix(1.25, 0.5, uAmt); gl_FragColor = vec4(0.0,0.0,0.0, smoothstep(edge, edge + 0.28, a) * step(0.001, uAmt)); }' });
     this.vignette = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 16), vg); this.vignette.renderOrder = 9999; this.vignette.frustumCulled = false; this.vignette.visible = false; this.camera.add(this.vignette);
 
-    const dz = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { uAmt: { value: 0 }, uTime: { value: 0 } },
+    const dz = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { uAmt: { value: 0 }, uTime: { value: 0 }, uSteady: { value: 0 } },
       vertexShader: angularOverlay,
-      fragmentShader: `uniform float uAmt, uTime; varying vec3 vP;
+      fragmentShader: `uniform float uAmt, uTime, uSteady; varying vec3 vP;
         float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         void main(){ vec3 d = normalize(vP); vec2 uv = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0))) * 24.0; vec2 c = floor(uv), f = abs(fract(uv) - 0.5); float n = h(c);
-          float k = uAmt * 1.2 - n; float on = step(0.0, k); float sq = smoothstep(0.5, 0.42, max(f.x, f.y));
+          float k = uAmt * 1.2 - n; float on = mix(step(0.0, k), smoothstep(0.0, 0.1, k), uSteady); float sq = 1.0 - smoothstep(0.42, 0.5, max(f.x, f.y));
           float fresh = 1.0 - smoothstep(0.0, 0.16, k); // a cell flares as it switches, then goes dark
-          vec3 col = mix(vec3(0.0), vec3(0.45, 0.95, 1.0) * (1.4 + 0.6 * sin(uTime * 40.0 + n * 50.0)), fresh);
-          gl_FragColor = vec4(col, on * sq * mix(0.92, 1.0, fresh)); }` });
+          float glow = mix(1.4 + 0.6 * sin(uTime * 40.0 + n * 50.0), 0.64, uSteady);
+          vec3 col = vec3(0.45, 0.95, 1.0) * glow * fresh;
+          gl_FragColor = vec4(col, on * sq * mix(mix(0.92, 1.0, fresh), 0.64, uSteady)); }` });
     this.derezMesh = new THREE.Mesh(new THREE.SphereGeometry(0.29, 24, 16), dz); this.derezMesh.renderOrder = 9998; this.derezMesh.frustumCulled = false; this.derezMesh.visible = false; this.camera.add(this.derezMesh);
 
     const hm = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { uAmt: { value: 0 }, uDir: { value: new THREE.Vector3() } },
@@ -110,12 +112,15 @@ export class Engine {
   /** Swaps the world group, disposing GPU resources of the previous scene so tier changes do not leak. */
   setWorld(g: THREE.Group) {
     const old = this.world; this.scene.remove(old); disposeTree(old);
+    this.derezPulse = 0;
     this.world = g; this.scene.add(g); this.scene.fog = null;
   }
   /** Camera shake: hits stack, but only to a ceiling, so a run of contacts reads as a jolt and never as a blur. */
   addShake(v: number) { if (!this.reducedMotion && !this.renderer.xr.isPresenting) this.shake = Math.min(0.75, this.shake + v * 0.7); }
   fadeTo(v: number, speed = 3) { this.fadeTarget = v; this.fadeSpeed = speed; }
   derezTo(v: number, speed = 2) { this.derezTarget = v; this.derezSpeed = speed; }
+  /** Brief, non-strobing breakup of the cockpit view without moving the camera. */
+  pulseDerez() { this.derezPulse = DEREZ_PULSE_DURATION; }
   /**
    * Shows a hit on the player. `from` is the world point (or direction) the hit came from; without it the whole edge
    * flashes. Strength 0..1. Honours reduced flashes.
@@ -133,7 +138,14 @@ export class Engine {
     this.fade += Math.sign(this.fadeTarget - this.fade) * Math.min(Math.abs(this.fadeTarget - this.fade), dt * this.fadeSpeed);
     (this.fadeMesh.material as THREE.MeshBasicMaterial).opacity = this.fade; this.fadeMesh.visible = this.fade > 0.003;
     this.derez += Math.sign(this.derezTarget - this.derez) * Math.min(Math.abs(this.derezTarget - this.derez), dt * this.derezSpeed);
-    const du = (this.derezMesh.material as THREE.ShaderMaterial).uniforms; du.uAmt.value = this.derez; du.uTime.value = this.elapsed; this.derezMesh.visible = this.derez > 0.004;
+    this.derezPulse = Math.max(0, this.derezPulse - dt);
+    const remaining = this.derezPulse / DEREZ_PULSE_DURATION;
+    const pulse = Math.min(1, 7 * (1 - remaining)) * remaining * (this.reducedFlashes ? .29 : .62);
+    const du = (this.derezMesh.material as THREE.ShaderMaterial).uniforms;
+    du.uAmt.value = Math.max(this.derez, pulse);
+    du.uTime.value = this.elapsed;
+    du.uSteady.value = pulse > 0 || this.reducedFlashes ? 1 : 0;
+    this.derezMesh.visible = du.uAmt.value > .004;
     this.hurtAmt = Math.max(0, this.hurtAmt - dt * 2.2); const hu = (this.hurtMesh.material as THREE.ShaderMaterial).uniforms; hu.uAmt.value = this.hurtAmt; hu.uDir.value.copy(this.hurtDir); this.hurtMesh.visible = this.hurtAmt > 0.01;
     const xr = this.renderer.xr.isPresenting;
     (this.vignette.material as THREE.ShaderMaterial).uniforms.uAmt.value = xr ? this.vignetteAmount : 0; this.vignette.visible = xr && this.vignetteAmount > 0.01;

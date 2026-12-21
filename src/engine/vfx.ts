@@ -64,7 +64,7 @@ export class Vfx {
    * The kill: a body breaks into solid cubes that blast outward along `dir`, rattle across the deck, then lift back up a
    * pillar of light, with staggered shockwaves and embers. `floorR` is how far the deck reaches before cubes fall away.
    */
-  derez(x: number, y: number, z: number, color: number, o: { height?: number; dir?: { x: number; z: number }; count?: number; power?: number; floorR?: number; big?: boolean; inner?: number } = {}) {
+  derez(x: number, y: number, z: number, color: number, o: { height?: number; dir?: { x: number; z: number }; count?: number; power?: number; floorR?: number; big?: boolean; inner?: number; cubesOnly?: boolean } = {}) {
     const h = o.height ?? 1.8, n = Math.min(Math.round((o.count ?? 220) * (0.4 + 0.6 * this.density)), MAX_CUBES), pw = o.power ?? 7, big = !!o.big, dx = o.dir?.x ?? 0, dz = o.dir?.z ?? 0, hot = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.75), dim = new THREE.Color(color).multiplyScalar(0.5); this.c.setHex(color);
     for (let i = 0; i < n; i++) {
       const k = this.cNext; this.cNext = (this.cNext + 1) % MAX_CUBES; const up = Math.random(), a = Math.random() * 6.283, body = 0.12 + 0.2 * Math.sin(Math.PI * Math.min(1, up * 1.15)), r = (o.inner ?? 0) + body * Math.sqrt(Math.random());
@@ -78,6 +78,7 @@ export class Vfx {
     }
     this.cubes.visible = true;
     this.cubes.instanceColor!.needsUpdate = true;
+    if (o.cubesOnly) return;
     // glassy slivers and sparks ride out with the cubes
     for (let i = 0; i < (big ? 90 : 45); i++) {
       const k = this.sNext; this.sNext = (this.sNext + 1) % MAX_SHARDS; const a = Math.random() * 6.283, sp = pw * (0.5 + Math.random());
