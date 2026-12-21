@@ -1,3 +1,5 @@
+import { meridianVault, vaultDeck } from './meridian';
+import { siegeView } from './siegeView';
 import { deckFace, deckTier } from './deck';
 import { skyline } from '../../engine/skyline';
 import { helm } from '../../engine/regalia';
@@ -156,13 +158,17 @@ export class DiscSession extends BaseSession {
   private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private camPos = new THREE.Vector3(); private camLook = new THREE.Vector3();
   private hopFade = false; private offset = new THREE.Vector3(); private recentred = false; private vrDisc: THREE.Object3D | null = null; private introDone = false; private bossName = ''; private totalEnemies: number; private interfere = false; private lastHp: number; private early: boolean; private threw = false; private shielded = false; private drawT = 9; private called = false; private eye = new THREE.Vector3(); private arrows: THREE.Mesh[] = []; private slowT = 0; private slowDur = 1; private slowMin = 1; private tickAt = 0;
 
+  private drawSiege?: ReturnType<typeof siegeView>;
   static assets(tier: TierDefinition, skin: string): string[] { return ['char:' + skin, 'char:ivory', 'char:crimson', 'lodchar:ivory', 'lodchar:crimson', 'disc:azure', 'disc:ivory', 'disc:crimson', 'disc:identity', 'sword', 'hands', 'drone']; }
 
   constructor(ctx: Ctx, tier: TierDefinition, diff: DifficultyId, seedSalt = 0) {
     super(ctx, tier, diff);
     this.sim = new DiscSim(buildDiscConfig(tier, diff, seedSalt)); this.th = theme(tier.environment);
+    const vault = tier.modifiers.includes('meridian');
+    if (vault) this.th = {...this.th,accent:0x87e4ff,accent2:0xff5927};
     this.totalEnemies = this.sim.enemiesRemaining(); this.lastHp = this.sim.player.hp; this.early = !tier.endless && tier.id <= 4; ctx.hud.vrMode = 'belt';
     const A = this.sim.cfg.arena, W = this.world, th = this.th, eng = ctx.engine;
+    if (tier.modifiers.includes('siege')) this.drawSiege = siegeView(W,tier.modifiers.includes('salvo') ? 2 : 1);
     this.sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(this.sky); this.timed.push(this.sky.material as THREE.ShaderMaterial);
     const L = lights(W, th, !A.districts && ctx.settings.quality === 'high' && !ctx.xr.presenting, 34); L.key.position.set(10, 34, 16);
     if (A.districts) {
@@ -176,10 +182,10 @@ export class DiscSession extends BaseSession {
       this.floor = gridFloor(440, th, 7, { sky: this.sky, fade: 205, glow: 0.12 }); this.floor.position.y = A.floor; W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
       // chamber: translucent hardlight walls on a structural frame — every ricochet surface is real, visible geometry
       const H = A.ceiling - A.floor, side = 2 * A.radius * Math.tan(Math.PI / A.sides), R = A.radius;
-      const frame = new THREE.Group(), m = hardlight(th.accent, 0.18, 1.2, 0.004);
+      const frame = new THREE.Group(), m = hardlight(this.th.accent, vault ? .095 : .18, 1.2, 0.004);
       this.wallMats.push(m); this.timed.push(m);
       const frameMat = new THREE.MeshStandardMaterial({ color: 0x070a11, roughness: 0.32, metalness: 0.85 });
-      const trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent).multiplyScalar(1.8) });
+      const trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.th.accent).multiplyScalar(1.8) });
       for (let i = 0; i < A.sides; i++) {
         const a = ((i + 0.5) / A.sides) * Math.PI * 2;
         const wall = new THREE.Mesh(new THREE.PlaneGeometry(side, H), m); wall.position.set(Math.cos(a) * R, A.floor + H / 2, Math.sin(a) * R); wall.lookAt(0, wall.position.y, 0); frame.add(wall);
@@ -192,18 +198,25 @@ export class DiscSession extends BaseSession {
         }
         for (const [y, t] of [[A.floor + 0.2, 0.3], [-1.5, 0.1]] as const) { const beam = new THREE.Mesh(new THREE.BoxGeometry(side + 0.6, t, 0.5), y === -1.5 ? trim : frameMat); beam.position.set(Math.cos(a) * (R + 0.2), y, Math.sin(a) * (R + 0.2)); beam.lookAt(0, y, 0); frame.add(beam); }
       }
-      // ceiling halo and light shafts
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(R * 0.55, 0.22, 8, A.sides * 8), trim); halo.rotation.x = Math.PI / 2; halo.position.y = A.ceiling - 0.6; frame.add(halo);
-      const halo2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.2, 0.12, 8, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.6) })); halo2.rotation.x = Math.PI / 2; halo2.position.y = A.ceiling - 0.4; frame.add(halo2);
-      W.add(mergeStatic(frame),skyline(venueFor(tier),R*1.95));
-      this.crowd = new Crowd(R + 7, -4, 2, 75, th, A.sides); W.add(this.crowd.mesh);
-      // broadcast drones circle just outside the hardlight walls, lenses on the player
-      this.drones = new Drones(ctx.assets, ctx.xr.presenting || ctx.settings.quality === 'low' ? 0 : 2, th.accent, 1.1); W.add(this.drones.group);
-      // platforms: supplied pedestal model sized to each analytic collision disc
+      if (vault) {
+        const {hall,crowd}=meridianVault(A);
+        W.add(mergeStatic(frame),hall);
+        this.timed.push(crowd);
+      } else {
+        // ceiling halo and light shafts
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(R * 0.55, 0.22, 8, A.sides * 8), trim); halo.rotation.x = Math.PI / 2; halo.position.y = A.ceiling - 0.6; frame.add(halo);
+        const halo2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.2, 0.12, 8, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.6) })); halo2.rotation.x = Math.PI / 2; halo2.position.y = A.ceiling - 0.4; frame.add(halo2);
+        W.add(mergeStatic(frame),skyline(venueFor(tier),R*1.95));
+        this.crowd = new Crowd(R + 7, -4, 2, 75, th, A.sides); W.add(this.crowd.mesh);
+        // broadcast drones circle just outside the hardlight walls, lenses on the player
+        this.drones = new Drones(ctx.assets, ctx.xr.presenting || ctx.settings.quality === 'low' ? 0 : 2, th.accent, 1.1); W.add(this.drones.group);
+      }
+      // Each playable surface follows the corresponding collision disc.
       this.sim.platforms.forEach((p) => {
         const root = new THREE.Group(); const col = p.side === 0 ? ION : th.accent2 === ION ? 0xff8a3c : th.accent2;
         // wide arenas stand on hexagonal slabs, not the round pedestals: a different place, not a bigger copy of the same one
-        if (p.r > 8) root.add(hexDeck(p.r, p.side === 0 ? ION : th.accent2));
+        if (vault) root.add(vaultDeck(p.r,col));
+        else if (p.r > 8) root.add(hexDeck(p.r, p.side === 0 ? ION : th.accent2));
         else {
           // Stepped, solid decks with a recessed light band and a polished playing surface.
           const shell = new THREE.Group();
@@ -245,14 +258,14 @@ export class DiscSession extends BaseSession {
     this.vrDisc = fitDisc(ctx.assets.instance(ctx.assets.has(equipped) ? equipped : 'disc:azure').root); this.vrDisc.visible = false; this.vrDisc.userData.shared = true;
     this.hands = new DiscHands(ctx.assets, ctx.settings.disc);
     W.add(this.hands.root);
-    this.ambient = new Ambient(th, { cx: 0, cz: 0, groundY: A.floor, rMin: 55, rMax: 150, hMin: 25, hMax: 70, seed: tier.id * 37, xr: ctx.xr.presenting, quality: ctx.settings.quality }); W.add(this.ambient.group);
+    if (!vault) { this.ambient = new Ambient(th, { cx: 0, cz: 0, groundY: A.floor, rMin: 55, rMax: 150, hMin: 25, hMax: 70, seed: tier.id * 37, xr: ctx.xr.presenting, quality: ctx.settings.quality }); W.add(this.ambient.group); }
     W.add(ctx.vfx.group); ctx.vfx.clear();
     eng.setWorld(W);
-    eng.scene.fog = new THREE.FogExp2(th.fog, th.fogDensity);
+    eng.scene.fog = vault ? new THREE.FogExp2(0x081322,.012) : new THREE.FogExp2(th.fog, th.fogDensity);
     ctx.hud.show('discs'); ctx.input.setPointerLock(true);
     ctx.audio.playMusic(tier.boss ? 'boss' : 'discs'); ctx.audio.ambience(tier.environment); ctx.audio.intensity = 0.3; ctx.audio.setCrowdBed(A.districts ? 0 : 0.015);
     this.introDur = tier.boss ? 5.5 : 4.2; this.outroDur = tier.boss ? 4.2 : 3.2;
-    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}`, tier.brief, this.introDur * 1000 - 400); if (tier.boss) ctx.audio.say('Warning. Prime opponent detected.'); if (tier.boss) setTimeout(() => ctx.audio.vo('final_round'), 1400);
+    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}`, vault ? 'MERIDIAN VAULT  /  '+tier.brief : tier.brief, this.introDur * 1000 - 400); if (tier.boss) ctx.audio.say('Warning. Prime opponent detected.'); if (tier.boss) setTimeout(() => ctx.audio.vo('final_round'), 1400);
     if (tier.boss) ctx.audio.sfx('boss');
     this.view(0, 1, ctx.input.actions);
   }
@@ -276,9 +289,23 @@ export class DiscSession extends BaseSession {
       const g = new THREE.Group(); const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.75), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff5533).multiplyScalar(2) }));
       const shell = new THREE.Mesh(new THREE.OctahedronGeometry(1.15), new THREE.MeshBasicMaterial({ color: 0xffd0a0, wireframe: true, transparent: true, opacity: 0.8 })); g.add(core, shell); obj = g;
     } else {
-      const col = d.hp > 0 ? 0xffb62e : d.orbit ? this.th.accent2 : 0xbfe9ff; const mat = hardlight(col, d.hp > 0 ? 0.5 : 0.3, 1.5, 0.035); this.timed.push(mat);
+      const col = d.lift ? 0xff3920 : d.hp > 0 ? 0xffb62e : d.orbit ? this.th.accent2 : 0xbfe9ff; const mat = hardlight(col, d.hp > 0 ? 0.5 : 0.3, 1.5, 0.035); this.timed.push(mat);
       const g = new THREE.Group(); const m = new THREE.Mesh(new THREE.BoxGeometry(d.hx * 2, d.hy * 2, d.hz * 2), mat); g.add(m);
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6) })); g.add(edges); obj = g;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6) })); g.add(edges);
+      if (d.lift) {
+        const ribs = new THREE.Group();
+        const metal = new THREE.MeshStandardMaterial({color:0x1d2635,metalness:.7,roughness:.25});
+        for (const s of [-1,1]) {
+          const spar = new THREE.Mesh(new THREE.BoxGeometry(.2,2*d.hy,.52),metal);
+          spar.position.x=s*(d.hx-.1); ribs.add(spar);
+          for (let k=0;k<7;k++) {
+            const blade = new THREE.Mesh(new THREE.BoxGeometry(.48,.095,.5),metal);
+            blade.position.set(s*(d.hx-.3),k*.56-1.68,0); blade.rotation.z=s*.45; ribs.add(blade);
+          }
+        }
+        g.add(mergeStatic(ribs));
+      }
+      obj = g;
     }
     obj.position.set(b.x, b.y, b.z); obj.rotation.y = b.yaw; this.world.add(obj); this.bv[i] = obj;
   }
@@ -318,7 +345,7 @@ export class DiscSession extends BaseSession {
     for (const id of f.discIds) this.addDisc(id, f);
   }
   // ---------------------------------------------------------------- core breach and power nodes
-  private seenNode = false; private fallFrom = new THREE.Vector3(); /** >0 while the player is falling: seconds since they went over the edge */ private fallCam = 0; private hands: DiscHands; private beams: BeamView | null = null; private seenCut = false; private locked = new Set<number>(); private ambient!: Ambient;
+  private seenNode = false; private fallFrom = new THREE.Vector3(); /** >0 while the player is falling: seconds since they went over the edge */ private fallCam = 0; private hands: DiscHands; private beams: BeamView | null = null; private seenCut = false; private locked = new Set<number>(); private ambient?: Ambient;
   private coreV: { root: THREE.Group; shell: THREE.Group; core: THREE.Mesh; coreMat: THREE.MeshBasicMaterial; halo: THREE.Mesh; pips: THREE.MeshBasicMaterial[] } | null = null;
   private nodeV = new Map<number, { g: THREE.Group; kind: string }>();
   /**
@@ -372,7 +399,10 @@ export class DiscSession extends BaseSession {
     // yours keeps the supplied model and a cool blue trail; a rival's is a red serrated ring with a cross-shaped trail and a bracket that faces you
     let model: THREE.Object3D, rim: THREE.MeshBasicMaterial | null = null, mark: THREE.Sprite | null = null, rise: Ribbon | null = null;
     if (hostile) { const h = hostileDisc(discForm(this.tier.id, !!f.arch.boss)); model = h.group; rim = h.rim; mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: reticle(), color: HOSTILE, transparent: true, opacity: 0, depthWrite: false })); mark.renderOrder = 40; root.add(mark); rise = new Ribbon(color, 18, 0.5, true, 0.25); }
-    else {
+    else if (d.temp) {
+      // Split grants two narrow shards. Only the centre projectile carries the equipped model.
+      model = new THREE.Mesh(new THREE.OctahedronGeometry(.115), new THREE.MeshBasicMaterial({color:0x69ffbd}));
+    } else {
       // the player throws whichever disc is equipped; rivals keep their own kind
       const key = 'disc:' + (f.isPlayer ? this.ctx.settings.disc || d.kind : d.kind);
       model = fitDisc(this.ctx.assets.instance(this.ctx.assets.has(key) ? key : 'disc:' + d.kind).root);
@@ -515,6 +545,11 @@ export class DiscSession extends BaseSession {
       this.v2.set(f.x - xr.aimOrigin.x, f.y + 1.15 - xr.aimOrigin.y, f.z - xr.aimOrigin.z).normalize(); const k = Math.acos(clamp(dir.dot(this.v2), -1, 1));
       if (k < angle) { angle = k; to.copy(this.v2); }
     }
+    for (const d of this.sim.drones) {
+      this.v2.set(d.x-xr.aimOrigin.x,d.y-xr.aimOrigin.y,d.z-xr.aimOrigin.z).normalize();
+      const k=Math.acos(clamp(dir.dot(this.v2),-1,1));
+      if (k < angle && k < FULL) { angle=k; to.copy(this.v2); }
+    }
     const help = angle <= FULL ? 0.85 : angle >= EDGE ? 0 : 0.85 * (1 - (angle - FULL) / (EDGE - FULL));
     if (help > 0) dir.lerp(to, help).normalize();
     this.aimPower = speed > 1 ? clamp(0.82 + speed * 0.09, 0.82, 1.3) : 1;
@@ -535,8 +570,8 @@ export class DiscSession extends BaseSession {
     switch (e.type) {
       case 'spawn': if (f && !this.fv.has(f.id)) { this.addFighter(f); const nv = this.fv.get(f.id)!; nv.late = true; nv.reveal.value = f.y - 0.2; audio.sfx('spawn', pos); if (e.summoned) this.totalEnemies++; } break;
       case 'ready': if (mine) { this.threw = true; audio.sfx('ready'); xr.pulse(xr.dominant, 0.2, 30); } break;
-      case 'tell': if (f?.kind === 'specter') hud.toast('SPECTER · FAN INCOMING', 'warn'); if (v) { v.tell.visible = true; v.tellT = 0; v.tellDur = e.dur; (v.tell.material as THREE.MeshBasicMaterial).color.setHex(e.homing ? HOMING : HOSTILE); audio.sfx(e.homing ? 'tellHoming' : 'tell', pos, e.dur / 0.6); } break;
-      case 'throw': { if (v) { v.throwT = 0.45; v.tell.visible = false; } audio.sfx(e.weapon === 'lance' ? 'lanceFire' : e.weapon === 'arc' ? 'arcBlade' : 'throw', pos); if (e.weapon && e.weapon !== 'disc') audio.sfx('throw', pos, 0.5); if (mine) { xr.pulse(xr.dominant, 0.7, 60); input.rumble(0.3, 0.6, 80); this.drawT = 0; } const dvv = this.dv.get(e.disc); if (dvv) { dvv.ribbon.reset(e.x, e.y, e.z); dvv.rise?.reset(e.x, e.y, e.z); const hc = e.homing ? HOMING : dvv.color; dvv.ribbon.setColor(hc); dvv.rise?.setColor(hc); } break; }
+      case 'tell': if (f?.kind === 'siphon') hud.toast('SIPHON · PARRY OR DODGE','warn'); if (f?.kind === 'specter') hud.toast('SPECTER · FAN INCOMING', 'warn'); if (v) { v.tell.visible = true; v.tellT = 0; v.tellDur = e.dur; (v.tell.material as THREE.MeshBasicMaterial).color.setHex(e.homing ? HOMING : HOSTILE); audio.sfx(e.homing ? 'tellHoming' : 'tell', pos, e.dur / 0.6); } break;
+      case 'throw': { if (v) { v.throwT = 0.45; v.tell.visible = false; } audio.sfx(e.weapon === 'lance' ? 'lanceFire' : e.weapon === 'arc' ? 'arcBlade' : 'throw', pos); if (e.weapon && e.weapon !== 'disc') audio.sfx('throw', pos, 0.5); if (mine) { xr.pulse(xr.dominant, 0.7, 60); input.rumble(0.3, 0.6, 80); this.drawT = 0; } const dvv = this.dv.get(e.disc); if (dvv) { dvv.ribbon.reset(e.x, e.y, e.z); dvv.rise?.reset(e.x, e.y, e.z); const hc = mine && e.weapon === 'lance' ? 0x79ffcd : e.homing ? mine ? AMP : HOMING : dvv.color; dvv.ribbon.setColor(hc); dvv.rise?.setColor(hc); } break; }
       case 'bounce': audio.sfx('ricochet', e, e.kind === 'barrier' ? 1.3 : e.kind === 'platform' ? 0.8 : 1); vfx.sparks(e.x, e.y, e.z, this.dv.get(e.disc)?.color ?? ION, 18, 8, 0.4, e); vfx.ring(e.x + e.nx * 0.05, e.y + e.ny * 0.05, e.z + e.nz * 0.05, this.th.accent, 0.2, 2.2, 0.4, e); for (const m of this.wallMats) m.uniforms.uFlash.value = Math.max(m.uniforms.uFlash.value, e.kind === 'wall' ? 0.05 : 0); break;
       case 'catch': if (mine) { audio.sfx('catch'); xr.pulse(xr.dominant, 0.5, 50); input.rumble(0.2, 0.4, 60); } break;
       case 'recall': if (mine) audio.sfx('recall'); break;
@@ -578,6 +613,17 @@ export class DiscSession extends BaseSession {
           vfx.sparks(lerp(e.x,e.tx,u),lerp(e.y,e.ty,u),lerp(e.z,e.tz,u),0x81ffe8,3,1,.23);
         }
         hud.toast('ARC LINK · SECOND TARGET','good'); audio.sfx('power'); break;
+      case 'targeted':
+        audio.sfx('warn',e); xr.pulse('both',.25,70); break;
+      case 'strike':
+        vfx.ring(e.x,e.y+.12,e.z,HOSTILE,.15,e.radius,.26);
+        vfx.sparks(e.x,e.y+.1,e.z,HOSTILE,26,6,.45);
+        audio.sfx('explosion',e); break;
+      case 'intercept':
+        vfx.shatter(e.x,e.y,e.z,HOSTILE,36,.7);
+        hud.toast('INTERCEPT +150 · RAIL SHOT READY','good'); audio.sfx('ready'); break;
+      case 'drain': hud.toast('SIPHON DRAIN · PARRY OR DODGE','warn'); audio.sfx('shieldBreak',e); break;
+      case 'siphonStun': hud.toast('SIPHON STUNNED · STRIKE NOW','good'); break;
       case 'echoReady': hud.toast('ECHO ARMED · NEXT THROW SEEKS', 'good'); audio.sfx('ready'); break;
       case 'split': { for (const id of e.discs) {
         if (!f || this.dv.has(id)) continue;
@@ -585,7 +631,7 @@ export class DiscSession extends BaseSession {
         const view=this.dv.get(id);
         view?.ribbon.reset(e.x,e.y,e.z);
         view?.rise?.reset(e.x,e.y,e.z);
-      } hud.toast(!mine ? 'SPECTER FAN' : e.echo ? 'ECHO RELEASED' : 'SPLIT THROW', mine ? 'good' : 'warn'); audio.sfx('throw', pos); break; }
+      } hud.toast(!mine ? 'SPECTER FAN' : 'SPLIT · TWO SHARDS', mine ? 'good' : 'warn'); audio.sfx('throw', pos); break; }
       case 'discGone': { const v = this.dv.get(e.disc); if (v && !this.sim.disc(e.disc)) { v.root.visible = v.ribbon.mesh.visible = false;
         if (v.rise) v.rise.mesh.visible = false;
         this.spareBlades.push(v); this.dv.delete(e.disc); vfx.sparks(e.x ?? 0, e.y ?? 0, e.z ?? 0, ION, 14, 5, 0.35); } break; }
@@ -632,12 +678,13 @@ export class DiscSession extends BaseSession {
 
   // ------------------------------------------------------------ presentation
   protected view(dt: number, alpha: number, a: Actions) {
+    this.drawSiege?.(this.sim.drones,this.sim.time);
     this.animateObjectives(dt, a); this.beams?.update(this.sim.discs, this.sim.time);
     const { engine, hud, audio, vfx, xr } = this.ctx, sim = this.sim, P = sim.player, t = engine.elapsed, cam = engine.camera;
     if (!this.xr && a.camera && this.phase === 'play') this.ctx.settings.discCamera = this.ctx.settings.discCamera === 'first' ? 'chase' : 'first';
     const first = !this.xr && this.ctx.settings.discCamera === 'first' && this.phase !== 'intro' && this.phase !== 'outro' && !P.falling;
     this.hands.root.visible = first;
-    this.ambient.update(t, this.phase === 'play' ? clamp(0.35 + this.sim.activeAttackers() * 0.2 + (this.sim.rally - 1), 0, 1) : 0.2);
+    this.ambient?.update(t, this.phase === 'play' ? clamp(0.35 + this.sim.activeAttackers() * 0.2 + (this.sim.rally - 1), 0, 1) : 0.2);
     for (const m of this.timed) { m.uniforms.uTime.value = t; if (m.uniforms.uFlash) m.uniforms.uFlash.value *= Math.exp(-6 * dt); }
     if (this.slowT > 0) { this.slowT -= dt; const k = clamp(1 - this.slowT / this.slowDur, 0, 1); this.timeScale = this.slowT <= 0 ? 1 : lerp(this.slowMin, 1, smooth(clamp((k - 0.45) / 0.55, 0, 1))); if (this.slowT <= 0) this.slowMin = 1; }
     this.crowd?.update(dt, t); this.drones?.orbit(dt, 0, 4, 0, sim.cfg.arena.radius + 3.5, this.look.set(P.x, P.y + 1.2, P.z)); vfx.update(dt); if (!this.xr && this.vrDisc) this.vrDisc.visible = false;
@@ -730,14 +777,18 @@ export class DiscSession extends BaseSession {
       // The shader halo is larger than the disc. Keep the near hand path free
       // of overlapping bright rings, including the return and redraw.
       const ownXR = this.xr && !v.hostile;
-      v.glow.visible = !ownXR;
-      v.root.visible = fly; v.ribbon.mesh.visible = fly && (!ownXR || (d.age > .09 && d.state === 'flying')); if (v.rise) v.rise.mesh.visible = fly; if (!fly) { v.shown = 0; continue; }
+      v.glow.visible = !ownXR && (v.hostile || !d.temp);
+      const launched = !ownXR || !d.temp || d.age > .06;
+      v.root.visible = fly && launched; v.ribbon.mesh.visible = fly && (!ownXR || (d.age > .09 && d.state === 'flying')); if (v.rise) v.rise.mesh.visible = fly; if (!fly) { v.shown = 0; continue; }
       // show the body that matches what was actually thrown
       if (v.lance || v.arc) { const w = d.weapon ?? 'disc'; v.model.visible = w === 'disc'; if (v.lance) v.lance.visible = w === 'lance'; if (v.arc) v.arc.visible = w === 'arc'; }
       const x = lerp(d.px, d.x, alpha), y = lerp(d.py, d.y, alpha), z = lerp(d.pz, d.z, alpha);
       // Entering or leaving XR during a round must not retain the spectator-size disc.
       if (!v.hostile) v.model.scale.setScalar(this.xr ? 1 : .51 / .28);
-      v.root.position.set(x, y, z); v.model.rotation.y = t * (v.hostile ? 22 : 30);
+      v.root.position.set(x, y, z); if (d.temp && !v.hostile) {
+        v.model.rotation.y = Math.atan2(d.vx,d.vz);
+        v.model.scale.set(.65,.65,2.2);
+      } else v.model.rotation.y = t * (v.hostile ? 22 : 30);
       if (v.ribbon.mesh.visible) v.ribbon.push(x, y, z);
       else if (d.state === 'flying') v.ribbon.reset(x,y,z);
       v.rise?.push(x, y, z);
@@ -809,7 +860,12 @@ export class DiscSession extends BaseSession {
     // coaching for the opening tiers: the goal, then each core control until it has been used
     const dev = a.device; hud.menuHint = ctl(dev, 'ESC — MENU · C — VIEW', 'START — MENU', `HOLD ${xr.labels.menu} — MENU / EXIT`);
     const failing = this.phase === 'play' && sim.platforms[P.platform]?.state === 'warn' && !P.hop;
+    const danger = sim.drones.length && sim.drones.find(o=>Math.hypot(P.x-o.tx,P.z-o.tz)<o.radius);
+    const strike = danger && this.phase==='play' ? 'MOVE OR INTERCEPT · '+(danger.start+danger.duration-sim.time).toFixed(1)+'s' : '';
     if (failing) hud.coach('THIS PLATFORM IS ABOUT TO DROP — ' + ctl(dev, 'MOVE TOWARD ANOTHER AND PRESS SPACE', 'PUSH TOWARD ANOTHER AND PRESS A', 'LOOK AT ANOTHER AND PRESS ' + xr.labels.jump));
+    else if (this.phase === 'play' && sim.drones.length) {
+      hud.coach(strike ? null : 'CLEAR · SHOOT DRONE FOR RAIL');
+    }
     else if (this.phase === 'play' && sim.district) {
       const d = sim.district, heading = this.xr ? xr.headYaw() : this.yaw;
       const bearing = (x: number, z: number) => {
@@ -843,7 +899,7 @@ export class DiscSession extends BaseSession {
     const threats: { a: number; homing: boolean; near: number }[] = [], cy = this.xr ? xr.headYaw() : this.yaw;
     for (const d of sim.discs) if (d.state === 'flying' && d.team === 1) { const rx = P.x - d.x, rz = P.z - d.z, dist = Math.hypot(rx, rz), sp = Math.hypot(d.vx, d.vz) || 1; if ((d.vx * rx + d.vz * rz) / (sp * (dist || 1)) > 0.8 && dist < 40) threats.push({ a: Math.atan2(-rx, -rz) - cy, homing: d.homing > 0, near: clamp(1 - dist / 40, 0, 1) }); }
     let boss: any = null; for (const f of sim.fighters) if (f.arch.boss && f.alive) boss = { name: f.arch.boss.title, frac: f.hp / f.maxHp, phase: f.phase + 1, phases: f.arch.boss.phases.length, phaseName: f.arch.boss.phases[Math.max(0, f.phase)].name };
-    hud.update({ contract: this.contractRun.update(this.sim.stats), tier: this.tier, link: Math.ceil(Math.max(0,sim.linkUntil-sim.time)), echo: sim.echo, hp: P.hp, maxHp: P.maxHp, shield: P.shield, maxShield: P.maxShield, shieldLock: P.shieldLock > 0, shieldUp: P.shieldUp, discs: P.discIds.map((id) => sim.disc(id)!.state), enemies: sim.enemiesRemaining(), score: Math.round(sim.stats.score), combo: sim.combo, charge: P.winding ? clamp(P.wind / 0.5, 0, 1) : 0, interfere: this.interfere, threats, boss, locked: this.ctx.input.locked || this.xr || a.device === 'pad', phase: this.phase, street: sim.roam, wave: sim.cfg.waves.length > 1 ? `${sim.wave + 1}/${sim.cfg.waves.length}` : '' });
+    hud.update({ contract: this.contractRun.update(this.sim.stats), tier: this.tier, rail:sim.railReady, strike, link: Math.ceil(Math.max(0,sim.linkUntil-sim.time)), echo: sim.echo, hp: P.hp, maxHp: P.maxHp, shield: P.shield, maxShield: P.maxShield, shieldLock: P.shieldLock > 0, shieldUp: P.shieldUp, discs: P.discIds.map((id) => sim.disc(id)!.state), enemies: sim.enemiesRemaining(), score: Math.round(sim.stats.score), combo: sim.combo, charge: P.winding ? clamp(P.wind / 0.5, 0, 1) : 0, interfere: this.interfere, threats, boss, locked: this.ctx.input.locked || this.xr || a.device === 'pad', phase: this.phase, street: sim.roam, wave: sim.cfg.waves.length > 1 ? `${sim.wave + 1}/${sim.cfg.waves.length}` : '' });
     hud.drawVR(dt);
   }
 

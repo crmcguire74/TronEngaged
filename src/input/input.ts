@@ -12,7 +12,7 @@ export interface Actions {
 }
 export const blankActions = (): Actions => ({ moveX: 0, moveY: 0, lookX: 0, lookY: 0, throwHeld: false, shieldHeld: false, boost: false, steer: 0, accel: 0, brake: 0, jump: false, dodge: false, recall: false, pause: false, ability: false, disc: false, camera: false, confirm: false, back: false, turnLeft: false, turnRight: false, navX: 0, navY: 0, device: 'kbm' });
 
-export const ACTION_LABELS: Record<string, string> = { moveUp: 'Forward / Accelerate', moveDown: 'Back / Brake', moveLeft: 'Left / Steer left', moveRight: 'Right / Steer right', jump: 'Jump / Platform hop', dodge: 'Dodge', recall: 'Recall discs', boost: 'Boost', ability: 'Special ability', disc: 'Throw disc (racing)', camera: 'Change camera', pause: 'Pause' };
+export const ACTION_LABELS: Record<string, string> = { moveUp: 'Forward / Accelerate', moveDown: 'Back / Brake', moveLeft: 'Left / Steer left', moveRight: 'Right / Steer right', jump: 'Jump / Platform hop', dodge: 'Dodge', recall: 'Recall discs', boost: 'Boost', ability: 'Special ability', disc: 'Throw disc (cycles)', camera: 'Change camera', pause: 'Pause' };
 export function keyLabel(code: string) { return code.replace(/^Key/, '').replace(/^Digit/, '').replace('ShiftLeft', 'L-Shift').replace('ShiftRight', 'R-Shift').replace('ControlLeft', 'L-Ctrl').replace('Arrow', '↑↓←→'.includes(code) ? '' : 'Arrow ').replace('Space', 'Space'); }
 
 export class Input {

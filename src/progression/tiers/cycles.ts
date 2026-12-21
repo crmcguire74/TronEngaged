@@ -22,6 +22,11 @@ function combat(name: string, brief: string, enemies: EnemySpawn[], modifiers: s
       brief = `Survive ${seconds}s or clear the field. ${brief}`;
     }
   }
+  if ([17,19,29,33,47,55,59,63,67,71,75,79,83].includes(n)) {
+    modifiers.push('breach');
+    params = {...params,pillars:params.pillars || 3};
+    brief = 'Shoot the orange pillars to open a route and refill boost. ' + brief;
+  }
   return { id: n, mode: 'cycle-combat', name, brief, environment: env, enemies, modifiers, objective: modifiers.includes('survival') ? 'survival' : 'last-rider-standing', unlocks, params: { half: 70, speed: 24, pillars: 0, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 function race(name: string, brief: string, rivals: number, skill: number, modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {
@@ -36,6 +41,10 @@ function race(name: string, brief: string, rivals: number, skill: number, modifi
   if (modifiers.includes('vault')) {
     if (!modifiers.includes('charge-gates')) modifiers.push('charge-gates');
     brief += ' Vault two different gates in 15 seconds for four seconds of free boost.';
+  }
+  if ([4,8,12,16,22,26,30,34,38,42,44,48,52,56,60,64,68,72,76,80,84].includes(n)) {
+    modifiers.push('slalom');
+    brief = 'Thread three cyan arches in a row for free boost. ' + brief;
   }
   const format = String(params.format ?? 'circuit');
   return { id: n, mode: 'cycle-race', name, brief, environment: env, enemies: [r('racer', rivals, skill)], modifiers, objective: format, unlocks, params: { format: 'circuit', laps: 2, radius: 190, wobble: 0.3, elevation: 0, width: 16, knots: 9, hazards: 0, pads: 3, passPlace: 3, stages: 1, seed: 1000 + n * 37, ...params }, scoreMul: 1 + (n - 1) * 0.08 };

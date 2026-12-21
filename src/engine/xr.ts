@@ -4,6 +4,7 @@ import type { Engine } from './engine';
 import type { Actions } from '../input/input';
 import type { Settings } from '../persistence/store';
 import type { Assets } from './assets';
+import { CycleThrow } from './cycleThrow';
 import { GloveHand } from './hands';
 
 const MENU_HOLD = 0.4;
@@ -26,10 +27,13 @@ export class XRManager {
   /** Tracked glove models. Hidden while the player's hands are shown on a vehicle's controls instead. */
   showHands = true; private gloves: Record<'left' | 'right', GloveHand> | null = null;
   /**
-   * Racing disc grab: the throwing hand reaches back over the shoulder and closes (grip or trigger) to take a disc off
+   * Cycle disc grab: the throwing hand reaches back over the shoulder and closes (grip or trigger) to take a disc off
    * the back; opening the hand hurls it. `discHeld` is true while a disc is in the hand.
    */
-  discHeld = false; /** set by a disc-race session; off everywhere else */ discGesture = false; private discArmed = false; private hv = new THREE.Vector3();
+  private cycleThrow = new CycleThrow();
+  get discHeld() { return this.cycleThrow.held; }
+  discGesture = false;
+  private hv = new THREE.Vector3();
   /** Raw stick readings after calibration, for the in-headset input readout. */
   readonly sticks = { lx: 0, ly: 0, rx: 0, ry: 0 };
 
@@ -45,7 +49,7 @@ export class XRManager {
       const h: Hand = { ray, grip, model, gamepad: null, prev: [], hist: [], histT: [], vel: new THREE.Vector3(), line, source: null, bias: [0, 0], rest: [0, 0], restT: 0 };
       // controller index does not imply handedness: map by the input source and swap slots if needed
       ray.addEventListener('connected', (e: any) => { const src = e.data as XRInputSource, side = src.handedness === 'left' ? 'left' : 'right', other = side === 'left' ? 'right' : 'left'; if (this.hands[side] !== h) { const o = this.hands[side]; this.hands[side] = h; this.hands[other] = o; } h.source = src; h.gamepad = src.gamepad ?? null; });
-      ray.addEventListener('disconnected', () => { h.source = null; h.gamepad = null; h.bias = [0, 0]; h.restT = 0; });
+      ray.addEventListener('disconnected', () => { this.cycleThrow.reset(); h.source = null; h.gamepad = null; h.bias = [0, 0]; h.restT = 0; });
       return h;
     };
     this.hands = { left: mk(0), right: mk(1) };
@@ -82,7 +86,7 @@ export class XRManager {
       r.xr.setFoveation(profile.foveation);
       await r.xr.setSession(session);
       session.addEventListener('end', () => {
-        this.presenting = false;
+        this.presenting = false; this.clearEdges();
         this.engine.camera.position.set(0,0,0);
         this.engine.camera.quaternion.identity();
         this.engine.applySettings(this.settings);
@@ -106,7 +110,7 @@ export class XRManager {
     for (const s of side === 'both' ? (['left', 'right'] as const) : [side]) { const gp: any = this.hands[s].gamepad; try { gp?.hapticActuators?.[0]?.pulse?.(Math.min(1, intensity), ms); gp?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: intensity, weakMagnitude: intensity }); } catch { /* no haptics */ } }
   }
   /** Clears latched button edges (used when a state change skips a controller update for a frame). */
-  clearEdges() { const a = this.actions as any; for (const k of ['pause', 'confirm', 'back', 'jump', 'dodge', 'recall', 'ability', 'disc', 'turnLeft', 'turnRight', 'camera']) a[k] = false; this.uiTriggerEdge = false; this.menuEdge = false; }
+  clearEdges() { this.cycleThrow.reset(); const a = this.actions as any; for (const k of ['pause', 'confirm', 'back', 'jump', 'dodge', 'recall', 'ability', 'disc', 'turnLeft', 'turnRight', 'camera']) a[k] = false; this.uiTriggerEdge = false; this.menuEdge = false; }
   /** Button and stick names as the player holds them, for on-screen instructions. */
   get labels() {
     const l = !!this.settings?.vr.leftHanded;
@@ -156,19 +160,23 @@ export class XRManager {
     // cycles: any trigger or grip opens the throttle; pulling the left stick back brakes
     a.accel = Math.max(val(R, 0), val(L, 0), val(R, 1), val(L, 1)); a.brake = ly > 0.55 ? 1 : 0; this.dashAdjust = Math.abs(ry) > 0.35 && Math.abs(rx) < 0.4 ? -ry : 0;
     // the disc is held by closing the throwing hand (trigger or grip) and thrown by opening it
-    a.throwHeld = val(dom, 0) > 0.5 || val(dom, 1) > 0.5; a.shieldHeld = val(off, 1) > 0.5 || val(off, 0) > 0.5;
+    const squeeze = Math.max(val(dom,0),val(dom,1));
+    a.throwHeld = squeeze > (a.throwHeld ? .35 : .55); a.shieldHeld = val(off, 1) > 0.5 || val(off, 0) > 0.5;
     // Face buttons. Primary hand: lower button (A) = speed surge / jump, upper (B) = cockpit-or-chase view, dodge on foot.
     // Secondary hand: lower (X) = ability / jump, upper (Y) held = menu. Thumbstick clicks are deliberately unused: pressing one mid-run jolts
     // the stick. The menu needs a deliberate hold so a brushed button never interrupts a run.
     a.boost = btn(P, 4); a.ability = edge(S, 4); a.jump = edge(P, 4) || edge(S, 4) || (ry < -0.7 && this.stickPrev.ry >= -0.7); a.dodge = edge(P, 5) || (ry > 0.7 && this.stickPrev.ry <= 0.7); a.recall = edge(dom, 0) || edge(dom, 1);
     a.camera = edge(P, 5);
-    // over-the-shoulder disc grab, measured in the head's own frame (+Z is behind the head, +Y up)
-    { const closed = val(dom, 1) > 0.6 || val(dom, 0) > 0.6, rig = this.engine.rig; dom.grip.getWorldPosition(this.hv); const head = this.headWorld(this.tmp);
-      const local = this.hv.sub(head).applyQuaternion(this.headQuat(this.q).invert()), behind = local.z > 0.02 && local.y > -0.22 && Math.abs(local.x) < 0.45;
-      a.disc = false; if (!this.discGesture) this.discHeld = false; else if (!this.discHeld && closed && behind && !this.discArmed) { this.discHeld = true; this.pulse(this.dominant, 0.6, 60); }
-      else if (this.discHeld && !closed) { this.discHeld = false; a.disc = true; this.pulse(this.dominant, 0.9, 90); }
-      this.discArmed = closed; void rig; }
+    let behind = false;
+    if (this.discGesture && dom.source) {
+      dom.grip.getWorldPosition(this.hv);
+      const local = this.hv.sub(this.headWorld(this.tmp)).applyQuaternion(this.headQuat(this.q).invert());
+      behind = local.z > -.06 && local.y > -.25 && Math.abs(local.x) < .52;
+    }
     const hold = btn(S, 5); this.menuHeld = hold ? this.menuHeld + dt : 0; this.menuEdge = hold && this.menuHeld >= MENU_HOLD && this.menuHeld - dt < MENU_HOLD; a.pause = this.menuEdge; this.menuProgress = hold ? Math.min(1, this.menuHeld / MENU_HOLD) : 0;
+    const held = this.discHeld;
+    a.disc = this.cycleThrow.sample(this.discGesture, squeeze, behind, hold, edge(S,5), this.menuHeld >= MENU_HOLD);
+    if (!held && this.discHeld) this.pulse(this.dominant,.6,60);
     // 90° turns: flick either stick
     const G = 0.55, p = this.stickPrev;
     a.turnLeft = (lx < -G && p.lx >= -G) || (rx < -G && p.rx >= -G); a.turnRight = (lx > G && p.lx <= G) || (rx > G && p.rx <= G);

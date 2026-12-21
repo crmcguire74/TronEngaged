@@ -58,21 +58,21 @@ export class Hud implements HudApi {
       this.set('mission', job.done ? '1' : '0', 'data-on');
       this.style('fill','transform','scaleX(' + job.value/job.goal.target + ')');
     }
-    this.set('echo', this.mode === 'discs' ? d.link ? 'ARC LINK  ' + d.link + 's' : d.echo === 2 ? '◆ ECHO READY' : 'ECHO  ' + d.echo + ' / 2' : '');
+    this.set('echo', this.mode === 'discs' ? d.rail ? '◆ RAIL READY' : d.link ? 'ARC LINK  ' + d.link + 's' : d.echo === 2 ? '◆ ECHO READY' : 'ECHO  ' + d.echo + ' / 2' : '');
     if (this.mode !== 'discs') this.style('tach','transform','scaleX(' + Math.min(1, Math.round(d.speed*3.6)/(this.mode==='combat'?180:280)) + ')');
     this.set('scoreLabel', this.mode === 'race' ? 'SKILL PTS' : 'SCORE');
     this.set('score', String(d.score ?? 0).padStart(6, '0')); this.set('menuHint', this.menuHint);
     if (this.mode === 'discs') {
       this.set('racePos', '0', 'data-on');
       this.set('ability','','html');
-      this.set('alert','','data-s');
       const segs = 10, on = Math.ceil((Math.max(0, d.hp) / d.maxHp) * segs); let h = ''; for (let i = 0; i < segs; i++) h += `<i class="${i < on ? 'on' : ''}"></i>`; this.set('hp', h, 'html'); this.style('hp', '--low', on <= 3 ? '1' : '0');
       this.style('shield', 'width', Math.max(0, (d.shield / d.maxShield) * 100).toFixed(1) + '%'); this.set('shieldLabel', d.shieldLock ? 'SHIELD OFFLINE' : d.shieldUp ? 'SHIELD ▣ UP' : 'SHIELD'); this.set('shieldLabel', d.shieldLock ? 'lock' : d.shieldUp ? 'up' : '', 'data-s');
       this.set('discs', (d.discs as string[]).map((s) => `<i class="disc ${s}"><b></b></i>`).join(''), 'html');
       this.set('objLabel', d.street ? `DISTRICT ${d.wave} · RIVALS` : d.wave ? `RIVALS · WAVE ${d.wave}` : 'RIVALS'); this.set('pips', '<i></i>'.repeat(Math.min(12, d.enemies)), 'html');
       this.set('combo', d.combo > 1 ? `×${Math.min(3, 1 + 0.25 * (d.combo - 1)).toFixed(2)} COMBO` : ''); this.set('laps', '');
       this.style('charge', 'stroke-dasharray', `${(d.charge * 100).toFixed(0)} 100`);
-      this.set('hint', d.phase !== 'play' ? '' : d.interfere ? '⟂ TRANSFER JAMMED' : !d.locked ? 'CLICK TO AIM' : ''); this.set('alert', '');
+      this.set('hint', d.phase !== 'play' ? '' : d.interfere ? '⟂ TRANSFER JAMMED' : !d.locked ? 'CLICK TO AIM' : ''); this.set('alert', d.strike ? `<b>${d.strike}</b>` : '', 'html');
+      this.set('alert', d.strike ? 'warn' : '', 'data-s');
       const th = (d.threats as any[]).slice(0, 5).map((t) => `<i class="${t.homing ? 'homing' : ''}" style="transform:rotate(${(-t.a * 57.2958).toFixed(0)}deg) translateY(-${118 - t.near * 30}px) scale(${(0.8 + t.near * 0.9).toFixed(2)})">${t.homing && this.threatShapes ? '◆' : '▲'}</i>`).join(''); this.set('threats', th, 'html');
       const b = d.boss; this.set('boss', b ? '1' : '0', 'data-on'); if (b) { this.set('bossName', b.name); this.set('bossPhase', `PHASE ${b.phase}/${b.phases} · ${b.phaseName}`); this.style('bossFill', 'width', (b.frac * 100).toFixed(1) + '%'); }
     } else {
@@ -180,7 +180,7 @@ export class Hud implements HudApi {
     c.fillStyle = '#4fe3ff'; c.fillRect(0, 0, W, 6); c.fillStyle = '#8fa6bd'; c.font = F(28, 500); c.fillText((eventLabel(d.tier)) + ' · ' + String(d.tier.name).toUpperCase().slice(0, 26), 28, 20,590);
     if (this.mode === 'discs') {
       c.fillStyle = d.echo === 2 ? '#ffcb62' : '#70edff'; c.font=F(35,700);
-      c.fillText(d.link ? 'ARC LINK  '+d.link+'s' : d.echo === 2 ? '◆ ECHO ARMED' : 'ECHO   ' + d.echo + ' / 2',710,14);
+      c.fillText(d.rail ? '◆ RAIL READY' : d.link ? 'ARC LINK  '+d.link+'s' : d.echo === 2 ? '◆ ECHO ARMED' : 'ECHO   ' + d.echo + ' / 2',710,14);
     }
     const now = performance.now(), msg = this.countText || this.bannerText || (now - this.lastToastT < 1800 ? this.lastToast : '');
     let warn = '';
@@ -188,10 +188,11 @@ export class Hud implements HudApi {
       stat('INTEGRITY', String(Math.max(0, Math.round(d.hp))), 28, 76, d.hp < d.maxHp * 0.35 ? '#ff4d5e' : '#e8f4ff'); bar(28, 206, 300, 16, d.hp / d.maxHp, d.hp < d.maxHp * 0.35 ? '#ff4d5e' : '#4fe3ff');
       stat(d.shieldLock ? 'SHIELD OFFLINE' : 'SHIELD', String(Math.max(0, Math.round(d.shield))), 380, 76, d.shieldLock ? '#ff4d5e' : '#bfe9ff'); bar(380, 206, 260, 16, d.shield / d.maxShield, '#bfe9ff');
       stat('RIVALS', String(d.enemies), 700, 76, '#ffb62e');
-      c.fillStyle = '#8fa6bd'; c.font = F(30, 500); c.fillText('DISCS', 28, 262);
-      (d.discs as string[]).forEach((st, i) => { const x = 60 + i * 96, y = 350; c.lineWidth = 8; c.strokeStyle = st === 'held' ? '#4fe3ff' : st === 'returning' ? '#ffb62e' : '#53657a'; c.setLineDash(st === 'flying' ? [10, 8] : []); c.beginPath(); c.arc(x, y, 30, 0, 6.3); c.stroke(); c.setLineDash([]); if (st === 'held') { c.fillStyle = '#4fe3ff'; c.beginPath(); c.arc(x, y, 9, 0, 6.3); c.fill(); } });
+      const reserve = (d.discs as string[]).filter(s=>s==='held').length;
+      stat('DISCS READY', reserve+' / '+d.discs.length,28,250,reserve ? '#7df6ff' : '#ffb62e',75);
       if (d.boss) { c.fillStyle = '#fff'; c.font = F(30); c.fillText(`${d.boss.name} · PHASE ${d.boss.phase}/${d.boss.phases}`, 380, 262); bar(380, 306, 600, 18, d.boss.frac, '#ff4d5e'); }
-      if (d.interfere) warn = 'PLATFORM TRANSFER JAMMED';
+      if (d.strike) warn=d.strike;
+      else if (d.interfere) warn = 'PLATFORM TRANSFER JAMMED';
     } else {
       c.fillStyle = '#f4fbff'; c.font = F(188, 700); c.fillText(String(Math.round(d.speed * 3.6)).padStart(3, '0'), 24, 46, 336);
       c.fillStyle = '#96edff'; c.font = F(35); c.fillText('KM / H', 28, 221);

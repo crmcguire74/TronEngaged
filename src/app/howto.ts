@@ -11,6 +11,10 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
   const dev = app.xr.presenting ? 'xr' : app.input.lastPad ? 'pad' : 'kbm', L = app.xr.labels, mode = tier.mode, has = (m: string) => tier.modifiers.includes(m);
   const pick = (kbm: string, pad: string, xr: string) => (dev === 'xr' ? xr : dev === 'pad' ? pad : kbm);
   let goal = '', win = '', lose = ''; const controls: Row[] = [], know: Row[] = [];
+  if (has('slalom')) know.push(['Slalom','Pass between the cyan posts on the road. Three in a row grant four seconds of free boost. Missing or jumping over one resets the chain.']);
+  if (has('breach')) know.push(['Breach','A disc breaks an orange pillar and refills your boost. Keep the pillar as cover or break it to open a lane.']);
+  if (has('siege')) know.push(['Siege', 'Step clear of each shrinking red circle or hit the drone before impact. Your next shot cuts through guards, enemies and breakable cover.']);
+  if (has('fins')) know.push(['Fins','The red panels rise and fall in opposite directions. Bank off them or wait for a gap.']);
   if (has('hit-chain')) know.push(['Hit chain', 'Every third combo hit amplifies your next throw for four seconds.']);
   if (has('close-call')) know.push(['Close calls', 'Turn twice within two metres of a wall in ten seconds to earn a phase charge. Use it to pass through trails.']);
   if (has('clean-run')) know.push(['Clean sector', 'Reach a checkpoint without scraping a rail or taking a hazard hit to shorten power cooldowns.']);
@@ -36,7 +40,7 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     if (has('amp')) know.push(['Gold rings', 'Throw through one and your disc speeds up and hits much harder. Rival discs that pass through are amplified too.']);
     know.push(['Taking a hit', 'You hear the impact and a grunt, the screen edge flashes toward the thrower and the disc is shown striking you. Falling off a deck is a different death: a long fall, and a scream.']);
     if (has('rally')) know.push(['Rally', 'Every hit and parry makes your throws faster and harder, up to 1.6×. The meter resets when you are hit.']);
-    if (has('pickups')) know.push(['Power nodes', 'Glowing nodes appear on your other decks. Hop over and walk into one: Split throws three discs, Pierce goes through shields, Mend heals you.']);
+    if (has('pickups')) know.push(['Power nodes', 'Glowing nodes appear on your other decks. Hop over and walk into one: Split adds two side shards, Pierce goes through shields, Mend heals you.']);
     if (has('core')) know.push(['Rival core', 'A spinning core guards the back of the rival side. Thread a disc through the gap in its shell six times and every rival goes down with it.']);
     if (has('cutter')) know.push(['Cutter beams', 'Rival discs drag a blade of light. Crossing it cuts you. Shields do not stop it: move, dodge or hop.']);
     if (has('open-floor')) know.push(['Open floor', 'One wide deck a side and no hopping. Strafe to read the throws.']);
@@ -50,7 +54,7 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     know.push(['Trapping', 'Cut across a rival so their only way forward is your wall.'], ['Boost reserve', 'Refills slowly, faster when you ride close alongside a wall.'], ['The map', 'Shows every wall and rider from above. Move or hide it under Settings.']);
     if (has('shrink')) know.push(['Closing boundary', 'The arena shrinks. Keep space in the middle.']);
     if (has('ion-lanes')) know.push(['Gold ion lanes', 'Ride along one (not across) for extra speed and a fast boost refill. Rivals get it too.']);
-    if (has('discs')) { controls.push(['Throw a disc', pick('Q', 'Y', 'Reach over your shoulder, squeeze grip, swing forward and let go')]); know.push(['Discs', 'Your disc flies straight down your line and crashes the first rider it reaches. Walls stop discs, so a wall is also a shield. An alarm sounds when a rival disc is on your line: turn off it. Discs show on the map.']); }
+    if (has('discs')) { controls.push(['Throw a disc', pick('Q', 'Y', `Tap ${L.menu} or reach back with your ${L.throwHand} hand, grip and release`)]); know.push(['Discs', 'Your disc flies straight down your line and crashes the first rider it reaches. Walls stop discs, so a wall is also a shield. An alarm sounds when a rival disc is on your line: turn off it. Discs show on the map.']); }
     if (has('ramps') || has('decks')) know.push(['Jump ramps', 'Ride up a ramp to fly over walls. Gold boost arrows before a ramp throw you faster and further. Your wall has a gap where you flew.']);
     if (has('two-level')) know.push(['Two levels', 'A raised deck runs down each side, with the grid beneath and between them. Ride on either level or under a deck. Ramps in the centre strip launch you outward onto a deck, ramps at the edges launch you inward. Walls only stop riders on their own level; ride off an edge to drop back down.']);
     if (has('decks')) know.push(['Raised deck', 'Jump onto the deck from an inward ramp. Walls on the deck and on the grid never touch. Ride off the edge and you drop back to the grid.']);
@@ -64,7 +68,7 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     know.push(['Drift boost', 'Hold a drift through a corner to bank extra boost.'], ['Slipstream', 'Sit behind a rider to gain speed and boost.']);
     if (has('storm')) know.push(['Storm cells', 'Cut your speed and visibility while you are inside one.']);
     if (has('charge-gates') && !['timetrial', 'gauntlet'].includes(f)) know.push(['Gold hoops', 'Charge gates. Ride through the middle of one and your light wall is ready again at once.']);
-    if (has('discs') || has('discs-lite')) { controls.push(['Throw a disc', pick('Q', 'Y', 'Reach over your shoulder, squeeze grip, swing forward and let go')]); know.push(['Discs', 'Your disc locks onto the nearest rider ahead within 70 m and stalls them; it recharges in 4 seconds. When a rival disc locks onto you, an alarm beeps faster as it closes and it shows on the map: steer out of its lane.']); }
+    if (has('discs') || has('discs-lite')) { controls.push(['Throw a disc', pick('Q', 'Y', `Tap ${L.menu} or reach back with your ${L.throwHand} hand, grip and release`)]); know.push(['Discs', 'Your disc locks onto the nearest rider ahead within 70 m and stalls them; it recharges in 4 seconds. When a rival disc locks onto you, an alarm beeps faster as it closes and it shows on the map: steer out of its lane.']); }
   }
   const row = (r: Row): Item => ({ kind: 'row', label: r[0], value: r[1] });
   return { id: 'howto', kicker: 'How to play', title: tier.name, wide: true, text: goal,

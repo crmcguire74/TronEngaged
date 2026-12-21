@@ -3,13 +3,20 @@
 A modern 3D Tron experience: web, VR, immersive gaming. Two arcade games in one browser build, playable on desktop
 and in VR (WebXR):
 
-- **Disc Arena** — third-person disc duels on suspended platforms: ricochets, shield/parry, platform hops, breakable
+- **Disc Arena** — first-person and chase-camera disc duels on suspended platforms: ricochets, shield/parry, platform hops, breakable
   decks, rivals that re-arm through three weapons, bosses.
 - **Light Cycles — Combat** — classic 90° turns and permanent hardlight walls.
 - **Light Cycles — Racing** — fluid steering, drifting, boost and checkpoints over hills, through bores, across
   suspension spans and down tower canyons; seven race formats and an air interceptor.
 
 **168 campaign tiers** across Disc Arena (84) and Light Cycles (42 combat arenas and 42 races). Combat and Racing share their tier records with the alternating Cycle Campaign. Endless still opens after the original 42 Disc tiers or the original 21 events in each cycle discipline. Existing saves keep their progress.
+
+### Meridian Vault and new challenges
+
+- **Meridian Vault** opens on Disc tier 3. Twelve ricochet walls enclose suspended decks above a 23 m drop. Try tier 22 for the rising red fins and the shield-draining Siphon. Parry its throw to stun it.
+- **Siege** starts on Disc tier 8. Move out of a red circle, jump at impact, or destroy the drone to steal a rail shot. The shot cuts through shields, breakable barriers and aligned rivals. Elite salvos target the escape route with a second strike.
+- **Echo** charges after two hits and guides a single amplified disc at an exposed rival. A deliberate bank keeps the charge. Only a Split pickup adds two side shards to a player throw.
+- **Slalom** starts on Cycle tier 4. Thread three cyan arches in a row for four seconds of free boost. Each arch counts once per lap. **Breach** starts on Cycle tier 17. Keep the orange pillars as cover or spend a disc to break one and refill boost.
 
 ### Campaign progression
 
@@ -78,6 +85,7 @@ Then open `https://<your-machine-ip>:5188` in the headset browser, accept the se
 | Disc: throw | hold + release LMB | hold + release RT | close the throwing hand (trigger or grip), swing or point, then open it |
 | Disc: shield, parry | RMB (raise late to parry) | LT | other hand's trigger or grip; the shield sits on that forearm and blocks where it faces |
 | Disc: jump / hop / dodge / recall | Space (+dir) / Shift / R | A / B / RB | A or X (or right stick up) / B / close the empty throwing hand |
+| Cycles with discs equipped | Q | Y | Tap left Y (right B with left-handed controls), or grip over the throwing shoulder and release |
 | Combat: turn | A D or ← → | stick flick, d-pad | flick either stick |
 | Combat: faster / slower / super speed / ability | W / S / Shift / E | RT / LT / A / B | any trigger or grip / left stick back / A / X |
 | Race: steer / throttle / brake (drift) | A D / W / S | stick / RT / LT | either stick / any trigger or grip / left stick back |

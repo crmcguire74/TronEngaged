@@ -8,11 +8,14 @@ export function rank(t: TierDefinition) {
 // Side objectives never block progression. Only bank the bonus on a successful run.
 type Counters = Pick<DiscStats, 'parries' | 'ricochetHits' | 'maxCombo'> &
   Pick<CycleStats, 'nearMisses' | 'grindMeters' | 'trapKills'> &
-  Pick<RaceStats, 'cleanSections' | 'driftMeters'> & { breaches: number };
+  Pick<RaceStats, 'cleanSections' | 'driftMeters'> & { breaches: number; intercepts:number; pylons:number; arches:number };
 export function contract(t: TierDefinition) {
   const level = rank(t), band = Math.floor(level * 2.99);
   const goal = (key: keyof Counters, label: string, target: number) =>
     ({ key, label, target, bonus: 350 + 50 * Math.floor(level * 8) });
+  if (t.modifiers.includes('siege') && t.id%2===0) return goal('intercepts','Drone intercepts',t.modifiers.includes('salvo') ? 2 : 1);
+  if (t.modifiers.includes('breach')) return goal('pylons','Pillars destroyed',1);
+  if (t.modifiers.includes('slalom')) return goal('arches','Cyan arches',2+band);
   if (t.mode === 'discs') {
     if (t.id % 3 === 0) return goal('ricochetHits', 'Bank hits', 1 + band);
     if (t.id % 3 === 2) return goal('parries', 'Parries', 1 + band);

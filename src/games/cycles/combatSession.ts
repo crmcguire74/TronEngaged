@@ -1,3 +1,5 @@
+import { breachPylon } from './structures';
+import { HandDisc } from './handDisc';
 import { shutterView } from './shutterView';
 import { skyline } from '../../engine/skyline';
 import { fluxView } from './fluxView';
@@ -56,7 +58,7 @@ export class CombatSession extends BaseSession {
     // riders
     sim.cycles.forEach((c) => {
       const col = c.isPlayer ? playerTrail(ctx) : c.id === 2 ? 0xff24bc : c.id === 3 ? 0xff7c23 : CYCLE_COLORS[c.model] ?? 0xff5a36; this.colors.push(col);
-      const v = new CycleView(ctx, c.isPlayer ? ctx.settings.cycle : c.model, col, c.isPlayer ? 'char:' + ctx.settings.skin : undefined); v.reveal.value = -1; W.add(v.root); this.cv.push(v); if (c.isPlayer) v.prepareCockpit(); ctx.xr.discGesture = sim.discsOn;
+      const v = new CycleView(ctx, c.isPlayer ? ctx.settings.cycle : c.model, col, c.isPlayer ? 'char:' + ctx.settings.skin : undefined); v.reveal.value = -1; W.add(v.root); this.cv.push(v); if (c.isPlayer) v.prepareCockpit();
       v.parked = true; const t = new WallTrail(col); W.add(t.mesh); this.trails.push(t);
 
     });
@@ -153,7 +155,7 @@ export class CombatSession extends BaseSession {
   private addObstacle(i: number) {
     const o = this.sim.obstacles[i]; let obj: THREE.Object3D;
     if (o.kind === 'pit') { const g = new THREE.Group(); const m = new THREE.Mesh(new THREE.PlaneGeometry(o.hx * 2, o.hz * 2), new THREE.MeshBasicMaterial({ color: 0x1a0306 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.04; const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(o.hx * 2, 0.5, o.hz * 2)), new THREE.LineBasicMaterial({ color: new THREE.Color(0xff3b4e).multiplyScalar(2) })); e.position.y = 0.25; const x1 = new THREE.Mesh(new THREE.PlaneGeometry(Math.hypot(o.hx, o.hz) * 2, 0.5), new THREE.MeshBasicMaterial({ color: 0xff3b4e })); x1.rotation.set(-Math.PI / 2, 0, Math.atan2(o.hz, o.hx)); x1.position.y = 0.06; const x2 = x1.clone(); x2.rotation.z = -x1.rotation.z; g.add(m, e, x1, x2); obj = g; obj.position.set(o.x, 0, o.z); }
-    else { obj = edgeBlock(o.hx * 2, 6, o.hz * 2, this.th.accent2); obj.position.set(o.x, 3, o.z); obj.traverse((m: any) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); }
+    else { obj = o.breakable ? breachPylon(o.hx,o.hz) : edgeBlock(o.hx * 2, 6, o.hz * 2, this.th.accent2); obj.position.set(o.x, 3, o.z); obj.traverse((m: any) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); }
     this.world.add(obj); this.obs[i] = obj;
   }
 
@@ -175,6 +177,7 @@ export class CombatSession extends BaseSession {
     this.sim.step(dt, it); for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
   }
   protected ended() { if (this.sim.state === 'lost') { this.deadT += 1 / 120; return this.deadT > 0.05; } return this.sim.state !== 'active'; }
+  private handDisc = new HandDisc();
   private drawShutters: (time:number) => void;
   private drawFlux: (time:number) => void;
   protected finish(): SessionResult {
@@ -204,7 +207,11 @@ export class CombatSession extends BaseSession {
       case 'trap': audio.say('Trap confirmed.', { quiet: true }); break;
       case 'arrow': audio.sfx('pad', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); if (mine) { hud.toast('BOOST ARROWS — SURGE SPEED', 'good'); xr.pulse('both', 0.5, 70); } break;
       case 'drop': audio.sfx('platformDown', mine ? undefined : { x: e.x, y: 3, z: e.z }); if (mine) hud.toast('OFF THE DECK', 'info'); break;
-      case 'cdiscThrow': audio.sfx('throw', mine ? undefined : { x: e.x, y: 1, z: e.z }); if (e.atPlayer) { audio.sfx('tellHoming'); hud.flash('warn'); } break;
+      case 'breach':
+        vfx.shatter(e.x,2,e.z,0xff501b,55,2.5); audio.sfx('explosion',{x:e.x,y:2,z:e.z});
+        if (mine) { hud.toast('BREACH +150 · BOOST FULL','good'); xr.pulse('both',.45,75); }
+        break;
+      case 'cdiscThrow': if (mine) xr.pulse(xr.dominant,.9,90); audio.sfx('throw', mine ? undefined : { x: e.x, y: 1, z: e.z }); if (e.atPlayer) { audio.sfx('tellHoming'); hud.flash('warn'); } break;
       case 'cdiscHit': vfx.shatter(e.x, 1, e.z, e.player ? 0xff2a14 : col, 50, 1, undefined, 7); if (e.by === this.sim.player.id && !e.player) { hud.toast('DISC TAKEDOWN', 'score'); audio.cheer(1); } else if (e.player) { hud.toast('HIT BY A DISC', 'danger'); } break;
       case 'cdiscSpent': vfx.sparks(e.x, 1, e.z, 0xffffff, 14, 5, 0.3); audio.sfx('ricochet', { x: e.x, y: 1, z: e.z }); break;
       case 'jump': audio.sfx('boost', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); vfx.sparks(e.x, 0.3, e.z, col, 24, 6, 0.4, { x: 0, y: 1, z: 0 }); if (mine) { hud.toast('AIRBORNE — NO WALL BEHIND YOU', 'info'); xr.pulse('both', 0.6, 90); input.rumble(0.5, 0.5, 90); } break;
@@ -246,6 +253,7 @@ export class CombatSession extends BaseSession {
   protected view(dt: number, alpha: number, a: Actions) {
     const { engine, hud, audio, vfx, xr } = this.ctx, sim = this.sim, P = sim.player, t = engine.elapsed, cam = engine.camera, H = sim.half;
     this.drawFlux(sim.time);
+    this.ctx.xr.discGesture = sim.discsOn && this.phase === 'play';
     this.drawShutters(sim.time);
     for (const m of this.timed) m.uniforms.uTime.value = t; this.ambient.update(t, this.phase === 'play' ? clamp(0.4 + this.sim.aliveRivals() * 0.1 + (this.sim.player.boosting ? 0.3 : 0), 0, 1) : 0.2);
     const pu = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; if (pu.w > 0.01) { pu.z += dt * 60; pu.w *= Math.exp(-1.6 * dt); }
@@ -275,7 +283,7 @@ export class CombatSession extends BaseSession {
       if (!c.trailGone) tr.update(c.trail, c.alive ? x - dx * 1.25 : c.x, c.alive ? z - dz * 1.25 : c.z, t, c.trailLvl, DECK_H, c.airT <= 0);
     });
     hums.sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z)); audio.hums(hums.slice(0, 3));
-    sim.obstacles.forEach((o, i) => { const g = this.obs[i]; if (!g) return; if (o.kind === 'pit') { g.visible = o.state !== 'off' && (o.state === 'solid' || Math.sin(t * 16) > -0.2); } else { const k = o.state === 'solid' ? 1 : o.state === 'warn' ? 0.04 + 0.03 * Math.sin(t * 18) : 0; g.scale.y = damp(g.scale.y, Math.max(0.001, k), 8, dt); g.position.y = 3 * g.scale.y; g.visible = g.scale.y > 0.004; } });
+    sim.obstacles.forEach((o, i) => { const g = this.obs[i]; if (!g) return; if (o.breakable && o.state==='off') { g.visible=false; return; } if (o.kind === 'pit') { g.visible = o.state !== 'off' && (o.state === 'solid' || Math.sin(t * 16) > -0.2); } else { const k = o.state === 'solid' ? 1 : o.state === 'warn' ? 0.04 + 0.03 * Math.sin(t * 18) : 0; g.scale.y = damp(g.scale.y, Math.max(0.001, k), 8, dt); g.position.y = 3 * g.scale.y; g.visible = g.scale.y > 0.004; } });
     for (const g of this.pick.values()) { g.children[0].rotation.y = t * 2.4; g.children[0].position.y = 1.6 + Math.sin(t * 3) * 0.25; }
     // camera
     this.drones.orbit(dt, 0, 13, 0, sim.half0 * 0.7, this.look.set(lerp(P.px, P.x, alpha), 0.8, lerp(P.pz, P.z, alpha))); this.carrier.update(dt);
@@ -323,6 +331,12 @@ export class CombatSession extends BaseSession {
     } else if (this.phase === 'play') {
       const limit = sim.cfg.survivalSeconds;
       hud.coach(limit ? `SURVIVE · ${Math.max(0, Math.ceil(limit - sim.time))}s   /   OR CLEAR THE FIELD` : null);
+    }
+    if (sim.discsOn && this.xr) {
+      const ready = P.discCd <= 0 && P.airT <= 0;
+      this.handDisc.update(xr,sim.time,ready);
+      const status = ready ? xr.discHeld ? 'RELEASE' : `TAP ${xr.labels.menu}` : P.discCd > 0 ? Math.ceil(P.discCd)+'s' : 'WAIT';
+      hud.menuHint = `DISC ${status}   ·   HOLD ${xr.labels.menu} — MENU   ·   ${xr.labels.view} — VIEW`;
     }
     cam.getWorldPosition(this.v); cam.getWorldDirection(this.v2); audio.listener(this.v.x, this.v.y, this.v.z, this.v2.x, this.v2.y, this.v2.z);
     if (this.phase === 'play' || this.phase === 'countdown') audio.engineSet(this.phase === 'play' ? sp01 * 1.5 : 0.1, P.boosting, sp01);
@@ -386,5 +400,5 @@ export class CombatSession extends BaseSession {
     if (near < Infinity) { this.gdLockT -= dt; if (this.gdLockT <= 0) { this.gdLockT = Math.max(0.07, Math.min(0.35, near / 140)); this.ctx.audio.sfx('prox'); } this.ctx.hud.coach(`⚠ DISC INCOMING — ${Math.round(near)} m — TURN OFF ITS LINE`); } else this.gdLockT = 0;
   }
   private radarFn: (() => any) | null = null; private ambient!: Ambient;
-  dispose() { this.ctx.xr.discGesture = false; const { audio, engine } = this.ctx; if (this.seatDirty) this.ctx.store.save(); engine.fadeTo(0); this.ctx.xr.showHands = true; this.ctx.hud.vrSeat = null; audio.engine(false); audio.hums([]); engine.vignetteAmount = 0; engine.camera.fov = 62; engine.camera.updateProjectionMatrix(); this.world.remove(this.ctx.vfx.group); }
+  dispose() { this.ctx.xr.discGesture = false; this.handDisc.dispose(); const { audio, engine } = this.ctx; if (this.seatDirty) this.ctx.store.save(); engine.fadeTo(0); this.ctx.xr.showHands = true; this.ctx.hud.vrSeat = null; audio.engine(false); audio.hums([]); engine.vignetteAmount = 0; engine.camera.fov = 62; engine.camera.updateProjectionMatrix(); this.world.remove(this.ctx.vfx.group); }
 }

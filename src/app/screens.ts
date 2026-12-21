@@ -84,14 +84,14 @@ const difficultyItem = (app: App): Item => ({ kind: 'choice', label: 'Difficulty
 
 export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefinition, trial?: number): Screen {
   t = withAbilities(t, app.store.data.unlocks);
-  const mode = MODE_LABEL[t.mode]; const rows: [string, string][] = [['Mode', mode], ['Environment', t.environment.replace(/-/g, ' ')]];
+  const mode = MODE_LABEL[t.mode]; const rows: [string, string][] = [['Mode', mode], ['Environment', t.modifiers.includes('meridian') ? 'Meridian Vault' : t.environment.replace(/-/g, ' ')]];
   if (t.mode === 'discs') { const names = [t.enemies, ...(t.waves ?? [])].flat().map((e) => `${e.count > 1 ? e.count + '× ' : ''}${ARCHETYPES[e.type]?.label ?? e.type}`); rows.push(['Opposition', names.join(', ')]); }
   else if (t.mode === 'cycle-combat') rows.push(['Rivals', String(t.enemies.reduce((a, e) => a + e.count, 0))]);
   else rows.push(['Format', String(t.params.format)], ['Field', String((t.enemies[0]?.count ?? 0) + 1)]);
   if (t.unlocks.length) rows.push(['Rewards', t.unlocks.map(id => COSMETICS.find(c => c.id === id)?.label ?? id.split(':')[1]).join(', ')]);
   if (t.modifiers.length) rows.push(['Modifiers', t.modifiers.join(', ').replace(/-/g, ' ')]);
   if (t.mode==='discs') {
-    rows.push(['Echo', 'Two hits arm seeking blades'], ['Arc Link', 'Parry, then hit within 6s to chain damage or restore shield']);
+    rows.push(['Echo', 'Two hits charge one guided, amplified disc'], ['Arc Link', 'Parry, then hit within 6s to chain damage or restore shield']);
   }
   else {
     const easy=app.store.data.settings.difficulty==='apprentice';

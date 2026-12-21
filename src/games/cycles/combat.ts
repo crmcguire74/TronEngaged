@@ -56,7 +56,7 @@ export interface Cycle {
 export type PowerKind = 'phase' | 'purge' | 'shock' | 'boost';
 /** Ion lane: a long floor strip. Riding along it (not across) speeds you up and charges boost — for anyone. */
 export interface IonLane { x: number; z: number; len: number; hw: number; axis: 0 | 1 }
-export interface Obstacle { x: number; z: number; hx: number; hz: number; state: 'solid' | 'warn' | 'off'; t: number; dyn: boolean; kind: 'pillar' | 'pit' }
+export interface Obstacle { breakable?: boolean; x: number; z: number; hx: number; hz: number; state: 'solid' | 'warn' | 'off'; t: number; dyn: boolean; kind: 'pillar' | 'pit' }
 export interface Pickup { x: number; z: number; kind: PowerKind; alive: boolean; id: number }
 
 const MIN_TURN = 0.9, TRAIL_HW = 0.14, BODY_HW = 0.22;
@@ -133,7 +133,7 @@ export class CombatSim {
     for (let i = 0; i < cfg.pillars; i++) {
       for (let tries = 0; tries < 30; tries++) {
         const x = Math.round(this.rng.range(-H * 0.8, H * 0.8)), z = Math.round(this.rng.range(-H * 0.8, H * 0.8)), hx = this.rng.int(2, 5), hz = this.rng.int(2, 5);
-        if (this.clearOfSpawns(x, z, hx + 8, hz + 8) && !this.obstacles.some((o) => Math.abs(o.x - x) < o.hx + hx + 6 && Math.abs(o.z - z) < o.hz + hz + 6)) { this.addObstacle({ x, z, hx, hz, state: 'solid', t: 0, dyn: false, kind: 'pillar' }); break; }
+        if (this.clearOfSpawns(x, z, hx + 8, hz + 8) && !this.obstacles.some((o) => Math.abs(o.x - x) < o.hx + hx + 6 && Math.abs(o.z - z) < o.hz + hz + 6)) { this.addObstacle({ x, z, hx, hz, state: 'solid', t: 0, dyn: false, kind: 'pillar', breakable: cfg.modifiers.includes('breach') }); break; }
       }
     }
   }
@@ -294,17 +294,33 @@ export class CombatSim {
         if (along > -1.1 && along < CDISC_SPEED * dt + 1.1 && across < 1.1) { victim = o; break; }
       }
       if (victim) { d.life = 0; d.x = victim.x; d.z = victim.z; this.events.push({ type: 'cdiscHit', id: victim.id, by: d.owner, disc: d.id, x: victim.x, z: victim.z, player: victim.isPlayer }); this.crash(victim, 'disc', d.owner); continue; }
-      const hitWall = Math.abs(nx) > this.half - 0.4 || Math.abs(nz) > this.half - 0.4 || this.segBlocked(d.x, d.z, nx, nz, d.lvl);
-      if (hitWall) { d.life = 0; this.events.push({ type: 'cdiscSpent', disc: d.id, x: d.x, z: d.z }); continue; }
+      const boundary = Math.abs(nx)>this.half-.4 || Math.abs(nz)>this.half-.4;
+      const block = boundary || this.segBlocked(d.x,d.z,nx,nz,d.lvl);
+      if (block) {
+        if (typeof block === 'object' && block.breakable) {
+          block.state='off';
+          this.fill(block,0);
+          const owner=this.cycles[d.owner-1];
+          owner.boost=1;
+          if (owner.isPlayer) {
+            this.stats.pylons=(this.stats.pylons ?? 0)+1;
+            this.stats.score+=150;
+          }
+          this.events.push({type:'breach',id:d.owner,x:block.x,z:block.z});
+        }
+        d.life=0;
+        this.events.push({type:'cdiscSpent',disc:d.id,x:d.x,z:d.z});
+        continue;
+      }
       d.x = nx; d.z = nz;
       if (d.life <= 0 && !(this.events as any[]).some((e) => e.disc === d.id)) this.events.push({ type: 'cdiscSpent', disc: d.id, x: d.x, z: d.z });
     }
     if (this.discs.some((d) => d.life <= 0)) this.discs = this.discs.filter((d) => d.life > 0);
   }
-  /** True when the segment crosses a solid obstacle or any trail laid on the given level. */
+  /** Return the obstruction when the segment crosses a solid obstacle or any trail laid on the given level. */
   private segBlocked(x0: number, z0: number, x1: number, z1: number, lvl: number) {
     const minx = Math.min(x0, x1), maxx = Math.max(x0, x1), minz = Math.min(z0, z1), maxz = Math.max(z0, z1), e = TRAIL_HW + 0.2;
-    if (lvl === 0) for (const o of this.obstacles) if (o.state === 'solid' && maxx > o.x - o.hx && minx < o.x + o.hx && maxz > o.z - o.hz && minz < o.z + o.hz) return true;
+
     for (const o of this.cycles) {
       if (o.trailGone) continue; const t = o.trail, segs = t.length / 2;
       for (let i = 0; i < segs; i++) {
@@ -313,6 +329,10 @@ export class CombatSim {
         if (isGap(ax) || isGap(bx) || (o.trailLvl[i] ?? 0) !== lvl) continue;
         if (maxx > Math.min(ax, bx) - e && minx < Math.max(ax, bx) + e && maxz > Math.min(az, bz) - e && minz < Math.max(az, bz) + e) return true;
       }
+    }
+    // Trails protect the pillar behind them.
+    if (lvl===0) for (const o of this.obstacles) {
+      if (o.state==='solid' && maxx>o.x-o.hx && minx<o.x+o.hx && maxz>o.z-o.hz && minz<o.z+o.hz) return o;
     }
     return false;
   }

@@ -6,7 +6,7 @@ export function discHitScore(bounces: number, combo: number): number {
   const mult = Math.min(DISC_POINTS.comboMax, 1 + DISC_POINTS.comboStep * Math.max(0, combo - 1));
   return Math.round((DISC_POINTS.hit + DISC_POINTS.ricochetPerBounce * bounces) * mult);
 }
-export interface DiscStats { throws: number; hits: number; ricochetHits: number; parries: number; kills: number; fallKills: number; damageTaken: number; time: number; maxCombo: number; score: number }
+export interface DiscStats { intercepts?: number; throws: number; hits: number; ricochetHits: number; parries: number; kills: number; fallKills: number; damageTaken: number; time: number; maxCombo: number; score: number }
 export function discFinalScore(s: DiscStats, won: boolean, tierMul: number, diffMul: number): { total: number; lines: [string, number][] } {
   const lines: [string, number][] = [['Combat', s.score]];
   if (won) {
@@ -21,7 +21,7 @@ export function discFinalScore(s: DiscStats, won: boolean, tierMul: number, diff
 }
 
 export const CYCLE_POINTS = { beacon: 250, trapKill: 400, rivalDown: 150, grindPerMeter: 1.5, survivalPerSec: 6, boostNearMiss: 60, win: 600 };
-export interface CycleStats { breaches?: number; trapKills: number; rivalsDown: number; grindMeters: number; nearMisses: number; time: number; score: number; pickups: number; beacons?: number }
+export interface CycleStats { pylons?: number; breaches?: number; trapKills: number; rivalsDown: number; grindMeters: number; nearMisses: number; time: number; score: number; pickups: number; beacons?: number }
 export function cycleFinalScore(s: CycleStats, won: boolean, tierMul: number, diffMul: number): { total: number; lines: [string, number][] } {
   const lines: [string, number][] = [
     ['Traps ×' + s.trapKills, s.trapKills * CYCLE_POINTS.trapKill],
@@ -30,13 +30,14 @@ export function cycleFinalScore(s: CycleStats, won: boolean, tierMul: number, di
     ['Close calls ×' + s.nearMisses, s.nearMisses * CYCLE_POINTS.boostNearMiss],
     ['Survival', Math.round(Math.min(s.time, 120) * CYCLE_POINTS.survivalPerSec)],
   ];
+  if (s.pylons) lines.push(['Pillars ×'+s.pylons,150*s.pylons]);
   if (s.beacons) lines.push(['Beacons ×' + s.beacons, s.beacons * CYCLE_POINTS.beacon]);
   if (won) lines.push(['Arena cleared', CYCLE_POINTS.win]);
   const base = lines.reduce((a, l) => a + l[1], 0);
   return { total: Math.round(base * tierMul * diffMul), lines };
 }
 
-export interface RaceStats { breaches?: number; place: number; field: number; time: number; parTime: number; overtakes: number; cleanSections: number; sections: number; scrapes: number; driftMeters: number; bestLap: number; /** disc tiers: discs that struck a rival */ discHits?: number; takedowns?: number }
+export interface RaceStats { arches?: number; breaches?: number; place: number; field: number; time: number; parTime: number; overtakes: number; cleanSections: number; sections: number; scrapes: number; driftMeters: number; bestLap: number; /** disc tiers: discs that struck a rival */ discHits?: number; takedowns?: number }
 export const RACE_PLACE_POINTS = [1000, 700, 500, 350, 250, 180, 120, 80];
 export function raceFinalScore(s: RaceStats, passed: boolean, tierMul: number, diffMul: number): { total: number; lines: [string, number][] } {
   const lines: [string, number][] = [
@@ -48,6 +49,7 @@ export function raceFinalScore(s: RaceStats, passed: boolean, tierMul: number, d
     ['Drift ' + Math.round(s.driftMeters) + ' m', Math.round(s.driftMeters * 0.8)],
     ['Takedowns ×' + (s.takedowns ?? 0), (s.takedowns ?? 0) * 220],
   ];
+  if (s.arches) lines.push(['Slalom ×'+s.arches,80*s.arches]);
   const base = lines.reduce((a, l) => a + l[1], 0) * (passed ? 1 : 0.5);
   return { total: Math.round(base * tierMul * diffMul), lines };
 }

@@ -21,15 +21,26 @@ function streetPatrols(t: TierDefinition): EnemySpawn[][] {
 }
 
 export function buildDiscArena(t: TierDefinition, seed: number, districtCount?: number): ArenaDef {
-  const mk = (relax: number) => buildArena({
-    playerPlatforms: num(t, 'playerPlatforms', 1), enemyPlatforms: num(t, 'enemyPlatforms', 1), heights: (relax > 1 ? 'flat' : (t.params.heights as any)) ?? 'flat',
-    duel: has(t, 'duel'), districtCount: has(t, 'roam') ? districtCount ?? streetPatrols(t).length : undefined,
-    moving: has(t, 'moving-platforms') || has(t, 'moving-both'), movingBoth: has(t, 'moving-both'),
-    collapsing: has(t, 'collapsing') || !!t.params.collapseLater, shifting: (has(t, 'shifting') || has(t, 'rapid-shift') || !!t.params.shiftCapable) && relax < 1,
-    barriers: has(t, 'barriers') ? num(t, 'barriers', 2) : 0, rotating: has(t, 'rotating-shields') ? num(t, 'rotating', 1) : 0,
-    volatile: has(t, 'volatile') ? num(t, 'volatile', 2) : 0, cover: has(t, 'cover') ? 1 : 0, midwall: has(t, 'midwall'),
-    layout: has(t, 'roam') ? 'roam' : has(t, 'maze') ? 'maze' : has(t, 'open-floor') ? 'open' : 'decks',
-  }, new Rng(seed));
+  const mk = (relax: number) => {
+    const arena = buildArena({
+      playerPlatforms: num(t, 'playerPlatforms', 1), enemyPlatforms: num(t, 'enemyPlatforms', 1), heights: (relax > 1 ? 'flat' : (t.params.heights as any)) ?? 'flat',
+      duel: has(t, 'duel'), districtCount: has(t, 'roam') ? districtCount ?? streetPatrols(t).length : undefined,
+      moving: has(t, 'moving-platforms') || has(t, 'moving-both'), movingBoth: has(t, 'moving-both'),
+      collapsing: has(t, 'collapsing') || !!t.params.collapseLater, shifting: (has(t, 'shifting') || has(t, 'rapid-shift') || !!t.params.shiftCapable) && relax < 1,
+      barriers: has(t, 'barriers') ? num(t, 'barriers', 2) : 0, rotating: has(t, 'rotating-shields') ? num(t, 'rotating', 1) : 0,
+      volatile: has(t, 'volatile') ? num(t, 'volatile', 2) : 0, cover: has(t, 'cover') ? 1 : 0, midwall: has(t, 'midwall'),
+      layout: has(t, 'roam') ? 'roam' : has(t, 'maze') ? 'maze' : has(t, 'open-floor') ? 'open' : 'decks',
+    }, new Rng(seed));
+    if (has(t,'meridian')) {
+      arena.sides=12;
+      arena.floor=-23;
+    }
+    if (has(t,'fins')) for (const side of [-1,1]) arena.barriers.push({
+      x:side*3.15, y:2, z:side*.8, hx:2.85, hy:2.15, hz:.22,
+      yaw:side*.19, hp:0, lift:{phase:side*Math.PI/2, speed:.85 + .65*rank(t)},
+    });
+    return arena;
+  };
   // validated before the player enters; relax decorative complexity if a generated layout fails
   for (let relax = 0; relax < 3; relax++) { const a = mk(relax); if (!validateArena(a).length) return a; }
   return mk(2);

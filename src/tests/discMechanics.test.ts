@@ -122,3 +122,60 @@ it('a clean shot through the opening ring amplifies once and restores shield', (
   expect(sim.events.filter(e => e.type === 'amp')).toHaveLength(1);
   expect(sim.player.shield).toBe(68);
 });
+
+describe('siege and counterplay', () => {
+  it('fixes each warning to its original location, then targets the escape route', () => {
+    const sim = arena(['siege','salvo']);
+    run(sim,3.6);
+    const first = sim.drones[0];
+    expect(first.tx).toBeCloseTo(sim.player.x);
+    sim.player.x += 3;
+    run(sim,1.3);
+    expect(sim.drones).toHaveLength(2);
+    expect(sim.drones[1].tx-first.tx).toBeCloseTo(3);
+    run(sim,.55);
+    expect(sim.stats.damageTaken).toBe(0);
+    run(sim,1.2);
+    expect(sim.stats.damageTaken).toBe(14);
+    expect(sim.drones).toHaveLength(0);
+  });
+
+  it('intercepts before impact, steals one rail shot and preserves Echo and Split', () => {
+    const sim = arena(['siege'],{barriers:1}), p=sim.player;
+    run(sim,3.6);
+    const target=sim.drones[0];
+    sim.echo=2;
+    throwDir(sim,target.x-p.x,target.y-p.y-1.4,target.z-p.z);
+    run(sim,.45);
+    expect(sim.drones).toHaveLength(0);
+    expect(sim.railReady).toBe(true);
+    expect(sim.stats.intercepts).toBe(1);
+    sim.buff='split';
+    throwDir(sim,0,0,-1);
+    expect(sim.railReady).toBe(false);
+    expect(sim.buff).toBe('split');
+    expect(sim.echo).toBe(2);
+    expect(sim.discs.some(d=>d.temp)).toBe(false);
+    run(sim,1.8);
+    expect(sim.stats.damageTaken).toBe(0);
+    expect(sim.barriers[0].alive).toBe(false);
+    expect(sim.fighters[1].hp).toBeLessThan(sim.fighters[1].maxHp);
+  });
+
+  it('rewards a timed counter against Siphon and punishes a passive block', () => {
+    for (const parry of [true,false]) {
+      const sim = arena([],{},{waves:[[{type:'siphon',count:1,difficulty:0}]]});
+      const p=sim.player, rival=sim.fighters[1];
+      rival.hp-=20;
+      p.shieldUp=true;
+      p.shieldT=parry ? .1 : .4;
+      rival.ax=0; rival.az=1;
+      sim.throwDisc(rival,1);
+      const disc=sim.disc(rival.discIds[0])!;
+      sim['hitFighter'](disc,p);
+      expect(rival.hp).toBe(rival.maxHp-(parry?20:8));
+      expect(rival.stagger).toBe(parry?1.6:0);
+      expect(disc.parried).toBe(parry);
+    }
+  });
+});

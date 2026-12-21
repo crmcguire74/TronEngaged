@@ -22,7 +22,7 @@ export const TRIALS: readonly TierDefinition[] = [
   },
   {
     ...finale, trialNumber: 3, name: 'Totality', unlocks: [],
-    brief: 'Defeat Eclipse through five phases. Parry and throw within three seconds for extra damage. A perfect dodge restores shield.',
+    brief: 'Face Eclipse in Meridian Vault. Intercept the red drones for rail shots. Parry for extra damage or dodge to recharge shield.',
     params: { ...finale.params, shieldMul: 1.35 },
     modifiers: [...finale.modifiers, 'counterflow', 'rebound', 'pickups'],
   },

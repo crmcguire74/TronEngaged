@@ -1,3 +1,4 @@
+import { slalom, SlalomRun, type Apex } from './slalom';
 import { Shutter } from './shutter';
 import { FluxField } from './flux';
 import { Rng, approach, clamp, lerp, wrapAngle } from '../../engine/math';
@@ -77,6 +78,8 @@ export class RaceSim {
   racers: Racer[] = []; hazards: Hazard[] = []; pads: Pad[] = []; gates: ChargeGate[] = []; slows: SlowZone[] = []; events: SimEvent[] = [];
   /** Present on tiers with the 'interceptor' modifier. */ jet: Interceptor | null = null;
   time = 0; state: 'active' | 'won' | 'lost' = 'active'; checkpoints: number[] = []; parTime: number;
+  readonly arches: Apex[] = [];
+  private runs: SlalomRun[] = [];
   readonly shutters: Shutter[] = [];
   readonly fields: FluxField[] = [];
   stats: RaceStats = { place: 1, field: 1, breaches: 0, time: 0, parTime: 0, overtakes: 0, cleanSections: 0, sections: 0, scrapes: 0, driftMeters: 0, bestLap: 0, takedowns: 0 };
@@ -158,6 +161,11 @@ export class RaceSim {
           -t.tz[idx], t.tx[idx],t.bank[idx],t.width/2,pressure,idx));
       }
     }
+    if (cfg.modifiers.includes('slalom')) {
+      this.arches = slalom(t,pressure,[...this.fieldIndices,...this.hazards.map(h=>h.idx),
+        ...this.gates.map(g=>g.idx),...this.shutters.map(g=>g.idx)]);
+      this.runs = this.racers.map(()=>new SlalomRun());
+    }
     this.updateHazards();
     const laps = t.closed ? cfg.laps : 1, pv = VEHICLES[cfg.playerModel] ?? VEHICLES.azure;
     this.parTime = this.stats.parTime = (t.length * laps) / (pv.top * (cfg.format === 'timetrial' ? 0.56 : 0.7));
@@ -203,6 +211,7 @@ export class RaceSim {
     // In an elimination event the timed cut is the elimination mechanic; a wall or a rail only costs a rider the
     // places it takes to re-form. Making takedowns final as well used to empty the field inside the first lap and
     // then cut whoever was left at the back, whatever they had done.
+    if (this.arches.length) this.runs[r.id-1].streak=0;
     if (r.isPlayer) this.linkUntil = this.overdriveUntil = 0;
     r.vaultTime = 0; r.downT = r.isPlayer ? 3 : 2.4; r.vx = r.vz = 0; r.speed = 0; r.wallT = 0; r.shoveT = 0; r.stun = 0; r.boosting = false; r.drifting = false; if (by === this.player.id) this.stats.takedowns = (this.stats.takedowns ?? 0) + 1;
     this.events.push({ type: 'takedown', id: r.id, x: r.x, y: r.y, z: r.z, by, cause });
@@ -330,6 +339,18 @@ export class RaceSim {
       r.vaultTime = Math.max(0, r.vaultTime - dt);
       const u = r.vaultTime / 1.4;
       r.y += 4 * 3.6 * u * (1 - u);
+    }
+    if (this.arches.length && !r.finished) {
+      const streak = this.runs[r.id-1].cross(this.arches,r.lap,prevIdx,r.idx,r.d,r.vaultTime<=0);
+      if (streak !== undefined) {
+        if (streak===3) r.boost=1;
+        else if (streak && this.cfg.aiSkill>=0) r.boost=Math.min(1,r.boost+.24);
+        if (r.isPlayer) {
+          if (streak) this.stats.arches = (this.stats.arches ?? 0)+1;
+          if (streak===3) this.overdriveUntil=Math.max(this.overdriveUntil,this.time+4);
+          this.events.push({type:'slalom',streak});
+        }
+      }
     }
     this.zones(r, dt);
     if (r.isPlayer && !r.finished) this.playerProgress(r, prevIdx);
@@ -591,6 +612,15 @@ export class RaceSim {
     const target = Math.min(r.veh.top * 1.3 * sp * r.pace, Math.min(vmax * sp * r.pace, Math.sqrt((27 * r.veh.handling) / maxC) * 0.98 * (1 + far * 0.5)));
     const c = t.curv[look]; let d = -Math.sign(c) * Math.min(1, Math.abs(c) * 45) * (hw - 2) * 0.7 * sk;
     d += Math.sin(r.id * 2.4 + r.progress * 0.004) * 1.4;
+    // Apprentice drivers stick to the racing line. Faster rivals contest
+    // the optional lane only when steering grip allows the approach.
+    if (hard && maxC*r.speed*r.speed < 24*r.veh.handling) for (const gate of this.arches) {
+      const ahead=(gate.idx-r.idx)*t.step;
+      if (ahead>0 && ahead<10+r.speed*1.3 && sk>.32) {
+        d += (gate.offset-d)*sk;
+        break;
+      }
+    }
     for (const gate of this.shutters) {
       const ahead = (gate.idx-r.idx)*t.step;
       if (ahead>0 && ahead<12+r.speed*1.1 && sk>.32)

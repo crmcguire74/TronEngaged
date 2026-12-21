@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fairing } from './fairing';
 import { mergeStatic } from './merge';
 
 type Point = [number,number,number];
@@ -34,8 +35,13 @@ export function helm(root:THREE.Object3D, color:number, style:'rider'|'guard'|'c
   if(!head) return;
   const h=tooling(color), boss=style==='crown', split=style==='specter';
   h.oval([0,.087,-.014],[.132,.165,.153]);
-  h.oval([0,.074,.063],[.13,.118,.124]);
-  h.line([[-.126,.106,.06],[-.092,.088,.154],[0,.07,.188],[.092,.088,.154],[.126,.106,.06]],.007);
+  // Taper the jaw under a continuous smoked faceplate.
+  h.part(fairing([-.092,0,.052,.117,.102],[.076,0,.06,.133,.131],
+    [.149,0,.058,.094,.105],[.184,0,.067,.045,.078]),[0,0,0]);
+  const visor = h.part(fairing([.025,0,.117,.139,.061],[.153,0,.109,.105,.056],
+    [.193,0,.099,.044,.042]),[0,0,0]);
+  visor.material = new THREE.MeshStandardMaterial({color:0x060b14,metalness:.46,roughness:.12});
+  h.line([[-.138,.108,.054],[-.108,.088,.155],[0,.071,.196],[.108,.088,.155],[.138,.108,.054]],.003);
   for(const side of [-1,1]) {
     const s=side;
     h.line([[s*.036,-.021,.138],[s*.072,.004,.159],[s*.094,.087,.155],[s*.09,.19,.065],[s*.06,.23,-.063]],.005);
@@ -54,7 +60,10 @@ export function helm(root:THREE.Object3D, color:number, style:'rider'|'guard'|'c
   if(!torso) return;
   const p=tooling(color);
   for(const s of [-1,1]) {
-    p.oval([s*.183,.115,0],[boss?.16:.108,.091,.135]).rotation.z=-s*.2;
+    const reach = boss ? .16 : .116;
+    p.part(fairing([-.18,s*.218,.119,.045,.024],[-.034,s*.2,.119,reach,.1],
+      [.10,s*.165,.096,reach,.071],[.153,s*.115,.054,.065,.042]),[0,0,0]);
+    p.line([[s*.216,.144,-.175],[s*.212,.22,-.04],[s*.156,.165,.108]],.005);
     p.line([[s*.26,.105,.09],[s*.185,.137,.145],[s*.09,.106,.169],[s*.038,.024,.174]],.01);
     if(boss || split) {
       p.line([[s*.1,.08,-.11],[s*.28,.13,-.16],[s*.37,.27,-.22]],.055,false);
@@ -70,7 +79,9 @@ export function turbine(color:number) {
   const p=tooling(color);
   for (const s of [-1,1]) {
     const x=s*.275;
-    p.oval([x,.65,-1.08],[.123,.135,.56]).rotation.x=.17;
+    p.part(fairing([-1.64,x,.755,.104,.119],[-1.19,s*.282,.701,.155,.165],
+      [-.58,s*.304,.586,.105,.128],[.22,s*.28,.45,.042,.061]),[0,0,0]);
+    p.line([[s*.354,.47,.12],[s*.414,.55,-.58],[s*.44,.714,-1.19],[s*.38,.76,-1.62]],.011);
     p.line([[s*.39,.72,-.55],[s*.36,.775,-1.1],[x,.89,-1.68]],.023);
     p.line([[s*.37,.62,-.67],[s*.395,.65,-1.1],[s*.35,.72,-1.56]],.009);
     const axis:Point=[x,.755,-1.59];
@@ -175,6 +186,9 @@ export function tailKit(root:THREE.Object3D,color:number) {
   const h=THREE.MathUtils.clamp(box.max.y*.63,.48,.88);
   const end=box.min.z, p=tooling(color);
   for(const s of [-1,1]){
+    p.part(fairing([end+.018,s*w*.54,h+.046,.052,.043],
+      [end+.31,s*w*.87,h+.012,.112,.101],[end+.64,s*w,h-.09,.086,.096],
+      [end+1.06,s*w*.91,h-.21,.028,.026]),[0,0,0]);
     const path:Point[]=[[s*w,h-.14,end+.83],[s*w*1.08,h+.04,end+.54],[s*w*.8,h+.09,end+.24],[s*w*.55,h+.07,end+.03]];
     p.line(path,.045,false);
     p.line(path.map(([x,y,z])=>[x,y+.041,z-.023]),.009);

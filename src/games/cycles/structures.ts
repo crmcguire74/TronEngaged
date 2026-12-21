@@ -1,0 +1,62 @@
+import * as THREE from 'three';
+import { mergeStatic } from '../../engine/merge';
+import { fairing } from '../../engine/fairing';
+import type { Apex } from './slalom';
+import type { Track } from './track';
+
+/** Broken, inward-sloping lintels keep sight lines open through the next bend. */
+export function slalomView(t:Track,gates:Apex[]) {
+  const group = new THREE.Group();
+  const shell = new THREE.MeshStandardMaterial({color:0x172131,metalness:.7,roughness:.28});
+  const light = new THREE.MeshBasicMaterial({color:new THREE.Color(.15,1.8,2.2)});
+  for (const {idx:i,offset,half} of gates) {
+    const arch = new THREE.Group();
+    arch.position.set(t.x[i]-t.tz[i]*offset,t.y[i]+t.bank[i]*offset,t.z[i]+t.tx[i]*offset);
+    arch.rotation.set(0,Math.atan2(t.tx[i],t.tz[i])+Math.PI,Math.atan(t.bank[i]),'YXZ');
+    group.add(arch);
+    for (const s of [-1,1]) {
+      const x=s*half;
+      const post = new THREE.Mesh(fairing([0,x,0,.065,.11],[1.75,x,0,.11,.16],
+        [2.45,x-s*.37,0,.16,.21],[2.85,x-s*1.27,0,.065,.15]),shell);
+      post.rotation.x=-Math.PI/2;
+      arch.add(post);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(.063,1.84,.065),light);
+      strip.position.set(x,.93,.17);
+      arch.add(strip);
+      for (let k=0;k<3;k++) {
+        const slash = new THREE.Mesh(new THREE.BoxGeometry(.12,.42,.07),light);
+        slash.rotation.z=s*.55;
+        slash.position.set(s*(half-.43-k*.3),2.43+k*.12,.21);
+        arch.add(slash);
+      }
+    }
+    const line = new THREE.Mesh(new THREE.BoxGeometry(half*2,.042,.27),light);
+    line.position.y=.055;
+    arch.add(line);
+  }
+  return mergeStatic(group);
+}
+
+/** The luminous fault across all four faces identifies destructible cover. */
+export function breachPylon(hx:number,hz:number) {
+  const g=new THREE.Group();
+  const graphite=new THREE.MeshStandardMaterial({color:0x222a35,metalness:.66,roughness:.28});
+  const hot=new THREE.MeshBasicMaterial({color:new THREE.Color(2.4,.21,.045)});
+  for (const s of [-1,1]) {
+    const casing=new THREE.Mesh(fairing([-hz,0,0,hx*.93,1.28],[0,0,0,hx,1.39],[hz,0,0,hx*.93,1.28]),graphite);
+    casing.position.y=s*1.55;
+    g.add(casing);
+    for (let i=0;i<3;i++) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(2*hx,.066,2*hz),hot);
+      band.position.y=s*(.07+i*.14);
+      g.add(band);
+    }
+    for (const axis of [0,1]) {
+      const glyph = new THREE.Mesh(new THREE.TorusGeometry(.68,.076,4,4),hot);
+      glyph.position.set(axis?s*(hx+.03):0,-1.76,axis?0:s*(hz+.03));
+      glyph.rotation.y=axis?Math.PI/2:0;
+      g.add(glyph);
+    }
+  }
+  return mergeStatic(g);
+}

@@ -22,6 +22,7 @@ export interface BarrierDef {
   street?: 'tower' | 'divider' | 'cover' | 'gate';
   orbit?: { r: number; speed: number; phase: number };
   spin?: number;
+  lift?: { phase: number; speed: number };
 }
 export interface District {
   name: string;

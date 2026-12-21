@@ -77,10 +77,11 @@ describe('fan throws', () => {
     expect(sim.echo).toBe(2);
     sim.throwDisc(player,1);
     expect(sim.echo).toBe(0);
-    const blades=sim.discs.filter(d=>d.temp);
-    expect(blades).toHaveLength(2);
-    expect(blades[0].target).toBe(enemy.id);
-    expect(blades[1].homing).toBeGreaterThan(0);
+    expect(sim.discs.some(d=>d.temp)).toBe(false);
+    const blade=sim.disc(player.discIds[2])!;
+    expect(blade.target).toBe(enemy.id);
+    expect(blade.homing).toBeGreaterThan(0);
+    expect(blade.amped).toBe(true);
     expect(player.discIds).toHaveLength(3);
   });
   it('cleans up both Specter blades when their owner goes down', () => {

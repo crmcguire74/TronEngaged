@@ -6,6 +6,12 @@ import { ARCHETYPES, type Archetype, type Weapon } from './archetypes';
 import { CONTACT, HOP_GAP, HOP_RISE, wallNormals, type ArenaDef, type BarrierDef, type PlatformDef } from './arena';
 import { aiThink, initAi, type AiState } from './ai';
 
+export interface StrikeDrone {
+  x:number; y:number; z:number;
+  tx:number; ty:number; tz:number;
+  radius:number; start:number; duration:number;
+}
+
 export interface DiscIntent {
   mx: number; mz: number;
   /** Normalised aim / throw direction in world space. */
@@ -41,7 +47,7 @@ export interface Disc {
   x: number; y: number; z: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number;
   bounces: number; age: number; homing: number; target: number; hit: Set<number>; parried: boolean; /** passed through an amplifier ring this flight */ amped?: boolean;
   /** What was thrown: a ricocheting disc, an unparryable straight lance, or a heavy arc blade. */ weapon?: Weapon;
-  /** A split-throw copy: it derezzes instead of returning, and is removed from the list. */ temp?: boolean; dead?: boolean;
+  /** A split-throw copy: it derezzes instead of returning, and is removed from the list. */ temp?: boolean; dead?: boolean; rail?: boolean;
   /** Cutter tiers: the hardlight beam a rival disc leaves behind it, flat [x, y, z, t, ...], newest last. */ beam?: number[];
 }
 /** Power node on one of the player's decks: stand on it to take it. Split and Pierce charge the next throw. */
@@ -76,6 +82,10 @@ export class DiscSim {
   walls: { nx: number; nz: number }[]; amps: AmpRing[] = [];
   /** Rally ('rally' tiers): parries and hits raise it (to 1.6); it speeds the player's throws and adds damage. A hit taken resets it. */ rally = 1;
   /** Power nodes ('pickups' tiers) and the charge the next throw carries. */ nodes: PowerNode[] = []; nodeT = 6; buff: '' | 'split' | 'pierce' = '';
+  readonly drones: StrikeDrone[] = [];
+  railReady = false;
+  private nextStrike = 3.5;
+  private strikeCount = 0;
   core: Core | null = null;
   /** Cutter tiers: rival discs leave a beam that cuts whoever crosses it; the player can only be cut once per window. */ private cutter = false; private cutCd = 0;
   /** Maze tiers: rivals take cover between throws (see ai.ts). */ maze = false;
@@ -197,6 +207,7 @@ export class DiscSim {
       const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), min = FIGHTER_R * 2.2; if (d >= min || d < 1e-4) continue;
       const push = (min - d) / 2, nx = dx / d, nz = dz / d; a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
     }
+    if (this.cfg.modifiers.includes('siege')) this.stepSiege();
     this.stepDiscs(dt); if (this.cutter) this.stepBeams(dt);
     if (this.discs.some((d) => d.dead)) this.discs = this.discs.filter((d) => !d.dead);
     this.stepUpgrades();
@@ -271,6 +282,10 @@ export class DiscSim {
       if (!b.alive) continue;
       if (b.flash > 0) b.flash -= dt;
       const o = b.def.orbit;
+      if (b.def.lift) {
+        const {phase,speed} = b.def.lift;
+        b.y = b.def.y + 4.6*Math.sin(this.time*speed+phase);
+      }
       if (o) { const a = o.phase + o.speed * this.time; b.x = Math.cos(a) * o.r; b.z = Math.sin(a) * o.r; b.yaw = Math.PI / 2 - a; }
       else if (b.def.spin) b.yaw = b.def.yaw + b.def.spin * this.time;
     }
@@ -375,6 +390,48 @@ export class DiscSim {
     if (it.recall) { let any = false; for (const id of f.discIds) { const d = this.disc(id)!; if (d.state === 'flying') { d.state = 'returning'; any = true; } } if (any) this.events.push({ type: 'recall', id: f.id }); }
   }
 
+  private stepSiege() {
+    const p = this.player, paired = this.cfg.modifiers.includes('salvo');
+    if (this.approaching || !this.enemiesAlive()) {
+      this.drones.length = 0;
+      this.nextStrike = this.time + 3.5;
+      this.strikeCount = 0;
+      return;
+    }
+    for (let i=this.drones.length-1; i>=0; i--) {
+      const drone = this.drones[i];
+      if (this.time < drone.start + drone.duration) continue;
+      this.drones.splice(i,1);
+      const {tx:x,ty:y,tz:z,radius} = drone;
+      this.events.push({type:'strike',x,y,z,radius});
+      if (!p.falling && !p.hop && p.jumpT<=0 && Math.hypot(p.x-x,p.z-z)<radius)
+        this.damage(p,Math.round(14*this.cfg.hazardMul),0,0,'strike');
+    }
+    if (this.time < this.nextStrike || p.falling || p.hop || p.jumpT>0) return;
+    // Freeze the target on the warning frame. A second strike tracks the escape route.
+    const side = this.strikeCount++ % 2 ? -1 : 1;
+    const duration = (paired ? 1.85 : 2.4) / Math.sqrt(this.cfg.hazardMul);
+    const drone = {x:p.x*.65 + side*3.6, y:p.y+4.2, z:p.z-7.6,
+      tx:p.x, ty:p.y, tz:p.z, radius:paired ? 2.55 : 2.2, start:this.time,duration};
+    // In the city, sidestep buildings and closed district gates. Never
+    // issue an interception contract against a target buried inside cover.
+    if (this.roam || this.maze) {
+      let clear = false;
+      for (const [dx,dz] of [[side*3.6,-7.6],[-side*3.6,-7.6],[0,-5],[side*5,0],[-side*5,0],[0,5]]) {
+        drone.x=p.x+dx; drone.z=p.z+dz;
+        if (!this.blocked(p.x,p.y+1.4,p.z,drone.x,drone.y,drone.z)) { clear=true; break; }
+      }
+      if (!clear) {
+        this.strikeCount--;
+        this.nextStrike=this.time+.6;
+        return;
+      }
+    }
+    this.nextStrike = this.time + (paired && side===1 ? duration*.62 : 8/this.cfg.hazardMul);
+    this.drones.push(drone);
+    this.events.push({type:'targeted', x:drone.x,y:drone.y,z:drone.z});
+  }
+
   private breakShield(f: Fighter) { f.shield = 0; f.shieldUp = false; f.shieldLock = 2.2; f.shieldRest = 0; f.stagger = Math.max(f.stagger, 0.5); this.events.push({ type: 'shieldBreak', id: f.id }); }
 
   /** Assisted platform transfer: only ever selects a reachable platform in the pushed direction. */
@@ -439,8 +496,13 @@ export class DiscSim {
     d.px = d.x; d.py = d.y; d.pz = d.z;
     // weapon tuning: a lance is fast and flat, an arc blade is slow and heavy. The disc is unchanged.
     // a Pierce charge turns the player's next throw into a lance: straight, fast, and through a raised shield
-    const pierce = f.isPlayer && this.buff === 'pierce'; if (pierce) this.buff = '';
-    const w = (d.weapon = pierce ? 'lance' : f.arch.weapon ?? 'disc');
+    d.rail = f.isPlayer && this.railReady;
+    if (d.rail) {
+      this.railReady = false;
+      d.amped = true;
+    }
+    const pierce = !d.rail && f.isPlayer && this.buff === 'pierce'; if (pierce) this.buff = '';
+    const w = (d.weapon = pierce || d.rail ? 'lance' : f.arch.weapon ?? 'disc');
     const vk = w === 'lance' ? 1.55 : w === 'arc' ? 0.62 : 1;
     d.vx = f.ax * speed * vk; d.vy = f.ay * speed * vk; d.vz = f.az * speed * vk;
     d.homing = w === 'lance' ? 0 : f.arch.homing; d.target = f.isPlayer ? 0 : this.player.id;
@@ -450,30 +512,40 @@ export class DiscSim {
       d.vx *= AMP_SPEED; d.vy *= AMP_SPEED; d.vz *= AMP_SPEED;
       this.events.push({ type: 'counter', id: f.id });
     }
+    // Echo steers the equipped disc. Keep deliberate bank shots and power nodes intact.
+    const split = !d.rail && f.isPlayer && this.buff === 'split';
+    const aimingAtDrone = f.isPlayer && this.echo === 2 && this.drones.some(o => {
+      const x=o.x-d.x,y=o.y-d.y,z=o.z-d.z;
+      return x*f.ax+y*f.ay+z*f.az > .97*Math.hypot(x,y,z);
+    });
+    if (f.isPlayer && this.echo === 2 && !split && !pierce && !d.rail && !aimingAtDrone) {
+      let best = .72;
+      for (const rival of this.fighters) {
+        if (!rival.alive || rival.team === f.team || rival.spawnT > 0 || rival.falling) continue;
+        const x = rival.x-d.x, y = rival.y+1.1-d.y, z = rival.z-d.z;
+        const dot = (x*f.ax + y*f.ay + z*f.az)/(Math.hypot(x,y,z) || 1);
+        if (dot > best && !this.blocked(d.x,d.y,d.z,rival.x,rival.y+1.1,rival.z)) {
+          best = dot;
+          d.target = rival.id;
+        }
+      }
+      if (d.target) {
+        this.echo = 0;
+        d.homing = 4.5;
+        d.amped = true;
+      }
+    }
     f.throwCd = 0.22;
     if (f.isPlayer) this.stats.throws++;
     this.events.push({ type: 'throw', id: f.id, disc: d.id, x: d.x, y: d.y, z: d.z, homing: d.homing > 0, charge, weapon: w });
-    // a Split charge fans the throw into three: two copies 12 degrees either side, which derez when they are spent
-    const split = f.isPlayer && this.buff === 'split';
-    const echo = f.isPlayer && this.echo === 2 && !split && !pierce;
-    if (split || echo || f.kind === 'specter') {
+    if (split || f.kind === 'specter') {
       if (split) this.buff = '';
-      if (echo) this.echo = 0; const ids: number[] = [];
+      const ids: number[] = [];
       for (const a of [-0.21, 0.21]) {
         const c = Math.cos(a), sn = Math.sin(a), t: Disc = { ...d, id: this.nextId++, hit: new Set(), temp: true, vx: d.vx * c + d.vz * sn, vz: -d.vx * sn + d.vz * c };
-        if (echo) {
-          // Each blade tracks the closest live target in its own forward cone.
-          let best = .65;
-          for (const rival of this.fighters) {
-            if (!rival.alive || rival.team === f.team || rival.spawnT > 0) continue;
-            const x = rival.x-t.x, z = rival.z-t.z;
-            const dot = (x*t.vx+z*t.vz)/(Math.hypot(x,z)*speed || 1);
-            if (dot > best) { best = dot; t.target = rival.id; t.homing = 3.6; }
-          }
-        }
         this.discs.push(t); ids.push(t.id);
       }
-      this.events.push({ type: 'split', echo, id: f.id, discs: ids, x: d.x, y: d.y, z: d.z });
+      this.events.push({ type: 'split', id: f.id, discs: ids, x: d.x, y: d.y, z: d.z });
     }
   }
 
@@ -615,6 +687,13 @@ export class DiscSim {
           }
           if (!blocked) { const tc = DiscSim.sphereT(d.x, d.y, d.z, ex, ey, ez, c.x, c.y, c.z, CORE_R + DISC_R); if (tc >= 0 && tc < tHit) { tHit = tc; coreHit = true; bHit = null; } }
         }
+        // Clip the segment against the drone before testing fighters on the near side.
+        let droneHit = -1;
+        if (d.team === 0) for (let i=0;i<this.drones.length;i++) {
+          const o=this.drones[i];
+          const t=DiscSim.sphereT(d.x,d.y,d.z,ex,ey,ez,o.x,o.y,o.z,.86+DISC_R);
+          if (t>=0 && t<tHit) { tHit=t; droneHit=i; }
+        }
         // fighters along the travelled part of the segment
         const hx1 = d.x + (ex - d.x) * tHit, hy1 = d.y + (ey - d.y) * tHit, hz1 = d.z + (ez - d.z) * tHit;
         let victim: Fighter | null = null, vs = 2;
@@ -629,6 +708,15 @@ export class DiscSim {
           this.hitFighter(d, victim); remaining *= 1 - tHit * vs; if (d.state !== 'flying') break; continue;
         }
         d.x = hx1; d.y = hy1; d.z = hz1;
+        if (droneHit>=0) {
+          const [o] = this.drones.splice(droneHit,1);
+          d.state = 'returning';
+          this.railReady = true;
+          this.stats.intercepts = (this.stats.intercepts ?? 0)+1;
+          this.addScore(150,'Drone intercepted');
+          this.events.push({type:'intercept',x:o.x,y:o.y,z:o.z});
+          break;
+        }
         if (coreHit) {
           const c = this.core!; d.state = 'returning';
           if (d.team === 0 && c.hp > 0) { c.hp--; c.flash = 0.4; this.raiseRally(0.1); this.addScore(120, 'Core hit'); this.events.push({ type: 'coreHit', hp: c.hp, max: c.max, x: d.x, y: d.y, z: d.z }); if (c.hp <= 0) this.coreDown(); }
@@ -636,18 +724,18 @@ export class DiscSim {
         }
         if (tHit >= 1) break;
         // an arc blade cuts a destructible barrier down and carries on through it; everything else ricochets
-        const cut = d.weapon === 'arc' && !!bHit && bHit.def.hp > 0;
+        const cut = (d.weapon === 'arc' || d.rail) && !!bHit && bHit.def.hp > 0;
         const dot = d.vx * nx + d.vy * ny + d.vz * nz;
         if (!cut) {
           d.vx = (d.vx - 2 * dot * nx) * (1 - ENERGY_LOSS); d.vy = (d.vy - 2 * dot * ny) * (1 - ENERGY_LOSS); d.vz = (d.vz - 2 * dot * nz) * (1 - ENERGY_LOSS);
           d.x += nx * 0.01; d.y += ny * 0.01; d.z += nz * 0.01;
         } else { d.x -= nx * 0.01; d.y -= ny * 0.01; d.z -= nz * 0.01; }
-        if (!cut) d.bounces++; remaining *= 1 - tHit;
+        if (!cut) { d.bounces++; if (d.owner === this.player.id) d.homing = 0; } remaining *= 1 - tHit;
         this.events.push({ type: 'bounce', disc: d.id, kind, cut, x: d.x, y: d.y, z: d.z, nx, ny, nz, team: d.team, weapon: d.weapon });
         // a lance does not ricochet: it spends itself where it lands
-        if (d.weapon === 'lance') { d.state = 'returning'; this.events.push({ type: 'spent', disc: d.id }); }
+        if (d.weapon === 'lance' && !cut) { d.state = 'returning'; this.events.push({ type: 'spent', disc: d.id }); }
         // an arc blade cuts a destructible barrier down in one pass instead of chipping it
-        if (bHit && bHit.def.hp > 0) { bHit.hp -= d.weapon === 'arc' ? bHit.def.hp : 1; bHit.flash = 0.25; if (bHit.hp <= 0) this.breakBarrier(bHit, d.team); }
+        if (bHit && bHit.def.hp > 0) { bHit.hp -= cut ? bHit.def.hp : 1; bHit.flash = 0.25; if (bHit.hp <= 0) this.breakBarrier(bHit, d.team); }
         if (kind === 'platform') this.strikeDeck(d);
         if (d.bounces > MAX_BOUNCES) { d.state = 'returning'; this.events.push({ type: 'spent', disc: d.id }); }
       }
@@ -699,7 +787,7 @@ export class DiscSim {
       this.events.push({type:'fracture',id:f.id,x:f.x,y:f.y+1,z:f.z});
       return;
     }
-    const frontal = -(dx * f.ax + dz * f.az) > 0.5;
+    const frontal = !d.rail && -(dx * f.ax + dz * f.az) > 0.5;
     // a lance cannot be parried or blocked: the shield turns it aside into a graze, and that is all. Its long wind-up
     // is the tell, so the answer to it is to move, not to hold the shield up.
     if (f.shieldUp && frontal && d.weapon === 'lance') {
@@ -714,6 +802,11 @@ export class DiscSim {
         // parry: disc is turned against its thrower
         const o = this.fighter(d.owner)!; const tx = o.x - d.x, ty = o.y + 1.2 - d.y, tz = o.z - d.z, tl = Math.hypot(tx, ty, tz) || 1, ns = sp * 1.2;
         d.vx = (tx / tl) * ns; d.vy = (ty / tl) * ns; d.vz = (tz / tl) * ns; d.team = f.team; d.parried = true; d.bounces = 0; d.age = 0; d.homing = 0;
+        if (f.isPlayer && o.kind==='siphon') {
+          o.stagger = 1.6;
+          o.shieldUp = o.winding = false;
+          this.events.push({type:'siphonStun'});
+        }
         f.shield = Math.min(f.maxShield, f.shield + 15);
         this.events.push({ type: 'parry', id: f.id, x: d.x, y: d.y, z: d.z });
         if (f.isPlayer && this.cfg.modifiers.includes('counterflow')) {
@@ -723,6 +816,12 @@ export class DiscSim {
         if (f.isPlayer) { this.linkUntil=this.time+6; this.stats.parries++; this.addScore(DISC_POINTS.parry, 'Parry'); this.raiseRally(0.1); }
       } else {
         const dot = d.vx * f.ax + d.vy * f.ay + d.vz * f.az; d.vx -= 2 * dot * f.ax; d.vy -= 2 * dot * f.ay; d.vz -= 2 * dot * f.az; d.bounces++; d.homing = 0;
+        const attacker = this.fighter(d.owner);
+        if (f.isPlayer && attacker?.kind==='siphon' && attacker.alive) {
+          attacker.hp = Math.min(attacker.maxHp,attacker.hp+12);
+          f.shield -= 12;
+          this.events.push({type:'drain',x:attacker.x,y:attacker.y+1,z:attacker.z});
+        }
         f.shield -= 26; this.events.push({ type: 'block', id: f.id, x: d.x, y: d.y, z: d.z });
         if (f.shield <= 0) this.breakShield(f);
         if (d.bounces > MAX_BOUNCES) d.state = 'returning';
@@ -761,7 +860,7 @@ export class DiscSim {
       } else this.player.shield=Math.min(this.player.maxShield,this.player.shield+16);
     }
     this.damage(f, dmg, dx * 6.5, dz * 6.5, 'disc');
-    d.state = 'returning';
+    if (!d.rail) d.state = 'returning';
   }
 
   damage(f: Fighter, amount: number, kx: number, kz: number, cause: string) {
