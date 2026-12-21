@@ -40,7 +40,8 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
   if ([8,12,17,20,23,26,30,33,35,38,41,44,46,49,52,54,56,59,61,64,66,68,71,73,75,78,80,82,84].includes(n)) {
     modifiers.push('siege');
     if (n >= 44) modifiers.push('salvo');
-    brief = (n >= 44 ? 'Paired strikes. ' : '') + 'Leave red circles or shoot the drone to steal a rail shot. ' + brief;
+    if (n >= 61) modifiers.push('warden');
+    brief = (n >= 61 ? 'Intercept gold Wardens to stun rivals. ' : n >= 44 ? 'Paired strikes. ' : '') + 'Leave red circles or shoot the drone to steal a rail shot. ' + brief;
   }
   if ([10,15,19,22,25,28,32,34,36,43,47,50,53,57,60,63,67,70,74,77,81,83].includes(n)) {
     modifiers.push('fins');

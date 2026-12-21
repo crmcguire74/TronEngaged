@@ -20,8 +20,19 @@ export function siegeView(world: THREE.Object3D, count: number) {
   slit.position.z=.49;
   body.add(lens,slit);
   mergeStatic(body);
+  // A split crown frames the optic without hiding the red targeting beam.
+  const gold = new THREE.MeshBasicMaterial({color:new THREE.Color(2.2,.62,.04)});
   const slots = Array.from({length:count},()=>{
     const ship=body.clone(), zone=new THREE.Group();
+    const crown = new THREE.Group();
+    for (let k=0;k<3;k++) {
+      const arc=new THREE.Mesh(new THREE.TorusGeometry(.67,.045,5,20,1.78),gold);
+      arc.rotation.z=k*2*Math.PI/3;
+      crown.add(arc);
+    }
+    mergeStatic(crown);
+    crown.position.z=.35;
+    ship.add(crown);
     const edge=new THREE.Mesh(new THREE.RingGeometry(.95,1,48),red);
     const clock=new THREE.Mesh(new THREE.RingGeometry(.97,1,48),red);
     const fill=new THREE.Mesh(new THREE.CircleGeometry(1,48),
@@ -32,13 +43,16 @@ export function siegeView(world: THREE.Object3D, count: number) {
     const beam=new THREE.Mesh(new THREE.BoxGeometry(.019,.019,1),red);
     ship.visible=zone.visible=beam.visible=false;
     world.add(ship,zone,beam);
-    return {ship,zone,clock,beam};
+    return {ship,zone,clock,beam,crown};
   });
   return (drones:StrikeDrone[], time:number)=>{
     for (let i=0;i<slots.length;i++) {
-      const {ship,zone,clock,beam}=slots[i], d=drones[i];
+      const {ship,zone,clock,beam,crown}=slots[i], d=drones[i];
       ship.visible=zone.visible=beam.visible=!!d;
       if (!d) continue;
+      crown.visible=!!d.warden;
+      crown.rotation.z=time*2.5;
+      clock.material=d.warden ? gold : red;
       ship.position.set(d.x,d.y,d.z);
       zone.position.set(d.tx,d.ty+.09,d.tz);
       zone.scale.setScalar(d.radius);

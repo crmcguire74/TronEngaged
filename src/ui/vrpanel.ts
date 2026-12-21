@@ -34,6 +34,10 @@ export class VRPanels {
   }
   setActive(on: boolean) { this.active = on; this.dirty = true; this.placedFor = null; if (!on) { this.panel.visible = false; this.hudMesh.visible = false; this.mapMesh.visible = false; this.xr.showRays = false; } }
 
+  launch: {sector:string; name:string} | null = null;
+  progress = 0;
+  private painted = -1;
+
   update(dt: number, playing: boolean) {
     if (!this.active) return; const s = this.menu.screen;
     this.hudMesh.visible = playing && !s && this.hud.vrMode === 'belt';
@@ -45,13 +49,36 @@ export class VRPanels {
     } else this.hudPlaced = false;
     const seat = this.hud.vrSeat, where = this.hud.mapPlace, mo = MAP_OFFSET[where]; this.mapMesh.visible = playing && !s && (this.hud.vrMode !== 'dash' || this.hud.extraMap) && !!seat && !!mo && this.hud.mode !== 'discs';
     if (this.mapMesh.visible && seat && mo) { this.d.set(seat.x + mo[0], seat.y + mo[1], seat.z + mo[2]); this.mapMesh.position.copy(this.d); this.o.set(seat.x, seat.y, seat.z); this.mapMesh.quaternion.setFromRotationMatrix(this.m4.lookAt(this.o, this.d, THREE.Object3D.DEFAULT_UP)); }
-    this.panel.visible = !!s; this.xr.showRays = !!s; if (!s) { this.placedFor = null; this.dot.visible = false; return; }
-    if (this.placedFor !== s && this.placedFor === null) {
+    const page = s ?? this.launch;
+    this.panel.visible = !!page; this.xr.showRays = !!s; if (!page) { this.placedFor = null; this.dot.visible = false; return; }
+    if (this.placedFor !== page && (this.placedFor === null || !s)) {
       // place the panel at arm's-length-plus in front of where the user is looking, at eye height, in rig space
       const rig = this.engine.rig, head = this.xr.headWorld(this.o), yaw = this.xr.headYaw(), D = 1.45;
       this.d.set(head.x + Math.sin(yaw) * D, head.y - 0.08, head.z + Math.cos(yaw) * D); rig.worldToLocal(this.d); this.panel.position.copy(this.d);
       this.panel.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw + Math.PI).premultiply(this.q.copy(rig.quaternion).invert());
     }
+    if (!s && this.launch) {
+      this.dot.visible = false;
+      if (this.placedFor !== page || this.painted !== this.progress) {
+        const c = this.canvas.getContext('2d')!;
+        c.clearRect(0,0,W,H);
+        c.fillStyle='#020912f5'; c.fillRect(64,310,W-128,340);
+        c.save();
+        c.textAlign='center'; c.textBaseline='middle';
+        c.font='32px "Share Tech Mono", monospace'; c.fillStyle='#54eaff';
+        c.fillText(this.launch.sector.toUpperCase(),W/2,388);
+        c.fillStyle='white'; c.font='700 60px "Syncopate", sans-serif';
+        c.fillText(this.launch.name.toUpperCase(),W/2,476,W-220);
+        c.fillStyle='#143749'; c.fillRect(240,570,800,8);
+        c.fillStyle='#54eaff'; c.fillRect(240,570,8*this.progress,8);
+        c.restore();
+        this.tex.needsUpdate=true;
+        this.painted=this.progress;
+      }
+      this.placedFor=page;
+      return;
+    }
+    if (!s) return;
     this.placedFor = s;
     // while paused the footer shows live stick readings, so a drifting controller can be seen for what it is
     if (this.showInput) { this.inputT -= dt; if (this.inputT <= 0) { this.inputT = 0.2; this.dirty = true; } }
@@ -138,12 +165,16 @@ export class VRPanels {
       }
       if (it.card) {
         const k = cards.indexOf(it), x = 48 + k * (cw + 28), cd = it.card;
-        const size = this.art.naturalWidth / 2, edge = focus ? '#4fe3ff' : '#7da8bf';
+        const size = this.art.naturalWidth / 2, accent = k ? '#ff704c' : '#4fe3ff', edge = focus ? accent : '#7da8bf';
         c.fillStyle = '#051526'; c.fillRect(x, cy, cw, ch);
         if (size) c.drawImage(this.art, cd.glyph === 'disc' ? 0 : size, size, size, size * ch / cw, x, cy, cw, ch);
         const shade = c.createLinearGradient(0, cy + 96, 0, cy + ch);
         shade.addColorStop(0, 'rgba(1,9,16,0)'); shade.addColorStop(.7, 'rgba(1,9,16,.96)'); shade.addColorStop(1, '#010910');
         c.fillStyle = shade; c.fillRect(x, cy, cw, ch);
+        c.fillStyle='#07131f'; c.fillRect(x+28,cy+20,cw-56,8);
+        c.fillStyle=accent; c.fillRect(x+28,cy+20,(cw-56)*cd.done/cd.total,8);
+        c.font='28px "Share Tech Mono", monospace';
+        c.fillText(cd.done+' / '+cd.total,x+28,cy+40);
         c.strokeStyle = edge; c.lineWidth = focus ? 5 : 2; c.strokeRect(x, cy, cw, ch);
         c.fillStyle = '#fff'; c.font = '700 41px "Syncopate", sans-serif';
         c.fillText(it.label.toUpperCase(), x + 28, cy + 236, cw - 56);

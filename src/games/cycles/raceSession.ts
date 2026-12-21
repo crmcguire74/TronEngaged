@@ -3,7 +3,7 @@ import { JET_WALL, raceWallColor, raceWallMarkers } from './raceWalls';
 import { hazardView } from './hazardView';
 import { grandstand } from '../../engine/grandstand';
 import { lightGallery, slalomView } from './structures';
-import { HandDisc } from './handDisc';
+import { HandDisc, flightDiscs } from './handDisc';
 import { shutterView } from './shutterView';
 import { skyline } from '../../engine/skyline';
 import { fluxView } from './fluxView';
@@ -65,6 +65,7 @@ export class RaceSession extends BaseSession {
     this.introDur = CYCLE_INTRO; this.format = cfg.format; this.cockpit = ctx.settings.cycleCamera === 'cockpit'; this.vrFirst = ctx.settings.vr.cycleView !== 'chase'; this.early = !tier.endless && tier.id <= 4;
     this.fog = new THREE.FogExp2(th.fog, th.fogDensity); eng.scene.fog = this.fog;
     if (sim.arches.length) W.add(slalomView(t,sim.arches));
+    if (sim.discsOn) this.discBatch = flightDiscs(W,3.6);
     this.drawShutters = shutterView(sim.shutters, W);
     this.drawFlux = fluxView(sim.fields, W, t, sim.fieldIndices);
     const sky = arenaSky(th, ctx.assets, venueFor(tier), -.25 - Math.atan2(t.tz[0], t.tx[0]) / (2 * Math.PI)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, false);
@@ -258,7 +259,15 @@ export class RaceSession extends BaseSession {
           audio.sfx(e.streak===3 ? 'boost' : 'ready'); xr.pulse('both',.26,45);
         }
         break;
+      case 'guard':
+        vfx.ring(e.x,e.y,e.z,0xffb535,.4,3,.3);
+        hud.toast('GUARD · DISC DEFLECTED','good');
+        audio.sfx('ricochet'); xr.pulse('both',.4,85); break;
       case 'shutter':
+        if (e.perfect) {
+          hud.toast(e.guard ? 'FULL BOOST · DISC GUARD ARMED' : 'PERFECT · FULL BOOST','good');
+          audio.sfx('power'); xr.pulse('both',.35,80); break;
+        }
         hud.toast(e.clean ? 'GAP CLEARED · BOOST +40%' : 'RAIL DRAG · AIM BETWEEN GREEN POSTS', e.clean ? 'good' : 'warn');
         audio.sfx(e.clean ? 'pad' : 'ricochet'); xr.pulse('both', .25, 60); break;
       case 'flux':
@@ -512,26 +521,22 @@ export class RaceSession extends BaseSession {
   }
   private radarFn: (() => any) | null = null; private ambient!: Ambient;
   // ---------------------------------------------------------------- race discs (view)
-  private discPool: { g: THREE.Group; rim: THREE.MeshBasicMaterial; id: number }[] = []; private discReadyShown = true; private discTip = 0; private lockT = 0;
-  /** A thrown disc: a dark core in a lit rim, in the thrower's colour (rivals' always red, so a threat reads at once). */
-  private makeDisc(color: number) {
-    const g = new THREE.Group(), rim = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.6) });
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 24), new THREE.MeshBasicMaterial({ color: 0x05070a })), ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.05, 8, 32), rim); ring.rotation.x = Math.PI / 2; g.add(core, ring);
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })); glow.rotation.x = -Math.PI / 2; g.add(glow);
-    g.scale.setScalar(1.25); return { g, rim };
-  }
+  private discBatch?: ReturnType<typeof flightDiscs>;
+  private discReadyShown = true; private discTip = 0; private lockT = 0;
   private viewDiscs(dt: number, t: number) {
-    const sim = this.sim; if (!sim.discsOn) return;
+    const sim = this.sim;
+    if (!this.discBatch) return;
+    this.discBatch.begin();
     for (const d of sim.flying) {
-      let v = this.discPool.find((p) => p.id === d.id);
-      if (!v) { v = this.discPool.find((p) => p.id === 0) ?? (() => { const m = this.makeDisc(0xffffff); this.world.add(m.g); const e = { ...m, id: 0 }; this.discPool.push(e); return e; })(); v.id = d.id; v.rim.color.setHex(d.owner === sim.player.id ? this.colors[d.owner - 1] : 0xff2a14).multiplyScalar(1.6); }
-      v.g.visible = true; v.g.position.set(d.x, d.y, d.z); v.g.rotation.set(0.18 * Math.sin(t * 3 + d.id), t * 22, 0);
-      if (Math.random() < 0.5) this.ctx.vfx.sparks(d.x, d.y, d.z, d.owner === sim.player.id ? this.colors[d.owner - 1] : 0xff2a14, 1, 2, 0.25, undefined, 0, 0.35);
+      const color = d.owner === sim.player.id ? this.colors[d.owner-1] : 0xff2a14;
+      const y = d.y;
+      this.discBatch.add(d.x,y,d.z,t+d.id,color);
+      if (Math.random() < dt*30) this.ctx.vfx.sparks(d.x,y,d.z,color,1,2,.25,undefined,0,.35);
     }
-    for (const v of this.discPool) if (v.id && !sim.flying.some((d) => d.id === v.id)) { v.id = 0; v.g.visible = false; }
+    this.discBatch.end();
     // lock-on alarm: while a rival's disc is coming for the player it beeps, faster and higher the closer it gets
     const P = sim.player; let nearest = Infinity; for (const d of sim.flying) if (d.target === P.id) nearest = Math.min(nearest, (P.progress - d.p) * sim.track.step);
-    if (nearest < Infinity && nearest > -2) { this.lockT -= dt; if (this.lockT <= 0) { this.lockT = clamp(nearest / 120, 0.08, 0.4); this.ctx.audio.sfx('prox'); } this.ctx.hud.coach(`⚠ DISC LOCKED ON — ${Math.max(0, Math.round(nearest))} m BEHIND — STEER OUT OF ITS LANE`); } else this.lockT = 0;
+    if (nearest < Infinity && nearest > -2) { this.lockT -= dt; if (this.lockT <= 0) { this.lockT = clamp(nearest / 120, 0.08, 0.4); this.ctx.audio.sfx('prox'); } this.ctx.hud.coach(sim.discGuard ? "DISC GUARD · INCOMING DISC COVERED" : `⚠ DISC LOCKED ON — ${Math.max(0, Math.round(nearest))} m BEHIND — STEER OUT OF ITS LANE`); } else this.lockT = 0;
     if (P.discCd <= 0 && !this.discReadyShown && this.phase === 'play') { this.discReadyShown = true; this.ctx.hud.toast('DISC READY', 'good'); } if (P.discCd > 0) this.discReadyShown = false;
   }
   dispose() { this.ctx.xr.discGesture = false; this.handDisc.dispose(); const { audio, engine } = this.ctx; if (this.seatDirty) this.ctx.store.save(); engine.fadeTo(0); this.ctx.xr.showHands = true; this.ctx.hud.vrSeat = null; audio.engine(false); audio.hums([]); engine.vignetteAmount = 0; engine.camera.fov = 62; engine.camera.updateProjectionMatrix(); this.world.remove(this.ctx.vfx.group); }

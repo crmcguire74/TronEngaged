@@ -11,6 +11,16 @@ and in VR (WebXR):
 
 **168 campaign tiers** across Disc Arena (84) and Light Cycles (42 combat arenas and 42 races). Combat and Racing share their tier records with the alternating Cycle Campaign. Endless still opens after the original 42 Disc tiers or the original 21 events in each cycle discipline. Existing saves keep their progress.
 
+### Launch and combat upgrades
+
+The concourse opens directly to campaign selection. Cyan marks Disc Arena and ember marks Light Cycles. Each card tracks clears across its campaign. Loading shows the event and asset progress on desktop and in WebXR. The browser's reduced motion preference disables the new entrance animations.
+
+- **Moving gates** start at Cycle tier 3 on Standard and above. The green opening restores up to 40% boost and takes two seconds off disc cooldown. Cross the narrower gold strip for full boost. On armed courses the strip also grants one Disc Guard. It absorbs the next disc automatically. Guards do not stack or protect against walls.
+- **Wardens** join paired strikes on Siege tiers from Disc 61. The gold crown marks the second drone. Hit it before impact to stagger active rivals for 1.6 seconds and arm a rail shot. Its strike covers a wider circle on Standard and above. Apprentice keeps the normal paired blast radius.
+- **Cycle discs** use a segmented model in the controller hand and a single instanced batch in flight. Race projectiles follow fractional track positions. Static hazards keep their original transforms across frames.
+
+For a headset check, launch Disc 61, then try Power Grid and Fractured Skyway in cockpit view. Check that the loading panel stays in place when looking around, the held disc follows the dominant hand, and contact with the gold strip gives one pulse and a guard notification. Compare frame times on the same hardware, refresh rate, course and quality setting.
+
 ### Meridian Vault and new challenges
 
 - **Meridian Vault** opens on Disc tier 3. Twelve ricochet walls enclose suspended decks above a 23 m drop. Try tier 22 for the rising red fins and the shield-draining Siphon. Parry its throw to stun it.

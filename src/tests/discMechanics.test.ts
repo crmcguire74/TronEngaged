@@ -179,3 +179,20 @@ describe('siege and counterplay', () => {
     }
   });
 });
+
+it('turns the second elite strike against living rivals without widening Apprentice blasts',()=>{
+  const mods=['siege','salvo','warden'];
+  const sim=arena(mods), p=sim.player;
+  run(sim,4.8);
+  const [first,gold]=sim.drones;
+  expect(first.warden).toBe(false);
+  expect(gold.warden).toBe(true);
+  expect(gold.radius).toBeGreaterThan(first.radius);
+  throwDir(sim,gold.x-p.x,gold.y-p.y-1.4,gold.z-p.z);
+  run(sim,.45);
+  expect(sim.railReady).toBe(true);
+  expect(sim.fighters[1].stagger).toBeGreaterThan(1);
+  const easy=arena(mods,{}, {hazardMul:.7});
+  run(easy,5.1);
+  expect(easy.drones[1].radius).toBe(easy.drones[0].radius);
+});

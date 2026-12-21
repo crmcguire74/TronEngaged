@@ -1,5 +1,5 @@
 import { breachPylon } from './structures';
-import { HandDisc } from './handDisc';
+import { HandDisc, flightDiscs } from './handDisc';
 import { shutterView } from './shutterView';
 import { grandstand } from '../../engine/grandstand';
 import { skyline } from '../../engine/skyline';
@@ -40,6 +40,7 @@ export class CombatSession extends BaseSession {
     super(ctx, tier, diff); this.introDur = CYCLE_INTRO;
     const sim = (this.sim = new CombatSim(buildCombatConfig(tier, diff, salt))); const th = (this.th = theme(tier.environment)), W = this.world, H = sim.half0, eng = ctx.engine;
     this.cockpit = ctx.settings.cycleCamera === 'cockpit'; this.vrFirst = ctx.settings.vr.cycleView !== 'chase'; this.early = !tier.endless && tier.id <= 5;
+    if (sim.discsOn) this.discBatch = flightDiscs(W,4.1);
     this.drawShutters = shutterView(sim.shutters, W);
     this.drawFlux = fluxView(sim.fields, W);
     const sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
@@ -227,7 +228,15 @@ export class CombatSession extends BaseSession {
       case 'discharge':
         vfx.ring(e.x,(e.y ?? 0)+.42,e.z,mine ? 0x4fe3ff : 0xff3288,.8,16,.45);
         break;
+      case 'guard':
+        vfx.ring(e.x,e.y,e.z,0xffb535,.4,3,.3);
+        hud.toast('GUARD · DISC DEFLECTED','good');
+        audio.sfx('ricochet'); xr.pulse('both',.4,85); break;
       case 'shutter':
+        if (e.perfect) {
+          hud.toast(e.guard ? 'FULL BOOST · DISC GUARD ARMED' : 'PERFECT · FULL BOOST','good');
+          audio.sfx('power'); xr.pulse('both',.35,80); break;
+        }
         hud.toast(e.clean ? 'GAP CLEARED · BOOST +40%' : 'RAIL DRAG · AIM BETWEEN GREEN POSTS', e.clean ? 'good' : 'warn');
         audio.sfx(e.clean ? 'pad' : 'ricochet'); xr.pulse('both', .25, 60); break;
       case 'flux':
@@ -397,19 +406,23 @@ export class CombatSession extends BaseSession {
     g.position.set(x, 0, z); return g;
   }
   // ---------------------------------------------------------------- discs along the grid (view)
-  private gdPool: { g: THREE.Group; rim: THREE.MeshBasicMaterial; id: number }[] = []; private gdLockT = 0;
+  private discBatch?: ReturnType<typeof flightDiscs>;
+  private gdLockT = 0;
   private viewGridDiscs(dt: number, t: number) {
-    const sim = this.sim, P = sim.player; if (!sim.discsOn) return;
+    const sim = this.sim;
+    if (!this.discBatch) return;
+    const P = sim.player;
+    this.discBatch.begin();
     for (const d of sim.discs) {
-      let v = this.gdPool.find((p) => p.id === d.id);
-      if (!v) { v = this.gdPool.find((p) => p.id === 0); if (!v) { const g = new THREE.Group(), rim = new THREE.MeshBasicMaterial({ color: 0xffffff }); const core = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 24), new THREE.MeshBasicMaterial({ color: 0x05070a })), ring = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.055, 8, 32), rim); ring.rotation.x = Math.PI / 2; g.add(core, ring); g.scale.setScalar(1.3); this.world.add(g); v = { g, rim, id: 0 }; this.gdPool.push(v); } v.id = d.id; v.rim.color.setHex(d.owner === P.id ? this.colors[0] : 0xff2a14).multiplyScalar(1.7); }
-      v.g.visible = true; v.g.position.set(d.x, 1.0 + d.lvl * DECK_H, d.z); v.g.rotation.set(0.15, t * 24, 0);
-      if (Math.random() < 0.6) this.ctx.vfx.sparks(d.x, 1 + d.lvl * DECK_H, d.z, d.owner === P.id ? this.colors[0] : 0xff2a14, 1, 2, 0.25, undefined, 0, 0.35);
+      const color = d.owner === sim.player.id ? this.colors[d.owner-1] : 0xff2a14;
+      const y = 1 + d.lvl * DECK_H;
+      this.discBatch.add(d.x,y,d.z,t+d.id,color);
+      if (Math.random() < dt*30) this.ctx.vfx.sparks(d.x,y,d.z,color,1,2,.25,undefined,0,.35);
     }
-    for (const v of this.gdPool) if (v.id && !sim.discs.some((d) => d.id === v.id)) { v.id = 0; v.g.visible = false; }
+    this.discBatch.end();
     // lock-on alarm: a rival disc on the player's line and coming their way
     let near = Infinity; for (const d of sim.discs) { if (d.owner === P.id || d.lvl !== P.lvl) continue; const rx = P.x - d.x, rz = P.z - d.z, along = rx * d.dx + rz * d.dz, across = Math.abs(rx * d.dz - rz * d.dx); if (along > 0 && across < 2.5) near = Math.min(near, along); }
-    if (near < Infinity) { this.gdLockT -= dt; if (this.gdLockT <= 0) { this.gdLockT = Math.max(0.07, Math.min(0.35, near / 140)); this.ctx.audio.sfx('prox'); } this.ctx.hud.coach(`⚠ DISC INCOMING — ${Math.round(near)} m — TURN OFF ITS LINE`); } else this.gdLockT = 0;
+    if (near < Infinity) { this.gdLockT -= dt; if (this.gdLockT <= 0) { this.gdLockT = Math.max(0.07, Math.min(0.35, near / 140)); this.ctx.audio.sfx('prox'); } this.ctx.hud.coach(sim.discGuard ? "DISC GUARD · INCOMING DISC COVERED" : `⚠ DISC INCOMING — ${Math.round(near)} m — TURN OFF ITS LINE`); } else this.gdLockT = 0;
   }
   private radarFn: (() => any) | null = null; private ambient!: Ambient;
   dispose() { this.ctx.xr.discGesture = false; this.handDisc.dispose(); const { audio, engine } = this.ctx; if (this.seatDirty) this.ctx.store.save(); engine.fadeTo(0); this.ctx.xr.showHands = true; this.ctx.hud.vrSeat = null; audio.engine(false); audio.hums([]); engine.vignetteAmount = 0; engine.camera.fov = 62; engine.camera.updateProjectionMatrix(); this.world.remove(this.ctx.vfx.group); }

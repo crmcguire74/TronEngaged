@@ -16,12 +16,16 @@ export class Shutter {
     this.gap = Math.min(half * .48, (idx < 0 ? 5.6 : 3.8) * (1 - .37 * pressure));
   }
 
+  // The amber strip narrows with the opening. Measure at the crossing,
+  // independently of the render frame and the rider's final position.
+  get core() { return this.gap * .38; }
+
   opening(time: number) {
     const travel = Math.min(this.half - this.gap - .5, this.idx < 0 ? 9 : 5);
     return Math.sin(time * (.53 + .72 * this.pressure) + this.idx * .37) * travel;
   }
 
-  cross(r: Rider, time: number) {
+  cross(r: Rider, time: number, precision = false) {
     const from = (r.pz-this.z)*this.ax - (r.px-this.x)*this.az;
     const to = (r.z-this.z)*this.ax - (r.x-this.x)*this.az;
     if ((from < 0) === (to < 0) || time < (this.ready.get(r.id) ?? 0)) return;
@@ -29,9 +33,10 @@ export class Shutter {
     const offset = (r.px-this.x + k*(r.x-r.px))*this.ax + (r.pz-this.z + k*(r.z-r.pz))*this.az;
     if (Math.abs(offset) > this.half) return;
     this.ready.set(r.id, time + 3);
-    if (Math.abs(offset-this.opening(time)) > this.gap) return 'drag';
+    const error = Math.abs(offset-this.opening(time));
+    if (error > this.gap) return 'drag';
     r.boost = Math.min(1, r.boost+.4);
     r.discCd = Math.max(0, r.discCd-2);
-    return 'clear';
+    return precision && error <= this.core ? 'perfect' : 'clear';
   }
 }

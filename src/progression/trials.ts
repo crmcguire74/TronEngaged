@@ -22,7 +22,7 @@ export const TRIALS: readonly TierDefinition[] = [
   },
   {
     ...finale, trialNumber: 3, name: 'Totality', unlocks: [],
-    brief: 'Face Eclipse in Meridian Vault. Intercept the red drones for rail shots. Parry for extra damage or dodge to recharge shield.',
+    brief: 'Face Eclipse in Meridian Vault. Intercept drones for rail shots and gold Wardens to stun Eclipse. Parry for extra damage or dodge to recharge shield.',
     params: { ...finale.params, shieldMul: 1.35 },
     modifiers: [...finale.modifiers, 'counterflow', 'rebound', 'pickups'],
   },

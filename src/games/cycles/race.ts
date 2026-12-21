@@ -80,6 +80,7 @@ export class RaceSim {
   time = 0; state: 'active' | 'won' | 'lost' = 'active'; checkpoints: number[] = []; parTime: number;
   readonly arches: Apex[] = [];
   private runs: SlalomRun[] = [];
+  discGuard = false;
   readonly shutters: Shutter[] = [];
   readonly fields: FluxField[] = [];
   stats: RaceStats = { place: 1, field: 1, breaches: 0, time: 0, parTime: 0, overtakes: 0, cleanSections: 0, sections: 0, scrapes: 0, driftMeters: 0, bestLap: 0, takedowns: 0 };
@@ -166,7 +167,7 @@ export class RaceSim {
         ...this.gates.map(g=>g.idx),...this.shutters.map(g=>g.idx)]);
       this.runs = this.racers.map(()=>new SlalomRun());
     }
-    this.updateHazards();
+    this.updateHazards(true);
     const laps = t.closed ? cfg.laps : 1, pv = VEHICLES[cfg.playerModel] ?? VEHICLES.azure;
     this.parTime = this.stats.parTime = (t.length * laps) / (pv.top * (cfg.format === 'timetrial' ? 0.56 : 0.7));
     this.stats.field = n;
@@ -176,13 +177,15 @@ export class RaceSim {
 
   totalLaps() { return this.track.closed ? this.cfg.laps : 1; }
   readonly fieldIndices:number[] = [];
-  private updateHazards() {
+  private updateHazards(initial = false) {
     for (let i=0; i<this.fields.length; i++) {
       const f=this.fields[i], t=this.track;
       const d = Math.sin(this.time*(.55+.65*(this.cfg.pressure ?? 0))+i*2.4)*t.width*.24;
       trackPoint(t,this.fieldIndices[i],d,f);
     }
-    for (const h of this.hazards) { const d = h.amp ? Math.sin(this.time * h.w + h.phase) * h.amp : h.d; h.d = d; trackPoint(this.track, h.idx, d, pt); h.x = pt.x; h.y = pt.y; h.z = pt.z; } }
+    for (const h of this.hazards) {
+      if (!initial && !h.amp) continue;
+      const d = h.amp ? Math.sin(this.time * h.w + h.phase) * h.amp : h.d; h.d = d; trackPoint(this.track, h.idx, d, pt); h.x = pt.x; h.y = pt.y; h.z = pt.z; } }
 
   step(dt: number, intent: RaceIntent) {
     // finished: freeze in place (prev = current), or the view keeps blending between the last two steps and everything shakes
@@ -391,11 +394,24 @@ export class RaceSim {
       // homing across the road only (3.5 m/s at the player, 6 m/s for the player's discs): a disc steers to a lane, never round a rider
       if (tg && !tg.out && tg.downT <= 0) { const rate = tg.isPlayer ? 3.5 : 6; d.d += Math.max(-rate * dt, Math.min(rate * dt, tg.d - d.d)); }
       if (Math.abs(d.d) > hw) d.d = Math.sign(d.d) * hw;
-      const i = wrapIdx(t, Math.floor(d.p)); d.x = t.x[i] - t.tz[i] * d.d; d.y = t.y[i] + t.bank[i] * d.d + 1; d.z = t.z[i] + t.tx[i] * d.d;
+      // Progress is fractional. Interpolate both ends of the banked lane so
+      // a projectile doesn't jump a whole track sample at a time.
+      const i = Math.floor(d.p), u = d.p-i;
+      trackPoint(t,i,d.d,d);
+      trackPoint(t,i+1,d.d,pt);
+      d.x=lerp(d.x,pt.x,u);
+      d.y=lerp(d.y,pt.y,u)+1;
+      d.z=lerp(d.z,pt.z,u);
       if (!t.closed && d.p >= t.n - 1) d.life = 0;
       for (const o of this.racers) {
         if (o.id === d.owner || o.out || o.downT > 0 || o.finished) continue;
         if (Math.abs((o.progress - d.p) * t.step) < 1.5 && Math.abs(o.d - d.d) < 1.05) {
+          if (o.isPlayer && this.discGuard) {
+            this.discGuard = false;
+            d.life = 0;
+            this.events.push({type:'guard',x:o.x,y:o.y+1,z:o.z});
+            break;
+          }
           // a stall: shorter for the player on easier settings, so a hit costs a beat rather than the race
           d.life = 0; o.stun = Math.max(o.stun, o.isPlayer ? Math.min(1.2, 0.85 * this.cfg.hazardMul) : 1.1); o.vx *= 0.55; o.vz *= 0.55; o.drifting = false; o.boosting = false;
           if (d.owner === this.player.id) this.stats.discHits = (this.stats.discHits ?? 0) + 1;
@@ -488,10 +504,14 @@ export class RaceSim {
     if (this.lightwalls && r.wallCd > 0) for (const g of this.gates) if (inRange(g.idx, g.idx + 1) && Math.abs(r.d - g.d) < g.r - 0.6) { r.wallCd = 0; g.flash = 0.6; this.events.push({ type: 'charge', id: r.id, mine: r.isPlayer, idx: g.idx, d: g.d }); }
     if (r.vaultTime<=0) for (const gate of this.shutters) {
       if (Math.abs(gate.idx-r.idx)>4) continue;
-      const result = gate.cross(r,this.time);
+      const result = gate.cross(r,this.time,r.isPlayer);
       if (!result) continue;
       if (result==='drag') { const drag = .82-.12*gate.pressure; r.vx*=drag; r.vz*=drag; }
-      if (r.isPlayer) this.events.push({type:'shutter',clean:result==='clear'});
+      if (result==='perfect') {
+        r.boost = 1;
+        this.discGuard = this.discsOn;
+      }
+      if (r.isPlayer) this.events.push({type:'shutter',clean:result!=='drag',perfect:result==='perfect',guard:this.discGuard});
     }
     if (r.vaultTime <= 0) for (const f of this.fields) {
       if (Math.abs(f.y-r.y)>2) continue;

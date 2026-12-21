@@ -50,7 +50,7 @@ export class App {
     this.engine = new Engine(canvas); this.input = new Input(canvas); this.xr = new XRManager(this.engine);
     this.hud = new Hud(ui); this.menuDom = new MenuDom(this.menu, ui); this.vr = new VRPanels(this.engine, this.xr, this.menu, this.hud);
     this.vfx.group.traverse((o) => (o.userData.shared = true));
-    this.loadingEl = document.createElement('div'); this.loadingEl.className = 'loading'; this.loadingEl.innerHTML = '<div class="lbl">Tron Engaged  /  Eclipse</div><div class="lbar"><i></i></div>'; ui.appendChild(this.loadingEl);
+    this.loadingEl = document.createElement('div'); this.loadingEl.className = 'loading'; this.loadingEl.innerHTML = '<div class="ignition" aria-hidden="true"></div><div class="sector">Eclipse &nbsp; / &nbsp; System link</div><div class="lbl">Tron Engaged</div><div class="lbar"><i></i></div><output>0%</output>'; ui.appendChild(this.loadingEl);
     this.menu.onSound = (n) => this.audio.sfx(n);
     this.menuDom.topRight = () => `${this.xr.supported ? '<button class="chip xr" data-top="vr">◈ Enter VR</button>' : '<span class="chip">Desktop</span>'}<button class="chip" data-top="fs">⛶ Fullscreen</button>`;
     this.menuDom.onTop = (id) => { if (id === 'vr') void this.xr.enter(); else if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); };
@@ -87,7 +87,12 @@ export class App {
     // Go straight to the playable concourse. The classic cinematic stays available in Settings.
     this.enterMenu();
   }
-  private progress(k: number) { (this.loadingEl.querySelector('i') as HTMLElement).style.width = Math.round(k * 100) + '%'; }
+  private progress(k: number) {
+    const percent = Math.round(k * 100);
+    this.loadingEl.querySelector('i')!.style.width = percent + '%';
+    this.loadingEl.querySelector('output')!.value = percent + '%';
+    this.vr.progress = percent;
+  }
   note(text: string, ms = 5000) { this.noteEl?.remove(); const n = (this.noteEl = document.createElement('div')); n.className = 'note'; n.textContent = text; this.ui.appendChild(n); setTimeout(() => n.remove(), ms); this.hud.subtitle(text); }
 
   applySettings(save = true) {
@@ -133,9 +138,17 @@ export class App {
   launch(retry = false) {
     const c = this.current; if (!c) return; if (retry) { c.salt++; if (c.stage > 0 && !c.endless) { c.stage = 0; c.stagePoints = 0; } }
     this.menu.close(); this.state = 'loading'; this.audio.unlock(); this.xr.clearEdges();
-    this.loadingEl.className = 'loading thin'; this.loadingEl.style.display = ''; this.progress(0); (this.loadingEl.querySelector('.lbl') as HTMLElement).textContent = 'Compiling ' + c.tier.name;
+    const mode = {discs:'Disc Arena', 'cycle-race':'Cycle Racing', 'cycle-combat':'Cycle Combat'}[c.tier.mode];
+    const sector = mode + '  /  ' + (c.endless ? 'Wave ' + c.endless.wave : c.trial !== undefined ? 'Eclipse Trials' : 'Tier ' + c.tier.id);
+    this.loadingEl.className = 'loading ' + c.tier.mode;
+    this.loadingEl.querySelector('.sector')!.textContent = sector;
+    this.loadingEl.querySelector('.lbl')!.textContent = c.tier.name;
+    this.loadingEl.style.display = '';
+    this.progress(0);
+    this.vr.launch = {sector, name:c.tier.name};
     const s = this.store.data.settings, diff = s.difficulty;
     void this.assets.load(sessionAssets(c.tier, s), (d, n) => this.progress(d / n)).then(() => {
+      this.vr.launch = null;
       this.session?.dispose(); this.session = null; this.engine.derez = this.engine.derezTarget = 0; this.menuScene = null;
       try { this.session = createSession(this.ctx, c.tier, diff, c.salt, c.stage); } catch (e) { console.error(e); this.note('This tier failed to initialise. Returning to the command centre.'); this.loadingEl.style.display = 'none'; this.toMenu(); return; }
       this.prewarm();

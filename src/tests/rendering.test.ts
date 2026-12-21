@@ -1,3 +1,4 @@
+import { flightDiscs } from '../games/cycles/handDisc';
 import { expect, test } from 'vitest';
 import * as THREE from 'three';
 import { Vfx } from '../engine/vfx';
@@ -46,4 +47,21 @@ test('scene disposal preserves cached model geometry while releasing cloned mate
   mesh.material.addEventListener('dispose', () => disposed.push('material'));
   disposeTree(mesh);
   expect(disposed).toEqual(['material']);
+});
+
+test('cycle projectiles share one batch and discard inactive slots',()=>{
+  const world=new THREE.Group();
+  const batch=flightDiscs(world,3.6);
+  batch.begin();
+  batch.add(1,2,3,0,0xff0000);
+  batch.add(2,3,4,1,0x00ffff);
+  batch.end();
+  expect(world.children).toHaveLength(1);
+  const mesh=world.children[0] as THREE.InstancedMesh;
+  expect(mesh.count).toBe(2);
+  expect(mesh.geometry.getAttribute('color').count).toBe(mesh.geometry.getAttribute('position').count);
+  batch.begin();
+  batch.end();
+  expect(mesh.visible).toBe(false);
+  disposeTree(world);
 });

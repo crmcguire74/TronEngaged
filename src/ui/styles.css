@@ -83,8 +83,9 @@ kbd { font-family: var(--mono); font-size: 0.82em; border: 1px solid var(--line-
 .hud-banner { left: 50%; top: 24%; transform: translate(-50%, 0); text-align: center; opacity: 0; transition: opacity 0.4s; width: min(760px, 90vw); display: grid; gap: 8px; }
 .hud-banner.on {
   opacity: 1;
+}
+.hud-banner {
   padding: 10px 16px;
-  background: linear-gradient(90deg, transparent, #020913dd 13%, #020913dd 87%, transparent);
   text-shadow: 0 1px 4px #000;
   text-wrap: balance;
 }
@@ -404,3 +405,53 @@ button.chip { color: var(--text); transition: border-color 0.15s, color 0.15s, b
   .radar {width:min(24vw,125px)}
   .hud .hud-coach {top:29%;font-size:12px}
 }
+
+/* Concourse and launch sequence */
+.home-title h1 { font-family:var(--display); font-size:min(5.15vw,7.2vh,76px); letter-spacing:-.04em; }
+.home-title h1 span { font-size:.69em; letter-spacing:.07em; color:#b6faff; -webkit-text-stroke:0; }
+.card { --signal:#5ef6ff; border-top:2px solid var(--signal); border-radius:0 24px 0 0; }
+.art-cycle { --signal:#ff744e; }
+.card-next { width:100%; border-color:var(--signal); font-size:.68em; letter-spacing:.16em; }
+.card.focus, .card:hover { border-color:var(--signal); box-shadow:0 8px 34px color-mix(in srgb,var(--signal) 22%,transparent); }
+.card.focus .card-next, .card:hover .card-next { background:var(--signal); }
+.completion { position:absolute; bottom:0; left:0; width:100%; height:4px; background:linear-gradient(90deg,var(--signal) var(--done),#233342 var(--done)); }
+.card-count { border-left:2px solid var(--signal); }
+.loading { --signal:#55f5ff; text-align:center; }
+.loading.cycle-combat { --signal:#ff5436; }
+.loading.cycle-race { --signal:#ffbe54; }
+.loading .sector, .loading output { font:clamp(13px,1.4vw,20px) var(--mono); color:var(--signal); letter-spacing:.16em; text-transform:uppercase; }
+.loading:not(.thin) .lbl { font:700 clamp(18px,3vw,44px) var(--display); letter-spacing:.04em; max-width:92vw; }
+.loading .lbar i { background:var(--signal); box-shadow:0 0 14px var(--signal); }
+.ignition { position:relative; width:min(23vh,36vw); aspect-ratio:1; margin-bottom:2vh; color:var(--signal); border:1px solid; border-radius:50%; box-shadow:0 0 26px #000, inset 0 0 26px #000; }
+.ignition::before,.ignition::after { content:''; position:absolute; inset:6%; border-radius:50%; border:4px solid; border-inline-color:transparent; }
+.ignition::after { inset:16%; border:2px dashed #fff; }
+@media (max-aspect-ratio:1/1) { .home-title h1 { font-size:min(10vw,7vh); } }
+@media (prefers-reduced-motion:no-preference) {
+  .ignition::before { animation:spin-up 1.6s linear infinite; }
+  .ignition::after { animation:spin-up 12s linear infinite reverse; }
+  .menu.home::before { animation:approach 1.45s cubic-bezier(.16,.8,.3,1); }
+  .menu.home { animation:link-in .45s ease-out; }
+  .menu:not(.home) { animation:link-in .24s ease-out; }
+  .loading .lbl { animation:link-in .36s ease-out; }
+}
+@keyframes spin-up { to { transform:rotate(360deg); } }
+@keyframes approach { from { transform:translate(-50%,-50%) scale(1.12); } }
+@keyframes link-in { from { opacity:.25; translate:0 8px; } }
+
+.hud-banner {
+  background:linear-gradient(100deg,#03101ae8,#061622f5 50%,#03101ae8);
+  border-block:1px solid #57dfff70;
+  box-shadow:0 8px 24px #01051155;
+}
+.hud-banner.on ~ .hud-sub, .hud-count.pop ~ .hud-sub { top:60%; transition-delay:0s; }
+.hud-sub { transition:opacity .25s, top 0s .4s; max-width:92vw; white-space:normal; text-align:center; }
+@media (max-height:520px) {
+  .hud-banner { gap:2px; padding:6px 12px; }
+  .hud-banner b { font-size:15px; letter-spacing:.14em; }
+  .hud-banner span { line-height:1.2; }
+  .hud-sub { font-size:14px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .hud-banner.on { animation:acquire .35s ease-out; }
+}
+@keyframes acquire { from { clip-path:inset(0 47%); } to { clip-path:inset(0); } }

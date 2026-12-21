@@ -11,6 +11,9 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
   const dev = app.xr.presenting ? 'xr' : app.input.lastPad ? 'pad' : 'kbm', L = app.xr.labels, mode = tier.mode, has = (m: string) => tier.modifiers.includes(m);
   const pick = (kbm: string, pad: string, xr: string) => (dev === 'xr' ? xr : dev === 'pad' ? pad : kbm);
   let goal = '', win = '', lose = ''; const controls: Row[] = [], know: Row[] = [];
+  if (mode !== 'discs' && tier.id>=3 && app.store.data.settings.difficulty!=='apprentice')
+    know.push(['Moving gates','Green restores boost. Cross the gold strip for full boost and, in disc events, a guard against the next disc.']);
+  if (has('warden')) know.push(['Warden','Hit the second drone with the gold crown to stun active rivals for 1.6 seconds and steal a rail shot.']);
   if (has('slalom')) know.push(['Slalom','Pass between the cyan posts on the road. Three in a row grant four seconds of free boost. Missing or jumping over one resets the chain.']);
   if (has('breach')) know.push(['Breach','A disc breaks an orange pillar and refills your boost. Keep the pillar as cover or break it to open a lane.']);
   if (has('siege')) know.push(['Siege', 'Step clear of each shrinking red circle or hit the drone before impact. Your next shot cuts through guards, enemies and breakable cover.']);

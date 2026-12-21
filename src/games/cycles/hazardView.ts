@@ -29,8 +29,14 @@ export function hazardView(t:Track, hazards:Hazard[], world:THREE.Group) {
     m.frustumCulled=false; world.add(m);
   }
   const matrix=new THREE.Matrix4();
+  // Static mines never move. Upload their transforms once, and only
+  // rebuild transforms for sweeping hazards after the first frame.
+  let initial=true;
+  const moving = hazards.some(h=>h.amp);
   return () => {
-    hazards.forEach(({x,y,z,idx:i,r},j)=>{
+    if (!initial && !moving) return;
+    hazards.forEach(({x,y,z,idx:i,r,amp},j)=>{
+      if (!initial && !amp) return;
       const dx=t.tx[i], dz=t.tz[i], bank=t.bank[i];
       const slope=(t.y[wrapIdx(t,i+1)]-t.y[wrapIdx(t,i-1)])/(2*t.step);
       matrix.set(-dz*r,dx*r,0,x, bank*r,slope*r,1,y+.075, dx*r,dz*r,0,z, 0,0,0,1);
@@ -40,6 +46,7 @@ export function hazardView(t:Track, hazards:Hazard[], world:THREE.Group) {
         tips.setMatrixAt(2*j+k,matrix.makeTranslation(x-dz*d,y+bank*d+.23,z+dx*d));
       }
     });
+    initial=false;
     plates.instanceMatrix.needsUpdate=tips.instanceMatrix.needsUpdate=true;
   };
 }

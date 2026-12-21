@@ -69,6 +69,7 @@ export class CombatSim {
   ramps: Ramp[] = []; arrows: Arrow[] = []; decks: Deck[] = []; discs: GridDisc[] = []; readonly discsOn: boolean; private discId = 1; private rivalDiscT = 8; cycles: Cycle[] = []; obstacles: Obstacle[] = []; pickups: Pickup[] = []; lanes: IonLane[] = []; events: SimEvent[] = [];
   time = 0; state: 'active' | 'won' | 'lost' = 'active';
   half: number; readonly half0: number; readonly gw: number; grid: Uint8Array; stamp: Uint32Array; stampId = 0;
+  discGuard = false;
   readonly shutters: Shutter[] = [];
   readonly fields: FluxField[] = [];
   stats: CycleStats = { trapKills: 0, rivalsDown: 0, grindMeters: 0, nearMisses: 0, breaches: 0, time: 0, score: 0, pickups: 0 };
@@ -250,10 +251,14 @@ export class CombatSim {
     c.x = nx; c.z = nz; c.sinceTurn += dist;
     if (cause) { this.crash(c, cause.kind, cause.by); return; }
     if (c.airT<=0 && c.lvl===0 && c.phaseT<=0) for (const gate of this.shutters) {
-      const result = gate.cross(c,this.time);
+      const result = gate.cross(c,this.time,c.isPlayer);
       if (!result) continue;
       if (result==='drag') c.shockT = Math.max(c.shockT,.65+.45*gate.pressure);
-      if (c.isPlayer) this.events.push({type:'shutter',clean:result==='clear'});
+      if (result==='perfect') {
+        c.boost = 1;
+        this.discGuard = this.discsOn;
+      }
+      if (c.isPlayer) this.events.push({type:'shutter',clean:result!=='drag',perfect:result==='perfect',guard:this.discGuard});
     }
     const ci = this.cell(c.x, c.z); if (ci >= 0 && this.grid[ci] === 0 && c.airT <= 0 && c.lvl === 0) this.grid[ci] = c.id;
     if (this.discsOn) { c.discCd = Math.max(0, c.discCd - dt); if (c.isPlayer ? it.disc : this.rivalWantsDisc(c)) this.throwGridDisc(c); }
@@ -301,6 +306,12 @@ export class CombatSim {
         if (!o.alive || o.id === d.owner || o.airT > 0 || o.lvl !== d.lvl || o.phaseT > 0) continue;
         const along = (o.x - d.x) * d.dx + (o.z - d.z) * d.dz, across = Math.abs((o.x - d.x) * d.dz - (o.z - d.z) * d.dx);
         if (along > -1.1 && along < CDISC_SPEED * dt + 1.1 && across < 1.1) { victim = o; break; }
+      }
+      if (victim?.isPlayer && this.discGuard) {
+        this.discGuard = false;
+        d.life = 0;
+        this.events.push({type:'guard',x:victim.x,y:1+victim.lvl*DECK_H,z:victim.z});
+        continue;
       }
       if (victim) { d.life = 0; d.x = victim.x; d.z = victim.z; this.events.push({ type: 'cdiscHit', id: victim.id, by: d.owner, disc: d.id, x: victim.x, z: victim.z, player: victim.isPlayer }); this.crash(victim, 'disc', d.owner); continue; }
       const boundary = Math.abs(nx)>this.half-.4 || Math.abs(nz)>this.half-.4;

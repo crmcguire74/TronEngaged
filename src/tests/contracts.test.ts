@@ -157,3 +157,37 @@ describe('moving shutters',()=>{
     expect(gate.cross(rider,4)).toBe('drag');
   });
 });
+
+describe('precision gates',()=>{
+  it('gives a centred racer a single deflection, then leaves the next hit live',()=>{
+    const tier=RACE_TIERS.find(t=>t.modifiers.includes('discs'))!;
+    const sim=new RaceSim(buildRaceConfig(tier,'standard','blade'));
+    const g=sim.shutters[0], r=sim.player, mid=g.opening(0);
+    const x=g.x+mid*g.ax, z=g.z+mid*g.az;
+    Object.assign(r,{idx:g.idx,progress:g.idx,px:x+g.az,pz:z-g.ax,x:x-g.az,z:z+g.ax,boost:.05});
+    sim['zones'](r,DT);
+    expect(r.boost).toBe(1);
+    expect(sim.discGuard).toBe(true);
+    const shot={id:41,owner:sim.racers[0].id,target:r.id,p:r.progress,d:r.d,v:0,life:1,x,y:1,z};
+    sim.flying.push({...shot});
+    sim['stepDiscs'](DT);
+    expect(sim.discGuard).toBe(false);
+    expect(r.stun).toBe(0);
+    sim.flying.push({...shot,id:42});
+    sim['stepDiscs'](DT);
+    expect(r.stun).toBeGreaterThan(0);
+  });
+  it('absorbs one grid disc without a crash or a lingering projectile',()=>{
+    const tier=COMBAT_TIERS.find(t=>t.modifiers.includes('discs'))!;
+    const sim=new CombatSim(buildCombatConfig(tier,'standard'));
+    const p=sim.player, g=sim.shutters[0];
+    Object.assign(p,{x:g.opening(0),z:-.01,dir:1,boost:.05});
+    sim['stepCycle'](p,{turn:0,accel:1,boost:false,ability:false},DT);
+    expect(sim.discGuard).toBe(true);
+    sim.discs.push({id:19,owner:2,x:p.x,z:p.z,px:p.x,pz:p.z,dx:1,dz:0,lvl:0,life:1});
+    sim['stepGridDiscs'](DT);
+    expect(p.alive).toBe(true);
+    expect(sim.discGuard).toBe(false);
+    expect(sim.discs).toHaveLength(0);
+  });
+});

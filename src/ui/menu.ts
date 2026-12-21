@@ -107,8 +107,8 @@ export class MenuDom {
         const i = s.items.indexOf(it), c = it.card;
         return `<button class="card art-${c.glyph}${i === m.focus ? ' focus' : ''}" data-i="${i}" title="${esc(it.sub ?? '')}">
           <span class="card-art"></span><span class="card-count">${c.done} / ${c.total}</span>
-          <span class="card-name">${esc(it.label)}</span>
-          <span class="card-next">Play <b>›</b></span>
+          <span class="completion" style="--done:${100*c.done/c.total}%"></span><span class="card-name">${esc(it.label)}</span>
+          <span class="card-next">${c.glyph === 'disc' ? (c.done ? 'Continue' : 'Play') : 'Choose mode'} <b>›</b></span>
           <span class="card-tier">${esc(c.next)}</span>
         </button>`;
       };
@@ -117,13 +117,13 @@ export class MenuDom {
       const feature = s.items.find(x => x.kind === 'button' && x.feature);
       const event = feature?.kind === 'button' ? `
         <button class="trial-banner${m.focus === s.items.indexOf(feature) ? ' focus' : ''}" data-i="${s.items.indexOf(feature)}">
-          <span><small>New  /  Arcade</small><b>${esc(feature.label)}</b>${esc(feature.sub ?? '')}</span>
+          <span><small>Arcade  /  03 events</small><b>${esc(feature.label)}</b>${esc(feature.sub ?? '')}</span>
           <em aria-hidden="true">›</em>
         </button>` : '';
       r.className = 'menu home';
-      r.innerHTML = `<header class="m-brand"><div class="grid-brand"><i></i>Tron <strong>Engaged</strong></div><div class="m-top">${this.topRight()}</div></header>
+      r.innerHTML = `<header class="m-brand"><div class="grid-brand"><i></i>Eclipse <strong>/ Grid OS</strong></div><div class="m-top">${this.topRight()}</div></header>
         <section class="home-body">
-          <div class="home-title"><h1>Enter<br>the <span>grid</span></h1>${event}</div>
+          <div class="home-title"><h1>Tron<br><span>Engaged</span></h1>${event}</div>
           <div class="home-cards">${cards.map(card).join('')}</div>
         </section>
         <nav class="home-links"><span>${feature?.kind === 'button' ? esc(feature.tag ?? '') : ''}</span>${links.map(link).join('')}</nav>`;

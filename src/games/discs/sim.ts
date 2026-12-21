@@ -9,7 +9,7 @@ import { aiThink, initAi, type AiState } from './ai';
 export interface StrikeDrone {
   x:number; y:number; z:number;
   tx:number; ty:number; tz:number;
-  radius:number; start:number; duration:number;
+  warden?:boolean; radius:number; start:number; duration:number;
 }
 
 export interface DiscIntent {
@@ -411,8 +411,9 @@ export class DiscSim {
     // Freeze the target on the warning frame. A second strike tracks the escape route.
     const side = this.strikeCount++ % 2 ? -1 : 1;
     const duration = (paired ? 1.85 : 2.4) / Math.sqrt(this.cfg.hazardMul);
-    const drone = {x:p.x*.65 + side*3.6, y:p.y+4.2, z:p.z-7.6,
-      tx:p.x, ty:p.y, tz:p.z, radius:paired ? 2.55 : 2.2, start:this.time,duration};
+    const warden = side===-1 && this.cfg.modifiers.includes('warden');
+    const drone = {warden,x:p.x*.65 + side*3.6, y:p.y+4.2, z:p.z-7.6,
+      tx:p.x, ty:p.y, tz:p.z, radius:warden && this.cfg.hazardMul>=1 ? 3.15 : paired ? 2.55 : 2.2, start:this.time,duration};
     // In the city, sidestep buildings and closed district gates. Never
     // issue an interception contract against a target buried inside cover.
     if (this.roam || this.maze) {
@@ -714,7 +715,15 @@ export class DiscSim {
           this.railReady = true;
           this.stats.intercepts = (this.stats.intercepts ?? 0)+1;
           this.addScore(150,'Drone intercepted');
-          this.events.push({type:'intercept',x:o.x,y:o.y,z:o.z});
+          if (o.warden) {
+            for (const rival of this.fighters) {
+              if (!rival.alive || rival.team!==1 || rival.spawnT>0) continue;
+              rival.stagger=Math.max(rival.stagger,1.6);
+              rival.shieldUp=false;
+              this.events.push({type:'wardenPulse',x:rival.x,y:rival.y,z:rival.z});
+            }
+          }
+          this.events.push({type:'intercept',warden:o.warden,x:o.x,y:o.y,z:o.z});
           break;
         }
         if (coreHit) {

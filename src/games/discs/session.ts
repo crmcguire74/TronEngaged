@@ -652,9 +652,11 @@ export class DiscSession extends BaseSession {
         vfx.ring(e.x,e.y+.12,e.z,HOSTILE,.15,e.radius,.26);
         vfx.sparks(e.x,e.y+.1,e.z,HOSTILE,26,6,.45);
         audio.sfx('explosion',e); break;
+      case 'wardenPulse':
+        vfx.ring(e.x,e.y+.8,e.z,0xffb535,.15,1.6,.46); break;
       case 'intercept':
         vfx.shatter(e.x,e.y,e.z,HOSTILE,36,.7);
-        hud.toast('INTERCEPT +150 · RAIL SHOT READY','good'); audio.sfx('ready'); break;
+        hud.toast(e.warden ? 'WARDEN · RIVALS STUNNED · RAIL READY' : 'INTERCEPT +150 · RAIL SHOT READY','good'); audio.sfx('ready'); break;
       case 'drain': hud.toast('SIPHON DRAIN · PARRY OR DODGE','warn'); audio.sfx('shieldBreak',e); break;
       case 'siphonStun': hud.toast('SIPHON STUNNED · STRIKE NOW','good'); break;
       case 'echoReady': hud.toast('ECHO ARMED · NEXT THROW SEEKS', 'good'); audio.sfx('ready'); break;
@@ -894,7 +896,7 @@ export class DiscSession extends BaseSession {
     const dev = a.device; hud.menuHint = ctl(dev, 'ESC — MENU · C — VIEW', 'START — MENU', `HOLD ${xr.labels.menu} — MENU / EXIT`);
     const failing = this.phase === 'play' && sim.platforms[P.platform]?.state === 'warn' && !P.hop;
     const danger = sim.drones.length && sim.drones.find(o=>Math.hypot(P.x-o.tx,P.z-o.tz)<o.radius);
-    const strike = danger && this.phase==='play' ? 'MOVE OR INTERCEPT · '+(danger.start+danger.duration-sim.time).toFixed(1)+'s' : '';
+    const strike = danger && this.phase==='play' ? (danger.warden ? 'WARDEN · INTERCEPT TO STUN · ' : 'MOVE OR INTERCEPT · ')+(danger.start+danger.duration-sim.time).toFixed(1)+'s' : '';
     if (failing) hud.coach('THIS PLATFORM IS ABOUT TO DROP — ' + ctl(dev, 'MOVE TOWARD ANOTHER AND PRESS SPACE', 'PUSH TOWARD ANOTHER AND PRESS A', 'LOOK AT ANOTHER AND PRESS ' + xr.labels.jump));
     else if (this.phase === 'play' && sim.drones.length) {
       hud.coach(strike ? null : 'CLEAR · SHOOT DRONE FOR RAIL');
