@@ -237,6 +237,12 @@ export class RaceSession extends BaseSession {
 
   private onEvent(e: any) {
     const { vfx, audio, hud, engine, xr, input } = this.ctx, mine = e.id === this.sim.player.id || e.player, col = e.id ? this.colors[e.id - 1] : 0xffffff;
+    const breakCycle = (big=false) => {
+      const h = this.sim.racers[e.id - 1].h;
+      const seated = mine && (this.xr ? this.vrFirst : this.cockpit);
+      vfx.cycleBreak(e.x,e.y,e.z,col,Math.sin(h),Math.cos(h),seated,big);
+      if (seated) engine.pulseDerez();
+    };
     switch (e.type) {
       case 'scrape': vfx.sparks(e.x, e.y + 0.4, e.z, 0xffe9c0, e.hard ? 30 : 12, 9, 0.35); if (mine) { audio.sfx('scrape'); xr.pulse('both', e.hard ? 0.9 : 0.4, 80); input.rumble(0.7, 0.4, 120); } else audio.sfx('scrape', e); break;
       case 'hazardHit':
@@ -296,7 +302,7 @@ export class RaceSession extends BaseSession {
       case 'lap': audio.sfx('lap'); hud.toast(`LAP ${fmtTime(e.time)}`, 'score'); if (e.final) { hud.banner('FINAL LAP', '', 1600); audio.say('Final lap.'); } break;
       case 'overtake': hud.toast(`OVERTAKE — P${e.place}`, 'good'); if (e.place === 1) audio.cheer(0.8); break;
       case 'finish': if (!mine) hud.toast(`RIVAL FINISHED — P${e.place}`, 'warn'); break;
-      case 'eliminated': vfx.shatter(e.x, e.y, e.z, col, 100, 1.3); audio.sfx('shatter', mine ? undefined : e); this.cv[e.id - 1].root.visible = false; if (!mine && e.rail) { hud.toast('RIVAL OFF THE ROAD', 'score'); audio.cheer(0.9); } else if (!mine && e.wall) { hud.toast(e.by === this.sim.player.id ? 'RIVAL DESTROYED ON YOUR WALL' : 'RIVAL DESTROYED', e.by === this.sim.player.id ? 'score' : 'warn'); if (e.by === this.sim.player.id) audio.cheer(1); } else if (!mine) { hud.toast(`RIDER CUT — ${e.left} LEFT`, 'warn'); if (e.left === 2) audio.say('Final runner remaining.'); } break;
+      case 'eliminated': breakCycle(mine); audio.sfx('shatter', mine ? undefined : e); this.cv[e.id - 1].root.visible = false; if (!mine && e.rail) { hud.toast('RIVAL OFF THE ROAD', 'score'); audio.cheer(0.9); } else if (!mine && e.wall) { hud.toast(e.by === this.sim.player.id ? 'RIVAL DESTROYED ON YOUR WALL' : 'RIVAL DESTROYED', e.by === this.sim.player.id ? 'score' : 'warn'); if (e.by === this.sim.player.id) audio.cheer(1); } else if (!mine) { hud.toast(`RIDER CUT — ${e.left} LEFT`, 'warn'); if (e.left === 2) audio.say('Final runner remaining.'); } break;
       case 'takedown': {
         const v = this.cv[e.id - 1];
         const mineKill = e.by === this.sim.player.id && !mine;
@@ -305,18 +311,7 @@ export class RaceSession extends BaseSession {
         v.root.visible = false;
         this.tails[e.id - 1].mesh.visible = false;
         if (hitWall) audio.sfx('scream', mine ? undefined : e);
-        if (hitWall && ownCockpit) {
-          // Keep the voxels ahead of the nose and skip the close-range flash.
-          const heading = this.sim.player.h;
-          const x = Math.sin(heading), z = Math.cos(heading);
-          vfx.derez(e.x + x * 3.3, e.y, e.z + z * 3.3, col, {
-            height: .95, count: 200, power: 3.2, dir: { x: x * 1.6, z: z * 1.6 },
-            floorR: this.sim.track.width / 2, cubesOnly: true,
-          });
-          engine.pulseDerez();
-        } else if (!ownCockpit) {
-          vfx.derez(e.x, e.y, e.z, col, { height: 1.5, count: mine ? 420 : 260, power: mine ? 11 : 9, floorR: this.sim.track.width / 2, big: mineKill || mine });
-        }
+        breakCycle(mineKill || mine);
         if (mine) {
           engine.hurt(1);
           if (!hitWall) audio.sfx('grunt');
@@ -335,7 +330,7 @@ export class RaceSession extends BaseSession {
         break;
       }
       case 'reform': { if (mine) { this.reformFade = false; engine.fadeTo(0, 3.5); hud.toast('RE-FORMED — GO', 'good'); audio.sfx('go'); } const v = this.cv[e.id - 1]; v.root.visible = true; this.tails[e.id - 1].mesh.visible = true; this.tails[e.id - 1].reset(e.x, e.y + 0.5, e.z); vfx.motes(e.x, e.y, e.z, col, 1.4, 1.6, 40); vfx.ring(e.x, e.y + 0.1, e.z, col, 0.4, 5, 0.5); audio.sfx('spawn', e); break; }
-      case 'caught': vfx.shatter(e.x, e.y, e.z, col, 120, 1.3); audio.sfx('shatter'); this.cv[e.id - 1].root.visible = false; break;
+      case 'caught': breakCycle(mine); audio.sfx('shatter'); this.cv[e.id - 1].root.visible = false; break;
       case 'shunt': {
         const f = Math.min(1, (e.force ?? 6) / 16);
         vfx.sparks(e.x, e.y + 0.6, e.z, 0xffffff, 34 + Math.round(f * 50), 11 + f * 10, 0.5 + f * 0.3);

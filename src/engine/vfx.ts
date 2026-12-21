@@ -60,11 +60,32 @@ export class Vfx {
   pillar(x: number, y: number, z: number, color: number, height = 34, radius = 0.9, dur = 1.1) {
     const p = this.pillars[this.plNext]; this.plNext = (this.plNext + 1) % MAX_PILLARS; p.t = 0; p.dur = dur; p.r = radius; p.h = height; p.mesh.position.set(x, y, z); p.mesh.visible = true; ((p.mesh.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Color).setHex(color);
   }
+  /** Discharge the front hub, chassis and rear hub in travel order. */
+  cycleBreak(x:number, y:number, z:number, color:number, dx:number, dz:number, cockpit:boolean, big=false) {
+    const dir = {x:dx*.65, z:dz*.65};
+    if (cockpit) {
+      // Even the fastest radial particles travel away from the pilot.
+      this.derez(x+dx*3.3,y,z+dz*3.3,color,{
+        height:.95,count:180,power:3.2,dir:{x:dx*3.6,z:dz*3.6},cubesOnly:true,
+      });
+      return;
+    }
+    const hub = (side:number) => {
+      const hx=x+dx*side*1.15, hz=z+dz*side*1.15;
+      this.ring(hx,y+.57,hz,color,.52,1.85,.38,{x:dz,y:0,z:-dx});
+      this.sparks(hx,y+.42,hz,0xe5faff,32,7,.46,{x:dx,y:.2,z:dz});
+      this.derez(hx,y,hz,color,{height:.88,count:52,power:4,dir,cubesOnly:true});
+    };
+    hub(1);
+    this.later(.075,()=>this.derez(x,y,z,color,{height:1.5,count:big?300:154,power:big?10:7,dir,big}));
+    this.later(.16,()=>hub(-1));
+  }
+
   /**
    * The kill: a body breaks into solid cubes that blast outward along `dir`, rattle across the deck, then lift back up a
    * pillar of light, with staggered shockwaves and embers. `floorR` is how far the deck reaches before cubes fall away.
    */
-  derez(x: number, y: number, z: number, color: number, o: { height?: number; dir?: { x: number; z: number }; count?: number; power?: number; floorR?: number; big?: boolean; inner?: number; cubesOnly?: boolean } = {}) {
+  derez(x: number, y: number, z: number, color: number, o: { height?: number; dir?: { x: number; z: number }; count?: number; power?: number; floorR?: number; big?: boolean; inner?: number; cubesOnly?: boolean; size?: number } = {}) {
     const h = o.height ?? 1.8, n = Math.min(Math.round((o.count ?? 220) * (0.4 + 0.6 * this.density)), MAX_CUBES), pw = o.power ?? 7, big = !!o.big, dx = o.dir?.x ?? 0, dz = o.dir?.z ?? 0, hot = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.75), dim = new THREE.Color(color).multiplyScalar(0.5); this.c.setHex(color);
     for (let i = 0; i < n; i++) {
       const k = this.cNext; this.cNext = (this.cNext + 1) % MAX_CUBES; const up = Math.random(), a = Math.random() * 6.283, body = 0.12 + 0.2 * Math.sin(Math.PI * Math.min(1, up * 1.15)), r = (o.inner ?? 0) + body * Math.sqrt(Math.random());
@@ -72,7 +93,7 @@ export class Vfx {
       const sp = pw * (0.2 + Math.random() * Math.random() * 1.5);
       this.cVel[k * 3] = Math.cos(a) * sp + dx * pw * (0.5 + Math.random() * 0.7); this.cVel[k * 3 + 1] = 1.2 + Math.random() * pw * 0.85 + up * 2; this.cVel[k * 3 + 2] = Math.sin(a) * sp + dz * pw * (0.5 + Math.random() * 0.7);
       this.cRot[k * 4] = Math.random() * 6; this.cRot[k * 4 + 1] = Math.random() * 6; this.cRot[k * 4 + 2] = (Math.random() - 0.5) * 18; this.cRot[k * 4 + 3] = (Math.random() - 0.5) * 18;
-      const lf = (big ? 1.9 : 1.3) + Math.random() * 1.4; this.cLife[k * 2] = lf; this.cLife[k * 2 + 1] = lf; const q = Math.random(); this.cScale[k] = (0.045 + q * q * 0.14) * (big ? 1.35 : 1);
+      const lf = (big ? 1.9 : 1.3) + Math.random() * 1.4; this.cLife[k * 2] = lf; this.cLife[k * 2 + 1] = lf; const q = Math.random(); this.cScale[k] = (o.size ?? 1) * (0.045 + q * q * 0.14) * (big ? 1.35 : 1);
       this.cHome[k * 4] = x; this.cHome[k * 4 + 1] = y; this.cHome[k * 4 + 2] = z; this.cHome[k * 4 + 3] = o.floorR ?? 5;
       const pick = Math.random(); this.cubes.setColorAt(k, pick < 0.22 ? hot : pick < 0.5 ? dim : this.c);
     }
@@ -161,7 +182,7 @@ export class Vfx {
       }
       this.cPos[i3] += this.cVel[i3] * dt; this.cPos[i3 + 1] += this.cVel[i3 + 1] * dt; this.cPos[i3 + 2] += this.cVel[i3 + 2] * dt; this.cRot[k * 4] += this.cRot[k * 4 + 2] * dt; this.cRot[k * 4 + 1] += this.cRot[k * 4 + 3] * dt;
       const sc = nl <= 0 ? 0 : s0 * Math.min(1, f / 0.2);
-      this.q.setFromEuler(this.e.set(this.cRot[k * 4], this.cRot[k * 4 + 1], 0)); this.m4.compose(this.v.set(this.cPos[i3], this.cPos[i3 + 1], this.cPos[i3 + 2]), this.q, this.s.set(sc, sc, sc)); this.cubes.setMatrixAt(k, this.m4);
+      this.q.setFromEuler(this.e.set(this.cRot[k * 4], this.cRot[k * 4 + 1], 0)); this.m4.compose(this.v.set(this.cPos[i3], this.cPos[i3 + 1], this.cPos[i3 + 2]), this.q, this.s.set(sc, sc * (k%3===0 ? .24 : 1), sc * (k%3===0 ? 1.45 : 1))); this.cubes.setMatrixAt(k, this.m4);
     }
     this.cubes.visible = live;
     if (live) this.cubes.instanceMatrix.needsUpdate = true;
@@ -180,7 +201,7 @@ export class Vfx {
       this.sVel[k * 3 + 1] -= 13 * dt; this.sPos[k * 3] += this.sVel[k * 3] * dt; this.sPos[k * 3 + 1] += this.sVel[k * 3 + 1] * dt; this.sPos[k * 3 + 2] += this.sVel[k * 3 + 2] * dt;
       this.sRot[k * 4] += this.sRot[k * 4 + 2] * dt; this.sRot[k * 4 + 1] += this.sRot[k * 4 + 3] * dt;
       const sc = nl <= 0 ? 0 : this.sScale[k] * Math.min(1, nl / (this.sLife[k * 2 + 1] * 0.6));
-      this.q.setFromEuler(this.e.set(this.sRot[k * 4], this.sRot[k * 4 + 1], 0)); this.m4.compose(this.v.set(this.sPos[k * 3], this.sPos[k * 3 + 1], this.sPos[k * 3 + 2]), this.q, this.s.set(sc, sc, sc)); this.shards.setMatrixAt(k, this.m4);
+      this.q.setFromEuler(this.e.set(this.sRot[k * 4], this.sRot[k * 4 + 1], 0)); this.m4.compose(this.v.set(this.sPos[k * 3], this.sPos[k * 3 + 1], this.sPos[k * 3 + 2]), this.q, this.s.set(sc, sc * (k%3===0 ? .24 : 1), sc * (k%3===0 ? 1.45 : 1))); this.shards.setMatrixAt(k, this.m4);
     }
     this.shards.visible = any;
     if (any) this.shards.instanceMatrix.needsUpdate = true;

@@ -20,8 +20,29 @@ export const ASSET_PATHS: Record<string, string> = {
 /** Low-detail copies built by scripts/build-lods.mjs (geometry only: they borrow the full model's materials). */
 for (const m of ['ember', 'jade', 'wraith', 'argon', 'moto', 'agile', 'flynn', 'azure', 'violet', 'monolith']) ASSET_PATHS['lod:' + m] = ASSET_PATHS['cycle:' + m].replace(/\.glb$/, '.lod.glb');
 for (const m of ['azure', 'cobalt', 'ivory', 'crimson']) { ASSET_PATHS['lodchar:' + m] = ASSET_PATHS['char:' + m].replace(/\.glb$/, '.lod.glb'); ASSET_PATHS['lod2char:' + m] = ASSET_PATHS['char:' + m].replace(/\.glb$/, '.lod2.glb'); }
-/** The light rider for a character key, when it has been loaded; otherwise the key itself. */
-export const lodChar = (assets: { has(k: string): boolean }, key: string) => (key.startsWith('char:') && assets.has('lod' + key) ? 'lod' + key : key);
+/** Switch the body geometry alone. The animated skeleton, maps, props and
+ * role-specific armor remain on the original instance throughout the fight. */
+export function characterDetail(root: THREE.Object3D, light?: THREE.Object3D) {
+  if (!light) return;
+  const parts: {mesh:THREE.SkinnedMesh; full:THREE.BufferGeometry; low:THREE.BufferGeometry}[] = [];
+  root.traverse(mesh=>{
+    if (!(mesh instanceof THREE.SkinnedMesh) || !mesh.material.emissiveMap) return;
+    const other = light.getObjectByName(mesh.name);
+    if (!(other instanceof THREE.SkinnedMesh) || other.skeleton.bones.length !== mesh.skeleton.bones.length ||
+      other.skeleton.bones.some((b,i)=>b.name!==mesh.skeleton.bones[i].name)) return;
+    mesh.geometry.userData.shared = other.geometry.userData.shared = true;
+    parts.push({mesh,full:mesh.geometry,low:other.geometry});
+  });
+  if (!parts.length) return;
+  let reduced=false;
+  return (distance:number, scale:number)=>{
+    // Hold full detail inside normal duelling range. Hysteresis avoids popping at the boundary.
+    const far=distance>(reduced ? 26 : 31)*Math.max(.6,scale);
+    if (far===reduced) return;
+    reduced=far;
+    for(const p of parts) p.mesh.geometry=far ? p.low : p.full;
+  };
+}
 export const PANORAMA = 'panoramas/disc-arena/arena-360.jpg';
 /** Supplied city panoramas, used as a mirrored band around the horizon. */
 export const CITY_PANO = { halo: 'panoramas/city/city-halo.jpg', arteries: 'panoramas/city/city-arteries.jpg', wire: 'panoramas/city/city-wire.jpg', dome: 'panoramas/city/city-dome.jpg' } as const;
@@ -61,6 +82,9 @@ export class Assets {
         for (const m of mats) { m.userData.shared = true; for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) m[k].userData.shared = true; }
       }
     });
+  }
+  detailFor(root:THREE.Object3D, key:string) {
+    return characterDetail(root,this.ready.get('lod'+key)?.scene);
   }
   has(key: string) { return !!this.ready.get(sourceKey(key)); }
   texture(path: string): THREE.Texture {

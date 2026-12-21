@@ -29,86 +29,113 @@ function tooling(color:number) {
   return {part,oval,line,arc,finish:()=>mergeStatic(group)};
 }
 
-/** Fit to the runner's head joint in bind space, so all animation clips drive the visor. */
-export function helm(root:THREE.Object3D, color:number, style:'rider'|'guard'|'crown'|'specter') {
-  const head = root.getObjectByName('Head');
-  if(!head) return;
-  const h=tooling(color), boss=style==='crown', split=style==='specter';
-  h.oval([0,.087,-.014],[.132,.165,.153]);
-  // Taper the jaw under a continuous smoked faceplate.
-  h.part(fairing([-.092,0,.052,.117,.102],[.076,0,.06,.133,.131],
-    [.149,0,.058,.094,.105],[.184,0,.067,.045,.078]),[0,0,0]);
-  const visor = h.part(fairing([.025,0,.117,.139,.061],[.153,0,.109,.105,.056],
-    [.193,0,.099,.044,.042]),[0,0,0]);
-  visor.material = new THREE.MeshStandardMaterial({color:0x060b14,metalness:.46,roughness:.12});
-  h.line([[-.138,.108,.054],[-.108,.088,.155],[0,.071,.196],[.108,.088,.155],[.138,.108,.054]],.003);
-  for(const side of [-1,1]) {
-    const s=side;
-    h.line([[s*.036,-.021,.138],[s*.072,.004,.159],[s*.094,.087,.155],[s*.09,.19,.065],[s*.06,.23,-.063]],.005);
-    h.line([[s*.12,.126,-.057],[s*.088,.12,-.137],[0,.12,-.168]],.006);
-    h.oval([s*.121,.068,-.016],[.028,.064,.073]);
-    h.arc([s*.144,.068,-.016],.032,.005).rotation.y=Math.PI/2;
-    if(boss||split) {
-      const y= boss ? .34 : .2;
-      h.line([[s*.123,.07,-.02],[s*.17,.15,-.09],[s*.20,y,-.22]],.026,false);
-      h.line([[s*.147,.07,-.02],[s*.193,.15,-.09],[s*.224,y,-.22]],.008);
-    }
-  }
-  head.add(h.finish());
-  // The arm bones point down local Y. Keep the cuffs free of the hand props.
-  for (const side of ['Left','Right']) {
-    const s = side==='Left' ? 1 : -1;
-    const cap = tooling(color);
-    cap.oval([0,.047,0],[.108,.136,.118]);
-    cap.arc([s*.091,.044,0],.062,.014,1,false).rotation.y=Math.PI/2;
-    cap.arc([s*.104,.044,0],.056,.004,.85).rotation.y=Math.PI/2;
-    cap.line([[0,-.07,-.046],[s*.058,.019,-.099],[s*.084,.104,-.065],[s*.071,.194,-.02]],.008);
-    root.getObjectByName(side+'Arm')?.add(cap.finish());
-    if(style==='rider') continue;
-    const cuff=tooling(color);
-    cuff.oval([0,.101,0],[.074,.13,.071]);
-    cuff.line([[s*.045,.004,-.027],[s*.075,.076,-.011],[s*.069,.153,.002],[s*.041,.208,.015]],.006);
-    cuff.arc([0,.18,0],.056,.005).rotation.x=Math.PI/2;
-    root.getObjectByName(side+'ForeArm')?.add(cuff.finish());
+type Profile = 'pilot'|'rider'|'guard'|'bulwark'|'specter'|'lance'|'crown'|'eclipse';
+
+export function suitLight(skin:string) {
+  const colors:Record<string,number> = {
+    cobalt:0x45ffdf, crimson:0xff4226, ivory:0xd3edff, aurora:0x46ffbd, solar:0xffad3c,
+  };
+  return colors[skin] ?? 0x5ddfff;
+}
+
+export function armorProfile(kind:string,boss:boolean):Profile {
+  if (kind==='boss-eclipse' || kind==='boss-regent' || kind==='prism') return 'eclipse';
+  if (boss || kind==='commander') return 'crown';
+  if (['specter','striker','hunter'].includes(kind)) return 'specter';
+  if (['guardian','breaker','vanguard'].includes(kind)) return 'bulwark';
+  if (['lancer','disruptor','siphon'].includes(kind)) return 'lance';
+  return 'guard';
+}
+
+/** Keep the imported visor, facial contours, chest art and gloves exposed.
+ * Fit the plates in bone space so they follow the existing animation clips. */
+export function equipArmor(root:THREE.Object3D, color:number, style:Profile, ivory=false) {
+  const head=root.getObjectByName('Head');
+  if(ivory && head) {
+    // Trace the ivory helmet's brow in head space, leaving the face open.
+    const visor=tooling(color);
+    const path:Point[]=[[-.157,.114,.065],[-.126,.108,.113],[-.083,.098,.141],
+      [-.042,.087,.148],[.002,.101,.136],[.023,.11,.112],[.036,.115,.068]];
+    visor.line(path,.009,false);
+    visor.line(path.map(([x,y,z])=>[x,y+.005,z+.009]),.0038);
+    visor.line([[-.15,.094,.078],[-.126,.09,.112],[-.105,.085,.128]],.0026);
+    head.add(visor.finish());
   }
   const torso=root.getObjectByName('Spine2');
   if(!torso) return;
+  const heavy=style==='bulwark'||style==='crown';
+  const runner=style==='pilot'||style==='rider';
   const p=tooling(color);
   for(const s of [-1,1]) {
-    // Layered dorsal plates follow the upper spine even in the racing tuck.
-    // Keep a channel down the centre for the stowed disc.
-    for(let i=0;i<3;i++) {
-      const y=.119-i*.059, x=s*(.13-i*.014);
-      p.part(fairing([-.179,x,y,.043,.014],[-.12,x,y+.018,.072,.048],
-        [-.035,x,y+.032,.067,.047]),[0,0,0]);
-      p.line([[x-s*.046,y,-.18],[x,y+.014,-.182],[x+s*.066,y+.04,-.122]],.004);
+    // The lateral collar tapers into a pair of sockets flanking the disc.
+    p.part(fairing([-.148,s*.158,.068,.014,.019],[-.104,s*.153,.144,.033,.055],
+      [-.024,s*.136,.178,.048,.035],[.067,s*.13,.168,.038,.031],
+      [.116,s*.102,.119,.011,.008]),[0,0,0]);
+    p.line([[s*.169,.097,-.145],[s*.169,.187,-.104],[s*.142,.214,-.028],
+      [s*.136,.198,.07],[s*.104,.125,.116]],.0038);
+    // Overlapping scapular scales with recessed illuminated vents.
+    for(let i=0;i<3;i++){
+      const y=.104-i*.052,x=s*(.162-i*.009);
+      p.part(fairing([-.156,x,y-.017,.011,.008],[-.12,x,y,.036,.024],
+        [-.064,x,y+.012,.042,.036],[-.012,x,y+.01,.022,.016]),[0,0,0]);
+      p.line([[x,y-.011,-.16],[x+s*.031,y+.012,-.13],[x+s*.04,y+.028,-.087]],.003);
     }
-    if(style==='rider') continue;
-    const reach = boss ? .16 : .116;
-    p.part(fairing([-.18,s*.218,.119,.045,.024],[-.034,s*.2,.119,reach,.1],
-      [.10,s*.165,.096,reach,.071],[.153,s*.115,.054,.065,.042]),[0,0,0]);
-    p.line([[s*.216,.144,-.175],[s*.212,.22,-.04],[s*.156,.165,.108]],.005);
-    p.line([[s*.26,.105,.09],[s*.185,.137,.145],[s*.09,.106,.169],[s*.038,.024,.174]],.01);
-    if(boss || split) {
-      p.line([[s*.1,.08,-.11],[s*.28,.13,-.16],[s*.37,.27,-.22]],.055,false);
-      p.line([[s*.18,.057,-.11],[s*.32,.108,-.129],[s*.419,.27,-.22]],.014);
+    if(style==='crown'||style==='specter'||style==='lance'){
+      // Commanders carry a split mantle, lancers a single tall asymmetric vane.
+      const count=style==='crown'? 3 : style==='specter'? 2 : s>0? 1 : 0;
+      for(let i=0;i<count;i++){
+        const x=s*(.19+i*.054),y=(style==='specter' ? .215:.4)-i*.058;
+        const tip=x+s*(style==='specter' ? .155:.065);
+        p.part(fairing([-.265,tip,y,.004,.009],[-.179,x,.212-i*.025,.029,.082],
+          [-.092,x*.83,.134,.038,.052],[-.036,x*.75,.109,.018,.022]),[0,0,0]);
+        p.line([[tip,y,-.266],[x+s*.026,.249-i*.025,-.179],[x*.83+s*.04,.147,-.091]],.004);
+      }
     }
+    if(style==='eclipse'){
+      // A broken orbital collar sits behind the head, open above the visor.
+      for(let i=0;i<3;i++){
+        const angle=s===1 ? .64*i-.52 : Math.PI-.07-.64*i;
+        p.arc([0,.27,-.205],.296,.017,.093,false).rotation.z=angle;
+        p.arc([0,.27,-.188],.296,.005,.093).rotation.z=angle;
+      }
+    }
+    const side=s===1?'Left':'Right';
+    const arm=root.getObjectByName(side+'Arm');
+    if(!arm) continue;
+    // Local +Y runs towards the elbow. Local X points across the body.
+    const cap=tooling(color), outer=-s;
+    const length=heavy? .153 : runner? .094 : .115;
+    for(let i=0;i<(heavy?3:2);i++){
+      const x=outer*(.043+i*.009),y=i*.056;
+      cap.part(fairing([-.113,x,y+.016,.009,.012],[-.054,x,y,.051,.043],
+        [.019,x,y-.009,.055,.05],[.087,x*.82,y+.01,.031,.026],
+        [.105,x*.71,y+.036,.012,.008]),[0,0,0]);
+    }
+    cap.part(fairing([-.125,outer*length,.028,.006,.014],
+      [-.042,outer*length*.76,.012,.029,.05],[.04,outer*length*.74,.018,.031,.056],
+      [.099,outer*.04,.053,.013,.012]),[0,0,0]);
+    cap.line([[outer*length,.026,-.13],[outer*(length*.76+.03),.002,-.04],
+      [outer*(length*.74+.03),.005,.04],[outer*.051,.052,.105]],runner ? .003:.005);
+    arm.add(cap.finish());
   }
   if(style==='rider'){
-    p.arc([0,.064,-.179],.092,.019,1,false);
-    p.arc([0,.064,-.197],.088,.006);
-    p.arc([0,.064,-.197],.061,.003);
-  } else {
-    // A stepped breastplate and concentric reactor surround.
-    for(let i=0;i<3;i++){
-      const y=.018-i*.044, w=.154-i*.013;
-      p.part(fairing([.044,0,y,w,.056],[.129,0,y,w,.031],[.166,0,y-.018,w*.6,.009]),[0,0,0]);
-    }
-    p.arc([0,.084,.175],.057,.017,1,false);
-    p.arc([0,.084,.19],.046,.007);
-    p.arc([0,.084,.19],.028,.003);
+    // A restrained mechanical lock fits under the original stowed disc.
+    p.arc([0,.076,-.136],.129,.012,1,false);
+    p.arc([0,.076,-.15],.124,.003);
   }
   torso.add(p.finish());
+  if(runner) return;
+  // The throwing hand remains free. The shield arm carries the stacked bracer.
+  const arm=root.getObjectByName('LeftForeArm');
+  if(!arm) return;
+  const cuff=tooling(color);
+  for(let i=0;i<(heavy?4:3);i++){
+    const y=.063+i*.043;
+    cuff.part(fairing([-.064,-.024,y,.016,.008],[-.012,-.058,y,.023,.029],
+      [.04,-.05,y,.024,.021],[.069,-.014,y+.013,.009,.006]),[0,0,0]);
+    cuff.line([[-.044,y,-.057],[-.082,y-.005,-.009],[-.074,y,.041],[-.024,y+.013,.07]],.0028);
+  }
+  arm.add(cuff.finish());
 }
 
 /** Rear nacelles and split wheel rims on the hubless chassis. +Z is forward. */

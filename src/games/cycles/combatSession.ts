@@ -205,7 +205,11 @@ export class CombatSession extends BaseSession {
     switch (e.type) {
       case 'turn': if (mine) this.turned = true; audio.sfx('turn', mine ? undefined : pos); this.cv[e.id - 1].lean = e.turn * 0.5; vfx.sparks(e.x, 0.2, e.z, col, 8, 5, 0.25); if (mine) { xr.pulse('both', 0.25, 20); input.rumble(0.15, 0.3, 40); } break;
       case 'crash': {
-        audio.sfx('crash', e); const [dx, dz] = DIRS[e.dir]; vfx.shatter(e.x, 0, e.z, col, 120, 1.3, { x: dx * 0.6, z: dz * 0.6 }, 9 + e.speed * 0.15); vfx.ring(e.x, 0.1, e.z, col, 0.5, 14, 0.7); const u = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; u.set(e.x, e.z, 0, 1);
+        audio.sfx('crash', e); const [dx, dz] = DIRS[e.dir];
+        const seated = !!mine && (this.xr ? this.vrFirst : this.cockpit);
+        vfx.cycleBreak(e.x,c ? airHeight(c) : 0,e.z,col,dx,dz,seated,!!mine);
+        if (seated) engine.pulseDerez();
+        const u = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; u.set(e.x, e.z, 0, 1);
         if (!this.cockpit) engine.addShake(e.player ? 1 : clamp(1 - Math.hypot(e.x - this.sim.player.x, e.z - this.sim.player.z) / 80, 0, 0.6));
         // a rival you trapped: a short, light slow-down while play goes on, with the camera left on the player. Only the
         // last rival, when the round is already won and nothing is left to steer round, gets the camera swing.

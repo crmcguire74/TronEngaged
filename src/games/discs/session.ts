@@ -5,7 +5,7 @@ import { meridianVault, vaultDeck } from './meridian';
 import { siegeView } from './siegeView';
 import { deckFace, deckTier } from './deck';
 import { skyline } from '../../engine/skyline';
-import { helm } from '../../engine/regalia';
+import { equipArmor, armorProfile, suitLight } from '../../engine/regalia';
 import { cityStreet } from './city';
 import { CONTACT } from './arena';
 import { fitDisc, poseHeldDisc } from './discModel';
@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { BaseSession, ctl, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
 import type { Instance } from '../../engine/assets';
-import { lodChar, tuneEmissive } from '../../engine/assets';
+import { tuneEmissive } from '../../engine/assets';
 import { Crowd, edgeBlock, gridFloor, hardlight, lights, venueFor, arenaSky, theme, type Theme } from '../../engine/env';
 import { Ribbon } from '../../engine/vfx';
 import { Ambient } from '../../engine/ambient';
@@ -36,7 +36,7 @@ const GLYPH: Record<string, string> = { sentinel: '▲', guardian: '■', strike
  * Materialise-from-the-floor effect, plus an optional fresnel rim in the glow colour (`rim` > 0): the rim lets a dark
  * rider read against a dark machine at a distance, at no extra draw call or skinning pass.
  */
-export function revealMaterials(root: THREE.Object3D, uni: { value: number }, glow = new THREE.Color(0.4, 0.9, 1), rim = 0.38) {
+export function revealMaterials(root: THREE.Object3D, uni: { value: number }, glow = new THREE.Color(0.4, 0.9, 1), rim = 0.38, fracture?: THREE.Vector2) {
   root.traverse((o: any) => {
     if (!o.isMesh) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -47,10 +47,30 @@ export function revealMaterials(root: THREE.Object3D, uni: { value: number }, gl
         prev?.call(m, sh, r);
         sh.uniforms.uReveal = uni; sh.uniforms.uRevealGlow = { value: glow }; sh.uniforms.uRim = { value: rim };
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRY;').replace('#include <project_vertex>', '#include <project_vertex>\nvRY = (modelMatrix * vec4(transformed, 1.0)).y;');
+        if (fracture) {
+          sh.uniforms.uFracture = { value: fracture };
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCell;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCell = position;');
+        }
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying float vRY; uniform float uReveal, uRim; uniform vec3 uRevealGlow;')
+          .replace('#include <common>', '#include <common>\nvarying float vRY; uniform float uReveal, uRim; uniform vec3 uRevealGlow;' + (fracture ? ' varying vec3 vCell; uniform vec2 uFracture;' : ''))
           .replace('#include <opaque_fragment>', `
             if (vRY > uReveal) discard;
+            ${fracture ? `
+            if (uFracture.x > 0.0) {
+              // Anchor the fracture pattern to the bind pose. A ragged wave eats outwards from the chest.
+              vec3 cell = vCell * 18.0;
+              vec3 h = fract(floor(cell) * vec3(.1031,.1030,.0973));
+              h += dot(h,h.yzx + 33.33);
+              float noise = fract((h.x+h.y)*h.z);
+              float front = uFracture.x * 1.65 - abs(vRY-uFracture.y) - noise*.43;
+              if (front > .16) discard;
+              vec3 edge = abs(fract(cell)-.5);
+              float seam = smoothstep(.435,.495,max(edge.x,max(edge.y,edge.z)));
+              outgoingLight += (uRevealGlow + vec3(.14)) *
+                (seam * smoothstep(-.65,0.,front)*2.7 + smoothstep(-.09,.15,front)*2.2);
+            }` : ''}
+
             #ifdef STANDARD
               // Narrow lacquer highlight over a softer coloured bounce, in linear space for both XR and desktop.
               float grazing = 1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
@@ -61,12 +81,12 @@ export function revealMaterials(root: THREE.Object3D, uni: { value: number }, gl
             #include <opaque_fragment>
           `);
       };
-      m.customProgramCacheKey = () => (prevKey ? prevKey() + '+' : '') + (rim > 0 ? 'reveal-rim' : 'reveal'); m.needsUpdate = true;
+      m.customProgramCacheKey = () => (prevKey ? prevKey() + '+' : '') + (rim > 0 ? 'reveal-rim' : 'reveal') + (fracture ? '-fracture' : ''); m.needsUpdate = true;
     }
   });
 }
 
-interface FighterView { crystal?: THREE.Group; hitShell?: THREE.Mesh; hitFlash?: number; travel?: boolean; id: number; inst: Instance; root: THREE.Group; reveal: { value: number }; marker: THREE.Sprite | null; markerCtx: CanvasRenderingContext2D | null; markerTex: THREE.CanvasTexture | null; hpShown: number; shield: THREE.Mesh; tell: THREE.Mesh; tellT: number; tellDur: number; throwT: number; hitT: number; props: { hand?: THREE.Object3D; back?: THREE.Object3D; shield?: THREE.Object3D }; ring: THREE.Mesh; height: number; late: boolean; hold: number; greeted: boolean; yaw?: number; dead?: boolean; deathT: number; deathDur?: number; burst?: boolean; baseY?: number; hx?: number; hz?: number; popT?: number; scrub?: boolean; run?: boolean; lean?: number }
+interface FighterView { fracture: THREE.Vector2; detail?: (distance:number,scale:number)=>void; crystal?: THREE.Group; hitShell?: THREE.Mesh; hitFlash?: number; travel?: boolean; id: number; inst: Instance; root: THREE.Group; reveal: { value: number }; marker: THREE.Sprite | null; markerCtx: CanvasRenderingContext2D | null; markerTex: THREE.CanvasTexture | null; hpShown: number; shield: THREE.Mesh; tell: THREE.Mesh; tellT: number; tellDur: number; throwT: number; hitT: number; props: { hand?: THREE.Object3D; back?: THREE.Object3D; shield?: THREE.Object3D }; ring: THREE.Mesh; height: number; late: boolean; hold: number; greeted: boolean; yaw?: number; dead?: boolean; deathT: number; deathDur?: number; burst?: boolean; baseY?: number; hx?: number; hz?: number; popT?: number; scrub?: boolean; run?: boolean; lean?: number }
 interface DiscView { id: number; root: THREE.Group; model: THREE.Object3D; /** alternate bodies for re-armed rivals */ lance: THREE.Object3D | null; arc: THREE.Object3D | null; ribbon: Ribbon; rise: Ribbon | null; glow: THREE.Mesh; rim: THREE.MeshBasicMaterial | null; mark: THREE.Sprite | null; color: number; hostile: boolean; shown: number }
 /** Rival discs are always this colour, whatever the rival's own colour: red means "this one can hurt you". */
 const HOSTILE = 0xff4018, HOMING = 0xff2bd0, AMP = 0xffc23a;
@@ -345,13 +365,17 @@ export class DiscSession extends BaseSession {
   }
 
   private addFighter(f: Fighter) {
-    // ordinary rivals stand 10-25 m off and use the light rider; bosses and the player keep full detail
-    const key = f.isPlayer ? 'char:' + this.ctx.settings.skin : f.arch.boss ? 'char:' + f.arch.model : lodChar(this.ctx.assets, 'char:' + f.arch.model);
+    const key = 'char:' + (f.isPlayer ? this.ctx.settings.skin : f.arch.model);
     const inst = this.ctx.assets.instance(key, { cloneMaterials: true }); const root = new THREE.Group(); root.add(inst.root); inst.root.scale.setScalar(f.arch.scale);
-    helm(inst.root, f.isPlayer ? ION : f.arch.tint, f.arch.boss ? 'crown' : f.kind === 'specter' ? 'specter' : 'guard');
-    const reveal = { value: f.isPlayer ? 50 : -5 }; if (!inst.missing) revealMaterials(inst.root, reveal, new THREE.Color(f.isPlayer ? ION : f.arch.tint).multiplyScalar(0.8), f.arch.boss ? 0.85 : 0.48);
+    const detail = f.isPlayer || f.arch.boss ? undefined : this.ctx.assets.detailFor(inst.root,key);
+
     // rivals built on the pale runner carry their archetype colour in their circuit lines, so each type reads at a glance
     if (!f.isPlayer && f.arch.model === 'ivory' && !inst.missing) inst.root.traverse((o: any) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.emissive && (m.emissiveMap || m.emissive.getHex() !== 0)) { m.emissive.set(f.arch.tint); m.emissiveIntensity = Math.max(m.emissiveIntensity, 3); } else if (m.color) m.color.lerp(new THREE.Color(f.arch.tint), 0.14); });
+    const accent = f.isPlayer ? suitLight(this.ctx.settings.skin) : f.arch.tint;
+    equipArmor(inst.root, accent, f.isPlayer ? 'pilot' : armorProfile(f.kind,!!f.arch.boss), key==="char:ivory");
+    const fracture = new THREE.Vector2();
+    const reveal = { value: f.isPlayer ? 50 : -5 };
+    if (!inst.missing) revealMaterials(inst.root, reveal, new THREE.Color(accent).multiplyScalar(.72), f.arch.boss ? .45 : .24, fracture);
     const props: FighterView['props'] = {}; inst.root.traverse((o) => { if (o.name === 'PropDiscMesh') props.hand = o; else if (o.name === 'PropDiscBackMesh') props.back = o; else if (o.name === 'PropShieldMesh') props.shield = o; });
     const col = f.isPlayer ? ION : f.arch.tint;
     const shield = new THREE.Mesh(new THREE.CircleGeometry(1.05, 48), hardlight(col, 0.9, 3, 0.07, { radial: true, body: 0.2 })); shield.visible = false; root.add(shield); this.timed.push(shield.material as THREE.ShaderMaterial);
@@ -362,7 +386,7 @@ export class DiscSession extends BaseSession {
     this.world.add(root);
     // the player's hit shell: a red glow that wraps the body for a beat when a disc lands, so the blow is seen on the body
     let hitShell: THREE.Mesh | undefined; if (f.isPlayer) { hitShell = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); hitShell.scale.set(0.55, 1.05, 0.55); hitShell.position.y = 1.0; hitShell.visible = false; root.add(hitShell); }
-    const fvv: FighterView = { hitShell, hitFlash: 0, id: f.id, inst, root, reveal, marker, markerCtx, markerTex, hpShown: -1, shield, tell, tellT: 0, tellDur: 1, throwT: 0, hitT: 0, props, ring, height: 1.85 * f.arch.scale, late: false, hold: 0, greeted: false, deathT: 0 };
+    const fvv: FighterView = { fracture, detail, hitShell, hitFlash: 0, id: f.id, inst, root, reveal, marker, markerCtx, markerTex, hpShown: -1, shield, tell, tellT: 0, tellDur: 1, throwT: 0, hitT: 0, props, ring, height: 1.85 * f.arch.scale, late: false, hold: 0, greeted: false, deathT: 0 };
     if(f.kind==='prism'){
       const crystal=new THREE.Group();
       const glass=new THREE.MeshBasicMaterial({color:0xcb71ff});
@@ -754,20 +778,37 @@ export class DiscSession extends BaseSession {
       const v = this.fv.get(f.id); if (!v) continue;
       if (!f.alive) {
         const boss = !!f.arch.boss, col = f.isPlayer ? ION : f.arch.tint, fell = f.y < (sim.platforms[f.platform]?.y ?? f.y) - 1.5;
-        if (!v.dead) { v.dead = true; v.deathT = fell ? 0.01 : f.isPlayer ? 0.6 : boss ? 1.25 : 0.3; v.deathDur = v.deathT; v.baseY = v.root.position.y; v.popT = 0; v.inst.play('HitFall', 0.05, true); v.shield.visible = false; v.tell.visible = false; v.ring.visible = false; if (v.marker) v.marker.visible = false; if (v.hx === undefined) { const l = Math.hypot(f.x - P.x, f.z - P.z) || 1; v.hx = f.isPlayer ? 0 : (f.x - P.x) / l; v.hz = f.isPlayer ? 0 : (f.z - P.z) / l; } }
+        if (!v.dead) { v.dead = true; v.deathT = fell ? 0.01 : f.isPlayer ? .85 : boss ? 1.45 : .72; v.deathDur = v.deathT; v.baseY = v.root.position.y; v.popT = 0; v.inst.play('HitFall', 0.05, true); v.shield.visible = false; v.tell.visible = false; v.ring.visible = false; if (v.marker) v.marker.visible = false; if (v.hx === undefined) { const l = Math.hypot(f.x - P.x, f.z - P.z) || 1; v.hx = f.isPlayer ? 0 : (f.x - P.x) / l; v.hz = f.isPlayer ? 0 : (f.z - P.z) / l; } }
         if (v.deathT > 0) {
-          // overload: the body locks, lifts off the deck and shudders while it comes apart from the head down
-          v.deathT -= dt; const k = clamp(1 - v.deathT / (v.deathDur || 0.3), 0, 1), lift = (boss ? 0.9 : 0.4) * smooth(k), jit = 0.05 * k; v.root.visible = true;
-          v.root.position.y = v.baseY! + lift; v.inst.root.position.set((Math.random() - 0.5) * jit, 0, (Math.random() - 0.5) * jit); v.inst.root.scale.setScalar(f.arch.scale * (1 + 0.05 * k * Math.sin(k * 50)));
-          v.reveal.value = v.baseY! + lift + v.height * (1.2 - 0.5 * k); v.inst.mixer?.update(dt * 0.35);
-          vfx.motes(v.root.position.x, v.reveal.value - 0.1, v.root.position.z, col, 0.4, 0.2, 4);
-          if (Math.random() < 0.5) vfx.sparks(v.root.position.x, v.baseY! + lift + Math.random() * v.height, v.root.position.z, Math.random() < 0.5 ? 0xffffff : col, 6, 6, 0.3);
+          const before = 1 - v.deathT / v.deathDur!;
+          v.deathT -= dt;
+          const k = clamp(1 - v.deathT / v.deathDur!, 0, 1);
+          const recoil = 1 - (1-k)**3, lift = (boss ? .55 : .18) * Math.sin(k*Math.PI);
+          const x = f.x + (v.hx ?? 0)*recoil*.38, z = f.z + (v.hz ?? 0)*recoil*.38;
+          v.root.position.set(x, v.baseY! + lift, z);
+          v.inst.mixer?.update(dt * (.85 - .72*k));
+          if (v.crystal) v.crystal.visible = false;
+          if (v.hitShell) v.hitShell.visible = false;
+          const chest = v.root.position.y + v.height*.58;
+          v.fracture.set(smooth(clamp((k-.14)/.86,0,1))*f.arch.scale,chest);
+          // Release fragments from the moving fracture fronts, independent of frame rate.
+          if (!(f.isPlayer && (this.xr || first)) && !fell) {
+            for (const beat of [.22,.38,.54,.7,.86]) {
+              if (before >= beat || k < beat) continue;
+              const radius = (beat-.22)*v.height*.72;
+              for (const sign of [-1,1]) {
+                const y = chest + radius*sign;
+                vfx.derez(x,y,z,col,{height:.085,count:boss?24:12,power:1.8,size:.37,cubesOnly:true,floorR:0});
+                vfx.sparks(x,y,z,col,10,3,.35, {x:v.hx??0,y:sign*.35,z:v.hz??0});
+              }
+            }
+          }
           // a boss cracks apart in stages before it goes
           if (boss) { v.popT! -= dt; if (v.popT! <= 0) { v.popT = 0.2 - 0.12 * k; const a = Math.random() * 6.283, hy = v.baseY! + lift + (0.3 + Math.random() * 0.7) * v.height; vfx.sparks(v.root.position.x, hy, v.root.position.z, col, 26, 11, 0.5, { x: Math.cos(a), y: 0.2, z: Math.sin(a) }); vfx.ring(v.root.position.x, hy, v.root.position.z, 0xffffff, 0.2, 2.4 + k * 2, 0.3, { x: Math.cos(a), y: 0, z: Math.sin(a) }); vfx.flash(v.root.position.x, hy, v.root.position.z, col, 22); audio.sfx('hit', { x: f.x, y: hy, z: f.z }); engine.addShake(0.2); } }
         } else if (!v.burst) {
           v.burst = true; v.root.visible = false; const plat = sim.platforms[f.platform], x = v.root.position.x, z = v.root.position.z;
           // in a headset this is your own body going: keep the pieces below eye level and start them clear of your face
-          const own = f.isPlayer && this.xr;
+          const own = f.isPlayer && (this.xr || first);
           vfx.derez(x, fell ? v.root.position.y : v.baseY!, z, col, { height: own ? 1.25 : v.height, dir: { x: (v.hx ?? 0) * (f.isPlayer ? 0.5 : 1), z: (v.hz ?? 0) * (f.isPlayer ? 0.5 : 1) }, count: boss ? 620 : f.isPlayer ? 420 : 240, power: boss ? 12 : f.isPlayer ? 9 : 7.5, floorR: fell ? 0 : plat?.r ?? 5, big: boss || f.isPlayer, inner: own ? 0.3 : 0 });
           audio.sfx('shatter', { x, y: v.baseY!, z }); if (boss || f.isPlayer) audio.sfx('explosion', { x, y: v.baseY!, z }); engine.addShake(boss ? 1 : f.isPlayer ? 0.9 : 0.5); if (f.isPlayer) { xr.pulse('both', 1, 500); this.ctx.input.rumble(1, 1, 500); }
         }
@@ -782,6 +823,7 @@ export class DiscSession extends BaseSession {
       v.yaw = angleLerp(v.yaw ?? f.yaw, face, 1 - Math.exp(-(travel ? 10 : 14) * dt)); v.inst.root.rotation.y = v.yaw;
       v.run = f.moving > (v.run ? 3 : 3.8); v.lean = damp(v.lean ?? 0, v.run && travel ? 0.09 : 0, 6, dt); v.inst.root.rotation.x = v.lean; v.inst.root.visible = !self; v.ring.visible = !self;
       if (f.spawnT > 0 && this.introDone && v.late) { v.reveal.value = f.y - 0.2 + (1 - f.spawnT / 1.4) * 2.8 * f.arch.scale; if (Math.random() < 0.6) vfx.motes(f.x, f.y, f.z, f.arch.tint, 0.6, 2, 2); } else if (this.introDone) v.reveal.value = 50;
+      v.detail?.(engine.viewPos.distanceTo(v.root.position),engine.lodScale);
       // animation state from simulation state
       v.throwT -= dt; v.hitT -= dt; v.hold -= dt; const I = v.inst;
       if (v.hitShell) { v.hitFlash = Math.max(0, (v.hitFlash ?? 0) - dt * 3.2); v.hitShell.visible = !self && v.hitFlash > 0.01; (v.hitShell.material as THREE.MeshBasicMaterial).opacity = 0.55 * v.hitFlash; v.hitShell.scale.set(0.55 + 0.15 * (1 - v.hitFlash), 1.05 + 0.1 * (1 - v.hitFlash), 0.55 + 0.15 * (1 - v.hitFlash)); }

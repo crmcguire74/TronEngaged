@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import * as THREE from 'three';
 import { arenaFins, discRotors, district, raceSpans } from '../engine/architecture';
 import { theme } from '../engine/env';
-import { helm, turbine } from '../engine/regalia';
+import { equipArmor, turbine } from '../engine/regalia';
 import { buildRaceConfig } from '../progression/build';
 import { RACE_TIERS } from '../progression/tiers/cycles';
 
@@ -51,6 +51,6 @@ test('Blade keeps ground clearance and rider plates follow the animated spine',(
   expect(bounds.min.y).toBeGreaterThan(0);
   const root=new THREE.Group(), head=new THREE.Bone(), spine=new THREE.Bone();
   head.name='Head'; spine.name='Spine2'; root.add(head,spine);
-  helm(root,0x88ffff,'rider');
+  equipArmor(root,0x88ffff,'rider');
   expect(spine.children[0].children.length).toBe(2);
 });
