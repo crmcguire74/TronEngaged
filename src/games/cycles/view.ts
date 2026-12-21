@@ -117,6 +117,7 @@ export function baton(color: number): THREE.Group {
 /** A cycle with its rider: supplied vehicle model, materialise effect, wheel/drive animation and cosmetic lean. */
 export class CycleView {
   readonly root = new THREE.Group(); readonly body = new THREE.Group(); readonly reveal = { value: 50 }; private inst: Instance; private rider: Instance | null = null; lean = 0; private yaw = 0; glow: THREE.Mesh; private cockpit: THREE.Object3D | null = null; private fp = false; private wheels: { o: THREE.Object3D; r: number }[] = []; private lastX = 0; private lastZ = 0; private placed = false; private trims: THREE.MeshStandardMaterial[] = []; private fireT = 0; private power = { value: 1 }; private riderKey = ''; private walker: Instance | null = null; private walkReveal = { value: -1 }; private walkT = 0; private wFrom = new THREE.Vector3(); private wTo = new THREE.Vector3();
+  private cockpitBuildRadius = { value: BUILT };
   private yoke: THREE.Object3D | null = null; private canopy: THREE.Object3D | null = null; private canopyK = 0; private canopyTarget = 0; private sealAt = -9; private canopyMoving = false; private lamps: THREE.MeshBasicMaterial[] = []; private lampCol = new THREE.Color();
   private gauges: HoloGauge[] = []; private dialV = [0, 0]; private rings: THREE.Object3D[] = [];
   /** Distance LOD: a geometry-only low-detail copy sharing this machine's materials, and the rider dropped when far. */
@@ -174,8 +175,13 @@ export class CycleView {
     const o = this.buildU.uBO.value.copy(from ?? this.root.localToWorld(this.tv.set(0, 0.98, 0.32)));
     // the front has to travel from the hands to the far corner of the machine, plus the lattice band behind it
     const local = this.root.worldToLocal(this.tv2.copy(o)); let far = 0; for (const x of [this.box.min.x, this.box.max.x]) for (const y of [this.box.min.y, this.box.max.y]) for (const z of [this.box.min.z, this.box.max.z]) far = Math.max(far, local.distanceTo(this.tv.set(x, y, z)));
-    this.buildMax = far + this.buildU.uBW.value + 0.1; this.makeGuides(local);
-    const { vfx, audio } = this.ctx; vfx.ring(o.x, o.y, o.z, this.color, 0.05, 1.6, 0.4); vfx.sparks(o.x, o.y, o.z, this.color, 24, 3.5, 0.45, undefined, 0, 0.4);
+    this.buildMax = far + this.buildU.uBW.value + 0.1;
+    const { vfx, audio, xr } = this.ctx;
+    if (!xr.presenting || !this.fp) {
+      this.makeGuides(local);
+      vfx.ring(o.x, o.y, o.z, this.color, 0.05, 1.6, 0.4);
+      vfx.sparks(o.x, o.y, o.z, this.color, 24, 3.5, 0.45, undefined, 0, 0.4);
+    }
     const at = this.fp ? undefined : { x: o.x, y: o.y, z: o.z }; audio.sfx('spawn', at); audio.sfx('power', at); this.batonObj?.removeFromParent(); this.batonObj = null;
   }
   /**
@@ -248,7 +254,11 @@ export class CycleView {
    * front of the eyes, and the HUD rendered on the dash screen.
    */
   firstPerson(on: boolean) {
-    if (on === this.fp) return; this.fp = on;
+    // In a headset the dash remains solid through ignition. The world-space
+    // build front can pass through the rider's face and clip across both eyes.
+    this.cockpitBuildRadius.value = this.ctx.xr.presenting ? BUILT : this.buildU.uBR.value;
+    if (on === this.fp) return;
+    this.fp = on;
     if (on) this.prepareCockpit();
     if (on && !this.cockpit) {
       const assets = this.ctx.assets, c = assets.instance('cockpit', { cloneMaterials: true }).root, sculpted = assets.has('console');
@@ -351,7 +361,9 @@ export class CycleView {
       arm.add(bracer(this.color)); arm.castShadow = false; c.add(arm);
       this.gloves.push({ g, pivot, wrist, arm, axis: along, elbow: new THREE.Vector3(sx * G.elbow[0], G.elbow[1], G.elbow[2]), side: sx });
     }
-    buildMaterials(c, this.buildU, this.color); this.driveArms(); return c;
+    buildMaterials(c, { ...this.buildU, uBR: this.cockpitBuildRadius }, this.color);
+    this.driveArms();
+    return c;
   }
   private poseCanopy() { if (this.canopy) { const e = this.canopyK * this.canopyK * (3 - 2 * this.canopyK); this.canopy.rotation.x = (1 - e) * CANOPY_OPEN; } }
   private driveArms() {
@@ -391,13 +403,24 @@ export class CycleView {
   launch() { this.parked = false; if (this.inst.actions.Fire) { this.inst.play('Fire', 0.05, true); this.lod?.play('Fire', 0.05, true); this.fireT = Math.min(0.6, this.inst.actions.Fire.getClip().duration); } }
   /** First-person cockpit lighting level, 0..1: the instruments power up during the start sequence. */
   setPower(k: number) { this.power.value = k; for (const m of this.trims) m.emissiveIntensity = TRIM_EMISSIVE * k; }
-  /** Overrides the heading for this frame (first-person eases through a turn with the rider). */
-  setYaw(yaw: number) { this.yaw = yaw; this.root.rotation.y = yaw; }
+  /** Use the same floor and yaw as the headset rig. Keep the instrument
+   * panel level as the exterior banks or pitches with the track. */
+  seatCockpit(yaw: number, floorY: number) {
+    this.yaw = yaw;
+    this.root.rotation.y = yaw;
+    if (!this.cockpit) return;
+    this.cockpit.position.y = floorY - this.root.position.y;
+    this.cockpit.rotation.x = 0;
+  }
   /** yaw: heading (0 = +z). snap=true applies heading instantly (classic 90° turns). */
   pose(x: number, y: number, z: number, yaw: number, dt: number, speed01: number, snap = false, pitch = 0) {
     if (this.wheels.length) { const d = this.placed ? Math.min(3, Math.hypot(x - this.lastX, z - this.lastZ)) : 0; for (const w of this.wheels) w.o.rotation.x += d / w.r; this.lastX = x; this.lastZ = z; this.placed = true; }
     this.root.position.set(x, y, z); this.yaw = snap ? yaw : angleLerp(this.yaw, yaw, 1 - Math.exp(-18 * dt)); this.root.rotation.y = this.yaw; this.stepBuild(dt);
-    this.lean = damp(this.lean, 0, snap ? 7 : 0, dt); this.body.rotation.z = this.lean; this.body.rotation.x = pitch; if (this.cockpit) this.cockpit.rotation.x = pitch;
+    this.lean = damp(this.lean, 0, snap ? 7 : 0, dt); this.body.rotation.z = this.lean; this.body.rotation.x = pitch;
+    if (this.cockpit) {
+      this.cockpit.position.y = 0;
+      this.cockpit.rotation.x = pitch;
+    }
     this.fireT -= dt;
     if (this.canopy && this.canopyK !== this.canopyTarget) { if (!this.canopyMoving && this.fp) this.ctx.audio.sfx('canopy'); this.canopyMoving = true; this.canopyK = this.canopyTarget > this.canopyK ? Math.min(this.canopyTarget, this.canopyK + dt / 0.9) : Math.max(this.canopyTarget, this.canopyK - dt / 0.9); this.poseCanopy(); } else this.canopyMoving = false;
     if (this.fireT <= 0) { const a = this.parked ? (this.inst.actions.CanopyOpenIdle ? 'CanopyOpenIdle' : 'Idle') : this.inst.actions.DriveFast && speed01 > 0.75 ? 'DriveFast' : 'Drive'; this.inst.play(a, 0.3); this.lod?.play(a, 0.3); if (!this.parked && this.inst.actions[a]) this.inst.actions[a].timeScale = 0.4 + speed01 * 1.6; }

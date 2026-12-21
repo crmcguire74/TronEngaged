@@ -127,6 +127,13 @@ export class XRManager {
     const xr = this.engine.renderer.xr; if (!xr.isPresenting) return null;
     try { const f = xr.getFrame() as XRFrame | null, rs = xr.getReferenceSpace(); return (f && rs && f.getViewerPose(rs)?.transform) || null; } catch { return null; }
   }
+  /** Current headset position in rig space. Wait for tracking before seating a rider. */
+  trackedHeadPosition(out: THREE.Vector3): boolean {
+    const pose = this.viewer();
+    if (!pose) return false;
+    out.set(pose.position.x, pose.position.y, pose.position.z);
+    return true;
+  }
   headWorld(out: THREE.Vector3) {
     const t = this.viewer(); if (!t) return this.engine.camera.getWorldPosition(out);
     const rig = this.engine.rig; rig.updateWorldMatrix(true, false); return out.set(t.position.x, t.position.y, t.position.z).applyMatrix4(rig.matrixWorld);

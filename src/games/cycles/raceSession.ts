@@ -379,12 +379,16 @@ export class RaceSession extends BaseSession {
     // cockpit: the yoke and hands follow the controls, and the lamps beside the display show the light wall's state
     const live = this.phase === 'play'; me.drive(live ? this.intent.steer : 0, live ? this.intent.accel : 0, live ? this.intent.brake : 0, sp01, P.boosting, dt, P.speed * 3.6);
     me.setWall(!sim.lightwalls ? 'none' : P.wallT > 0 ? 'on' : P.wallCd <= 0 ? 'ready' : 'charging', 1 - P.wallCd / WALL_COOLDOWN); if (this.phase === 'outro') me.unseal(); hud.vrMode = first ? 'dash' : 'belt';
-    if (this.xr && !seated) { if (!this.recentred) { this.recentred = true; this.offset.copy(cam.position); this.vrYaw = yaw; } this.start.placeBeside(px, py, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
+    if (this.xr && !this.recentred) {
+      this.recentred = xr.trackedHeadPosition(this.offset);
+      this.vrYaw = yaw;
+    }
+    if (this.xr && !seated) { this.start.placeBeside(px, py, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
     else if (this.xr) {
       // rider-relative frame: follows heading in yaw only (horizon stabilised), with a speed/turn-scaled comfort vignette
-      const rig = engine.rig; if (!this.recentred) { this.recentred = true; this.offset.copy(cam.position); this.vrYaw = yaw; }
+      const rig = engine.rig;
       // the view frame follows a lightly filtered heading, so small steering corrections do not shake the whole world
-      this.vrYaw = angleLerp(this.vrYaw, yaw, 1 - Math.exp(-(first ? 12 : 6) * dt)); if (first) this.cv[pi].setYaw(this.vrYaw);
+      this.vrYaw = angleLerp(this.vrYaw, yaw, 1 - Math.exp(-(first ? 12 : 6) * dt)); if (first) me.seatCockpit(this.vrYaw, eyeFloor);
       rig.rotation.set(0, this.vrYaw + Math.PI, 0); const off = this.v.copy(this.offset).applyQuaternion(rig.quaternion), back = first ? -EYE.z : 5.6, up = first ? EYE.y : 2.9;
       const vs = this.ctx.settings.vr; if (first && xr.dashAdjust && this.phase !== 'intro') { vs.seat = clamp((vs.seat ?? 0) + xr.dashAdjust * 0.3 * dt, -0.35, 0.35); this.seatDirty = true; }
       rig.position.set(px - Math.sin(this.vrYaw) * back - off.x, eyeFloor + up + (first ? vs.seat ?? 0 : vs.height) - this.offset.y, pz - Math.cos(this.vrYaw) * back - off.z);

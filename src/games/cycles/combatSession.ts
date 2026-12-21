@@ -306,13 +306,17 @@ export class CombatSession extends BaseSession {
     // cockpit: a 90° turn flicks the yoke over and back; the lamps glow steadily because the trail is always laying
     const dy = Math.atan2(Math.sin(yaw - this.yokeYaw), Math.cos(yaw - this.yokeYaw)); this.yokeYaw = yaw; this.yokeKick = clamp(this.yokeKick * Math.exp(-7 * dt) - dy * 0.9, -1, 1);
     this.cv[0].drive(this.yokeKick, this.phase === 'play' ? clamp(this.intent.accel + 0.5, 0, 1) : 0, this.phase === 'play' ? clamp(-this.intent.accel, 0, 1) : 0, sp01, P.boosting, dt, P.speed * 3.6); this.cv[0].setWall('charging', 1); if (this.phase === 'outro') this.cv[0].unseal(); hud.vrMode = first ? 'dash' : 'belt';
-    if (this.xr && !seated) { if (!this.recentred) { this.recentred = true; this.offset.copy(cam.position); this.vrYaw = yaw; } this.start.placeBeside(px, 0, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
+    if (this.xr && !this.recentred) {
+      this.recentred = xr.trackedHeadPosition(this.offset);
+      this.vrYaw = yaw;
+    }
+    if (this.xr && !seated) { this.start.placeBeside(px, 0, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
     else if (this.xr) {
       // head-tracked and never rolled; classic turns are snap turns. Chase view sits above and behind for readability.
-      const rig = engine.rig; if (!this.recentred) { this.recentred = true; this.offset.copy(cam.position); this.vrYaw = yaw; }
+      const rig = engine.rig;
       // a 90° turn is eased over a fraction of a second (the cockpit turns with the rider), not a hard cut
       const turning = Math.abs(Math.atan2(Math.sin(yaw - this.vrYaw), Math.cos(yaw - this.vrYaw))) / (Math.PI / 2);
-      this.vrYaw = angleLerp(this.vrYaw, yaw, 1 - Math.exp(-(first ? 13 : 7.5) * dt)); if (first) this.cv[0].setYaw(this.vrYaw);
+      this.vrYaw = angleLerp(this.vrYaw, yaw, 1 - Math.exp(-(first ? 13 : 7.5) * dt)); if (first) this.cv[0].seatCockpit(this.vrYaw, py);
       rig.rotation.set(0, this.vrYaw + Math.PI, 0); const off = this.v.copy(this.offset).applyQuaternion(rig.quaternion), fx = Math.sin(this.vrYaw), fz = Math.cos(this.vrYaw);
       const back = first ? -EYE.z : 6.4, up = first ? EYE.y : 3.4;
       // right stick up / down trims the seat, so the dash sits where the rider wants it

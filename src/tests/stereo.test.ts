@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import type { Engine } from '../engine/engine';
+import { XRManager } from '../engine/xr';
 import { describe, expect, it } from 'vitest';
 import { deckFace } from '../games/discs/deck';
 import { defaultSettings, migrate } from '../persistence/store';
@@ -18,6 +21,30 @@ describe('VR frame stability', () => {
     }
     s.vr.stableStereo=false;
     expect(stereoProfile(s,1.2).rate).toBe(90);
+  });
+
+  it('centres a cycle seat from the first tracked pose even if the render camera is stale', () => {
+    let pose: { transform: { position: THREE.Vector3 } } | null = null;
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(8, 4, 2);
+    const engine = {
+      camera,
+      rig: new THREE.Group(),
+      renderer: { xr: {
+        getController: () => new THREE.Group(),
+        getControllerGrip: () => new THREE.Group(),
+        isPresenting: true,
+        getFrame: () => ({ getViewerPose: () => pose }),
+        getReferenceSpace: () => ({}),
+      } },
+    };
+    const xr = new XRManager(engine as unknown as Engine);
+    const offset = new THREE.Vector3();
+    expect(xr.trackedHeadPosition(offset)).toBe(false);
+    expect(offset.toArray()).toEqual([0, 0, 0]);
+    pose = { transform: { position: new THREE.Vector3(.18, 1.12, -.32) } };
+    expect(xr.trackedHeadPosition(offset)).toBe(true);
+    expect(offset.equals(pose.transform.position)).toBe(true);
   });
 
   it('responds to alternating frame loss, with slow recovery and full session reset', () => {
