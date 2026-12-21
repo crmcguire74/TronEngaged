@@ -56,6 +56,11 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
     }
   }
   if (modifiers.includes('fins') || [3,8,20,33,49,64,78,84].includes(n)) modifiers.push('meridian');
+  if ([1,2,5,6,7,11,12,14,23,27,44,46,52,59,67,72,80].includes(n)) {
+    const high = [2,6,11,14,27,46,59,72].includes(n);
+    modifiers.push(high ? 'skybridge' : 'icehouse');
+    brief = (n >= 11 ? 'Bank off a moving blue target to guide your disc. ' : 'Bank off a blue target for a guided hit. ') + brief;
+  }
   // The original ladder ends in Null Sector. Elite events supply their own environment.
   return { id: n, mode: 'discs', name, brief, environment: ENV[Math.min(ENV.length - 1, Math.floor((n - 1) / 5))], enemies, modifiers, objective: extra.boss ? 'defeat-boss' : 'eliminate-all-enemies', unlocks: [], params: { playerPlatforms: 1, enemyPlatforms: 1, heights: 'flat', maxAttackers: 1, discSpeed: 1, ...params }, scoreMul: 1 + (n - 1) * 0.08, ...extra };
 }

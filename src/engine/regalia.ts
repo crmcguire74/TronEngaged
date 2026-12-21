@@ -55,6 +55,22 @@ export function helm(root:THREE.Object3D, color:number, style:'rider'|'guard'|'c
     }
   }
   head.add(h.finish());
+  // The arm bones point down local Y. Keep the cuffs free of the hand props.
+  for (const side of ['Left','Right']) {
+    const s = side==='Left' ? 1 : -1;
+    const cap = tooling(color);
+    cap.oval([0,.047,0],[.108,.136,.118]);
+    cap.arc([s*.091,.044,0],.062,.014,1,false).rotation.y=Math.PI/2;
+    cap.arc([s*.104,.044,0],.056,.004,.85).rotation.y=Math.PI/2;
+    cap.line([[0,-.07,-.046],[s*.058,.019,-.099],[s*.084,.104,-.065],[s*.071,.194,-.02]],.008);
+    root.getObjectByName(side+'Arm')?.add(cap.finish());
+    if(style==='rider') continue;
+    const cuff=tooling(color);
+    cuff.oval([0,.101,0],[.074,.13,.071]);
+    cuff.line([[s*.045,.004,-.027],[s*.075,.076,-.011],[s*.069,.153,.002],[s*.041,.208,.015]],.006);
+    cuff.arc([0,.18,0],.056,.005).rotation.x=Math.PI/2;
+    root.getObjectByName(side+'ForeArm')?.add(cuff.finish());
+  }
   if(style==='rider') return;
   const torso=root.getObjectByName('Spine2');
   if(!torso) return;
@@ -91,12 +107,6 @@ export function turbine(color:number) {
     for(let j=0;j<5;j++) {
       const m=p.part(new THREE.BoxGeometry(.07,.016,.06),[s*.394,.67,-.78-j*.074]);
       m.rotation.x=-.48;
-    }
-    for(const z of [1.45,-1.3]){
-      for(let k=0;k<3;k++){
-        const ring=p.arc([s*.083,.53,z],.419,.016,.27);
-        ring.rotation.set(0,Math.PI/2,k*tau/3);
-      }
     }
   }
   return p.finish();

@@ -60,3 +60,38 @@ export function breachPylon(hx:number,hz:number) {
   }
   return mergeStatic(g);
 }
+
+/** A bank of suspended lights follows the racing line. No supports enter
+ * the roadway, even on the inside of a switchback or above a jump. */
+export function lightGallery(t:Track) {
+  const group=new THREE.Group();
+  const steel=new THREE.MeshStandardMaterial({color:0x19293c,metalness:.64,roughness:.25});
+  const trim=new THREE.MeshBasicMaterial({color:0xace7ff});
+  const lamp=new THREE.MeshBasicMaterial({color:new THREE.Color(.8,1.04,1.24)});
+  const step=Math.max(1,Math.round(17/t.step));
+  for(let i=step;i<t.n;i+=step) {
+    if(t.features.some(f=>i>=f.i0-step && i<=f.i1+step)) continue;
+    const k=Math.floor(i/step)%13;
+    if (k>=7) continue;
+    const span = new THREE.Group();
+    span.position.set(t.x[i],t.y[i]+10.8,t.z[i]);
+    span.rotation.y=Math.atan2(t.tx[i],t.tz[i]);
+    group.add(span);
+    const hw=t.width/2;
+    for(const side of [-1,1]){
+      const arm = new THREE.Group();
+      arm.position.x=side*(hw+.6);
+      arm.rotation.z=-side*.19;
+      span.add(arm);
+      const block=new THREE.Mesh(new THREE.BoxGeometry(hw*1.48,1.3,3.6),steel);
+      arm.add(block);
+      const slit=new THREE.Mesh(new THREE.BoxGeometry(hw*1.48,.076,3.62),trim);
+      slit.position.y=-.49; arm.add(slit);
+      for(let j=0;j<4;j++) {
+        const slot=new THREE.Mesh(new THREE.BoxGeometry(hw*.175,.042,1.04),lamp);
+        slot.position.set(side*(j*.21-.524)*hw,-.659,0); arm.add(slot);
+      }
+    }
+  }
+  return mergeStatic(group);
+}

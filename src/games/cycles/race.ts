@@ -60,7 +60,7 @@ export const INTERCEPTOR_ID = 0;
  * and go round. `lead` is how far ahead of its target the run is laid, in metres.
  */
 export interface Interceptor { idx: number; d: number; y: number; x: number; z: number; target: number; cd: number; runT: number; lead: number }
-export interface Hazard { idx: number; d: number; r: number; amp: number; w: number; phase: number; x: number; y: number; z: number }
+export interface Hazard { contacts?: Set<number>; idx: number; d: number; r: number; amp: number; w: number; phase: number; x: number; y: number; z: number }
 export interface Pad { i0: number; i1: number; d: number; hw: number }
 /** Charge gate: a hoop over part of the lane. Riding through it recharges your light wall at once. */
 export interface ChargeGate { idx: number; d: number; r: number; flash: number }
@@ -141,7 +141,7 @@ export class RaceSim {
     if (cfg.modifiers.includes('storm')) for (let k = 0; k < 3; k++) { const i0 = Math.round(((k + 0.45) / 3) * t.n); this.slows.push({ i0, i1: i0 + Math.round(70 / t.step) }); }
     const count = 2 + Math.floor((cfg.pressure ?? 0)*4);
     for (let i=0; i<count; i++) {
-      // Leave a clear run to the first jump. Keep clear of sentries.
+      // Leave a clear run to the first jump. Keep clear of red plates.
       let idx = Math.round(t.n * (.24 + .65*i/count));
       while (idx < t.n-2 && (this.hazards.some(h => Math.abs(h.idx-idx)<6) ||
         this.gates.some(g => Math.abs(g.idx-idx)<6))) idx++;
@@ -175,7 +175,7 @@ export class RaceSim {
   }
 
   totalLaps() { return this.track.closed ? this.cfg.laps : 1; }
-  private fieldIndices:number[] = [];
+  readonly fieldIndices:number[] = [];
   private updateHazards() {
     for (let i=0; i<this.fields.length; i++) {
       const f=this.fields[i], t=this.track;
@@ -292,7 +292,16 @@ export class RaceSim {
     // controlled drift: brake + steer at speed breaks traction; holding it charges a mini-boost
     if (!r.drifting && brakeIn > 0.3 && Math.abs(r.steer) > 0.45 && frac > 0.45) { r.drifting = true; r.driftT = 0; if (r.isPlayer) this.events.push({ type: 'drift', on: true }); }
     else if (r.drifting && (Math.abs(r.steer) < 0.2 || frac < 0.3 || r.scrape)) {
-      r.drifting = false; if (r.driftT > 0.45 && !r.scrape) { r.boost = Math.min(1, r.boost + Math.min(0.3, r.driftT * 0.16)); sp += 3.5; if (r.isPlayer) this.events.push({ type: 'driftBoost', t: r.driftT }); }
+      r.drifting = false;
+      if (r.driftT > .45 && !r.scrape) {
+        r.boost = Math.min(1, r.boost + Math.min(.3, r.driftT*.16));
+        sp += 3.5;
+        if (r.isPlayer) {
+          const recharge=this.discsOn && r.discCd>0 && r.driftT>=.75;
+          if (recharge) r.discCd=Math.max(0,r.discCd-2);
+          this.events.push({ type:'driftBoost', t:r.driftT, recharge });
+        }
+      }
       if (r.isPlayer) this.events.push({ type: 'drift', on: false });
     }
     if (r.drifting) { r.driftT += dt; if (r.isPlayer) this.stats.driftMeters += sp * dt; }
@@ -523,8 +532,24 @@ export class RaceSim {
     if (r.vaultTime > 0) slow = false;
     if (slow !== r.slow) { r.slow = slow; if (r.isPlayer) this.events.push({ type: 'storm', on: slow }); }
     for (const h of this.hazards) {
-      if (r.vaultTime <= 0 && Math.abs(h.x - r.x) < h.r + RACER_R && Math.abs(h.z - r.z) < h.r + RACER_R && r.stun <= 0.4 && Math.hypot(h.x - r.x, h.z - r.z) < h.r + RACER_R) {
-        r.stun = 1; r.vx *= 0.35; r.vz *= 0.35; r.drifting = false;
+      // Rearm only after leaving the track section. A sweeper can cross the
+      // same rider multiple times while they brake, steer out or stand still.
+      const delta = Math.abs(r.idx-h.idx);
+      if ((t.closed ? Math.min(delta,t.n-delta) : delta)*t.step > 8) {
+        h.contacts?.delete(r.id);
+        continue;
+      }
+      if (r.vaultTime <= 0 && !h.contacts?.has(r.id) &&
+          Math.hypot(h.x-r.x,h.z-r.z) < h.r+RACER_R) {
+        (h.contacts ??= new Set()).add(r.id);
+        // One speed penalty, retaining throttle and steering during recovery.
+        const retainSpeed = r.isPlayer ? .62 : .35;
+        // Rivals still yield the lane after a hit. The player can steer through.
+        if (!r.isPlayer) r.stun = Math.max(r.stun, 1);
+        r.vx *= retainSpeed;
+        r.vz *= retainSpeed;
+        if (r.isPlayer) r.speed = Math.hypot(r.vx,r.vz);
+        r.drifting = false;
         this.events.push({ type: 'hazardHit', id: r.id, x: h.x, y: h.y, z: h.z, player: r.isPlayer });
         if (r.isPlayer) { this.sectorClean = false; this.stats.scrapes++; if (this.cfg.format === 'gauntlet') { r.integrity--; this.events.push({ type: 'integrity', left: r.integrity }); } }
       }

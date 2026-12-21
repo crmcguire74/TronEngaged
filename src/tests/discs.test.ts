@@ -34,6 +34,18 @@ describe('disc trajectories and ricochets', () => {
     for (let i = 0; i < 1500 && !caught; i++) { sim.events.length = 0; (sim as any).stepDiscs(DT); caught = sim.events.some((e) => e.type === 'catch'); }
     expect(caught).toBe(true); expect(d.state).toBe('held'); expect(sim.heldDiscs(sim.player)).toBe(3);
   });
+  it('guides only the first bounce inside a marked glass target', () => {
+    for (const offset of [0, 3]) {
+      const sim = new DiscSim(buildDiscConfig(DISC_TIERS[0], 'standard'));
+      const enemy = passive(sim), pane = sim.barriers.find(b => b.x > 0 && b.def.glass)!;
+      const disc = sim.discs[0];
+      Object.assign(disc, { state: 'flying', weapon: 'disc', x: pane.x - 1, y: 2, z: offset, vx: 28, vy: 0, vz: -22 });
+      sim['stepDiscs'](0.038);
+      expect(disc.bounces).toBe(1);
+      expect(sim.events.some(e => e.type === 'glassBank')).toBe(offset === 0);
+      if (offset === 0) expect(disc.target).toBe(enemy.id);
+    }
+  });
   it('segment distance helper is exact for crossing and parallel segments', () => {
     const o = { s: 0, t: 0 }; expect(segSegDist2(-1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0, o)).toBeCloseTo(0, 9); expect(o.s).toBeCloseTo(0.5, 6);
     expect(segSegDist2(0, 0, 0, 1, 0, 0, 0, 2, 0, 1, 2, 0, o)).toBeCloseTo(4, 9);

@@ -31,6 +31,18 @@ export function buildDiscArena(t: TierDefinition, seed: number, districtCount?: 
       volatile: has(t, 'volatile') ? num(t, 'volatile', 2) : 0, cover: has(t, 'cover') ? 1 : 0, midwall: has(t, 'midwall'),
       layout: has(t, 'roam') ? 'roam' : has(t, 'maze') ? 'maze' : has(t, 'open-floor') ? 'open' : 'decks',
     }, new Rng(seed));
+    if (has(t,'icehouse') || has(t,'skybridge')) {
+      arena.floor = -26;
+      const width = Math.max(...arena.platforms.map(p => Math.abs(p.x) + p.r)) + 1.9;
+      const length = Math.max(...arena.platforms.map(p => Math.abs(p.z) + p.r)) + 1.6;
+      const height = Math.max(...arena.platforms.map(p => p.y)) + 6.8;
+      // Replace the old short reflectors flanking the centre baffle with full-length glass.
+      if (has(t,'midwall')) arena.barriers = arena.barriers.filter(b => b.yaw !== Math.PI/2);
+      for (const sign of [-1,1]) arena.barriers.push({
+        glass:t.id>=11 ? 'moving' : 'fixed', x:sign*width, y:height/2, z:0,
+        hx:length, hy:height/2, hz:.07, yaw:Math.PI/2, hp:0,
+      });
+    }
     if (has(t,'meridian')) {
       arena.sides=12;
       arena.floor=-23;

@@ -73,6 +73,25 @@ describe('racing', () => {
   it('a scripted rider can complete every race tier and laps are counted', () => {
     for (const t of RACE_TIERS) { const sim = new RaceSim(buildRaceConfig(t, 'apprentice', 'azure')); const r = runRaceBot(sim, 600); expect(r, `tier ${t.id} ${t.name}`).toBe('won'); if (sim.track.closed && sim.cfg.format === 'circuit') expect(sim.player.lap).toBe(sim.cfg.laps); }
   }, 120000);
+  it('applies a single plate hit until the rider leaves its track section', () => {
+    const tier = RACE_TIERS.find(t => t.params.format === 'gauntlet')!;
+    const sim = new RaceSim(buildRaceConfig(tier, 'standard', 'azure'));
+    const p = sim.player, h = sim.hazards[0], integrity = p.integrity;
+    Object.assign(p, { idx: h.idx, x: h.x, y: h.y, z: h.z, vx: 20, vz: 0, speed: 20 });
+    for (let i = 0; i < 180; i++) {
+      sim.time += DT;
+      sim['zones'](p, DT);
+    }
+    expect(p.stun).toBe(0);
+    expect(p.speed).toBeCloseTo(12.4);
+    expect(p.integrity).toBe(integrity - 1);
+    expect(sim.events.filter(e => e.type === 'hazardHit')).toHaveLength(1);
+    p.idx += Math.ceil(10 / sim.track.step);
+    sim['zones'](p, DT);
+    p.idx = h.idx;
+    sim['zones'](p, DT);
+    expect(sim.events.filter(e => e.type === 'hazardHit')).toHaveLength(2);
+  });
   it('generated tracks relax until valid', () => { for (let s = 1; s < 40; s++) expect(validateTrack(buildTrack({ seed: s, closed: true, radius: 180, wobble: 0.9, elevation: 20, width: 16, knots: 12 }))).toEqual([]); });
 });
 

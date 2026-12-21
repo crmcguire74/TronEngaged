@@ -188,6 +188,7 @@ export class CombatSim {
 
   /** Every trail vertex goes through here, so the level it was laid on is always recorded beside it. */
   private vtx(c: Cycle, x: number, z: number) { c.trail.push(x, z); c.trailLvl.push(c.lvl); }
+  private wallRun=0;
   private stepCycle(c: Cycle, it: CycleIntent, dt: number) {
     c.px = c.x; c.pz = c.z; c.turnT += dt;
     if (it.turn !== 0 && c.queue.length < 2) c.queue.push(it.turn);
@@ -259,6 +260,14 @@ export class CombatSim {
     // wall-riding: hugging a wall within ~2 m charges boost and scores
     const l = (c.dir + 3) % 4, r = (c.dir + 1) % 4; let grind = false;
     for (const sd of [l, r]) { const [sx, sz] = DIRS[sd]; if (this.solid(c.x + sx * 1.2, c.z + sz * 1.2) || this.solid(c.x + sx * 2.2, c.z + sz * 2.2)) grind = true; }
+    if (this.discsOn && c.isPlayer) {
+      const before=this.wallRun;
+      this.wallRun=grind && !c.lvl && c.phaseT<=0 && c.airT<=0 ? before+dist : 0;
+      if (before<18 && this.wallRun>=18 && c.discCd>0) {
+        c.discCd=Math.max(0,c.discCd-3);
+        this.events.push({type:'wallCharge'});
+      }
+    }
     if (grind !== c.grind) { c.grind = grind; if (c.isPlayer) this.events.push({ type: 'grind', on: grind }); }
     if (grind) { c.boost = Math.min(1, c.boost + 0.2 * dt); if (c.isPlayer) { this.stats.grindMeters += dist; this.stats.score += dist * CYCLE_POINTS.grindPerMeter; } }
     for (const p of this.pickups) if (p.alive && Math.abs(p.x - c.x) < 2.6 && Math.abs(p.z - c.z) < 2.6) {

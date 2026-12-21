@@ -14,6 +14,8 @@ export interface PlatformDef {
   ghost?: boolean;
 }
 export interface BarrierDef {
+  /** Side glass with a stationary or travelling bank target. */
+  glass?: 'fixed' | 'moving';
   x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number;
   /** 0 = indestructible. */
   hp: number;

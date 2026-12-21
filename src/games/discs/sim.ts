@@ -731,6 +731,7 @@ export class DiscSim {
           d.x += nx * 0.01; d.y += ny * 0.01; d.z += nz * 0.01;
         } else { d.x -= nx * 0.01; d.y -= ny * 0.01; d.z -= nz * 0.01; }
         if (!cut) { d.bounces++; if (d.owner === this.player.id) d.homing = 0; } remaining *= 1 - tHit;
+        if (bHit?.def.glass) this.glassBank(d,bHit);
         this.events.push({ type: 'bounce', disc: d.id, kind, cut, x: d.x, y: d.y, z: d.z, nx, ny, nz, team: d.team, weapon: d.weapon });
         // a lance does not ricochet: it spends itself where it lands
         if (d.weapon === 'lance' && !cut) { d.state = 'returning'; this.events.push({ type: 'spent', disc: d.id }); }
@@ -970,6 +971,36 @@ export class DiscSim {
     else if (cmd === 'collapse') { this.collapseOn = true; }
     else if (cmd === 'interfere') this.interfere(5);
     else if (cmd === 'orbit') { const n = Number(a ?? 1), have = this.barriers.filter((x) => x.def.orbit).length; for (let i = 0; i < n; i++) { const bb = this.addBarrier({ x: 0, y: 2.6 + (have + i) * 1.2, z: 0, hx: 2.6, hy: 1.3, hz: 0.22, yaw: 0, hp: 0, orbit: { r: 5.5 + (have + i) * 2.2, speed: (have + i) % 2 ? -0.55 : 0.65, phase: this.rng.range(0, 6) } }); this.events.push({ type: 'barrierAdd', index: this.barriers.indexOf(bb) }); } }
+  }
+
+  glassTarget(b: Barrier) {
+    return b.def.glass === 'moving' ? Math.sign(b.x)*Math.sin(this.time*.82)*4.2 : 0;
+  }
+
+  // The panel can bend one clean bank toward a visible rival. A glancing strike
+  // outside the light, a second bounce or a blocked exit keeps normal physics.
+  private glassBank(d: Disc, b: Barrier) {
+    if (d.team !== 0 || d.temp || d.parried || d.weapon !== 'disc' || d.bounces !== 1 ||
+        Math.hypot(d.y-2, d.z-this.glassTarget(b)) > 1.95) return;
+    let best = .4, target: Fighter | undefined;
+    const speed = Math.hypot(d.vx,d.vy,d.vz);
+    for (const f of this.fighters) {
+      if (!f.alive || f.team===d.team || f.spawnT>0 || f.falling || d.hit.has(f.id)) continue;
+      const x = f.x - d.x, y = f.y + 1.1 - d.y, z = f.z - d.z;
+      const dot=(x*d.vx+y*d.vy+z*d.vz)/(speed*Math.hypot(x,y,z));
+      if (dot>best && !this.blocked(d.x,d.y,d.z,f.x,f.y+1.1,f.z,b)) {
+        best=dot;
+        target=f;
+      }
+    }
+    if (!target) return;
+    const x=target.x-d.x, y=target.y+1.1-d.y, z=target.z-d.z;
+    const scale=speed/Math.hypot(x,y,z);
+    d.vx = x * scale; d.vy = y * scale; d.vz = z * scale;
+    d.homing = 8;
+    d.target = target.id;
+    b.flash = .28;
+    this.events.push({type:'glassBank',x:d.x,y:d.y,z:d.z});
   }
 
   /** True when the straight segment between two points is blocked by a live barrier (used by AI line-of-fire checks). */

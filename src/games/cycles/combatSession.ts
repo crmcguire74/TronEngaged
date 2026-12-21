@@ -1,6 +1,7 @@
 import { breachPylon } from './structures';
 import { HandDisc } from './handDisc';
 import { shutterView } from './shutterView';
+import { grandstand } from '../../engine/grandstand';
 import { skyline } from '../../engine/skyline';
 import { fluxView } from './fluxView';
 import { eventLabel } from '../../progression/types';
@@ -42,7 +43,10 @@ export class CombatSession extends BaseSession {
     this.drawShutters = shutterView(sim.shutters, W);
     this.drawFlux = fluxView(sim.fields, W);
     const sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
-    W.add(skyline(venueFor(tier),H*1.65));
+    if (tier.environment==='classic-grid' || tier.modifiers.includes('breach')) {
+      const {bowl,audience}=grandstand(H*1.64,4);
+      W.add(bowl); this.timed.push(audience);
+    } else W.add(skyline(venueFor(tier),H*1.65));
     // the floor outside the arena is dropped and dimmed so the play space reads as a bounded deck
     const outer = gridFloor(3000, th, 12, { fade: 700, glow: 0.1 }); outer.position.y = -5; W.add(outer); this.timed.push(outer.material as THREE.ShaderMaterial);
     this.floor = gridFloor(H * 2, th, 8, { sky, fade: H * 3, glow: .32, offset: 4 }); W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
@@ -237,6 +241,10 @@ export class CombatSession extends BaseSession {
         break;
       }
       case 'boost': if (e.on) audio.sfx('boost', mine ? undefined : pos); break;
+      case 'wallCharge':
+        hud.toast('WALL RIDE · DISC RECHARGED 3s','good');
+        audio.sfx('pad'); xr.pulse('both',.28,65);
+        break;
       case 'grind': break;
       case 'ion': if (e.on) { audio.sfx('pad'); xr.pulse('both', 0.3, 50); if (!this.ionSeen) { this.ionSeen = true; hud.toast('ION LANE — RIDE ALONG IT FOR SPEED + BOOST', 'good'); } } break;
       case 'pickupSpawn': { const g = new THREE.Group(), cc = POWER_COLOR[e.kind]; const geo = e.kind === 'phase' ? new THREE.OctahedronGeometry(1.1) : e.kind === 'purge' ? new THREE.TorusGeometry(0.9, 0.22, 8, 24) : e.kind === 'shock' ? new THREE.TetrahedronGeometry(1.2) : new THREE.ConeGeometry(0.8, 1.8, 4); const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(cc).multiplyScalar(1.6), wireframe: e.kind === 'phase' })); m.position.y = 1.6; const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 14, 6, 1, true), new THREE.MeshBasicMaterial({ color: cc, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })); beam.position.y = 7; g.add(m, beam); g.position.set(e.x, 0, e.z); this.world.add(g); this.pick.set(e.pid, g); break; }

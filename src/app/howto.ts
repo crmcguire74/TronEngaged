@@ -34,6 +34,7 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     know.push(['Shields', 'Nobody can shield while winding up a throw or for a moment after one. That is when to strike.'], ['Discs', 'They bounce off walls, panels and platforms and come back to you.']);
     if (has('collapsing') || tier.params.collapseLater) know.push(['Flashing red platform', 'It is about to drop away. Hop to another one before the ring closes.']);
     if (has('energy-surge')) know.push(['Yellow pulsing platform', 'A surge is coming. Jump as it fires.']);
+    if (has('icehouse') || has('skybridge')) know.push(['Blue targets','Hit a blue circle on your first bounce to guide the disc toward a rival. The path from the circle must be clear.']);
     if (has('homing')) know.push(['Pink discs', 'They track you. Dodge late or put a barrier between you.']);
     if (has('interference')) know.push(['Violet platform ring', 'Hops are jammed. Defeat the Disruptor first.']);
     if (has('midwall')) know.push(['Centre barrier', 'There is no direct line. Bank your disc off the angled panels or the chamber walls.']);
@@ -54,7 +55,7 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     know.push(['Trapping', 'Cut across a rival so their only way forward is your wall.'], ['Boost reserve', 'Refills slowly, faster when you ride close alongside a wall.'], ['The map', 'Shows every wall and rider from above. Move or hide it under Settings.']);
     if (has('shrink')) know.push(['Closing boundary', 'The arena shrinks. Keep space in the middle.']);
     if (has('ion-lanes')) know.push(['Gold ion lanes', 'Ride along one (not across) for extra speed and a fast boost refill. Rivals get it too.']);
-    if (has('discs')) { controls.push(['Throw a disc', pick('Q', 'Y', `Tap ${L.menu} or reach back with your ${L.throwHand} hand, grip and release`)]); know.push(['Discs', 'Your disc flies straight down your line and crashes the first rider it reaches. Walls stop discs, so a wall is also a shield. An alarm sounds when a rival disc is on your line: turn off it. Discs show on the map.']); }
+    if (has('discs')) { controls.push(['Throw a disc', pick('Q', 'Y', `Tap ${L.menu} or reach back with your ${L.throwHand} hand, grip and release`)]); know.push(['Discs', 'Your disc flies straight down your line and crashes the first rider it reaches. Walls stop discs, so a wall is also a shield. An alarm sounds when a rival disc is on your line: turn off it. Wall ride for 18 m without a break to cut three seconds off your disc cooldown.']); }
     if (has('ramps') || has('decks')) know.push(['Jump ramps', 'Ride up a ramp to fly over walls. Gold boost arrows before a ramp throw you faster and further. Your wall has a gap where you flew.']);
     if (has('two-level')) know.push(['Two levels', 'A raised deck runs down each side, with the grid beneath and between them. Ride on either level or under a deck. Ramps in the centre strip launch you outward onto a deck, ramps at the edges launch you inward. Walls only stop riders on their own level; ride off an edge to drop back down.']);
     if (has('decks')) know.push(['Raised deck', 'Jump onto the deck from an inward ramp. Walls on the deck and on the grid never touch. Ride off the edge and you drop back to the grid.']);
@@ -67,8 +68,9 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     if (f !== 'timetrial' && f !== 'gauntlet') know.push(['Light wall', 'Lays a wall behind you for two seconds. Anyone who rides into a light wall, you included, is derezzed and re-forms a few seconds later, behind the pack. The dash shows when yours is on, ready or charging.'], ['Ramming', 'Ride alongside a rival and steer into it. A firm lean, a side swipe or super speed shoves it across the road; shoved into a rail, it is derezzed. Rivals can ram you too, but need a harder hit.']);
     know.push(['Drift boost', 'Hold a drift through a corner to bank extra boost.'], ['Slipstream', 'Sit behind a rider to gain speed and boost.']);
     if (has('storm')) know.push(['Storm cells', 'Cut your speed and visibility while you are inside one.']);
+    if (Number(tier.params.hazards)>0) know.push(['Red plates','Steer around the red crosses. Contact costs speed and, in Gauntlet, one integrity point.']);
     if (has('charge-gates') && !['timetrial', 'gauntlet'].includes(f)) know.push(['Gold hoops', 'Charge gates. Ride through the middle of one and your light wall is ready again at once.']);
-    if (has('discs') || has('discs-lite')) { controls.push(['Throw a disc', pick('Q', 'Y', `Tap ${L.menu} or reach back with your ${L.throwHand} hand, grip and release`)]); know.push(['Discs', 'Your disc locks onto the nearest rider ahead within 70 m and stalls them; it recharges in 4 seconds. When a rival disc locks onto you, an alarm beeps faster as it closes and it shows on the map: steer out of its lane.']); }
+    if (has('discs') || has('discs-lite')) { controls.push(['Throw a disc', pick('Q', 'Y', `Tap ${L.menu} or reach back with your ${L.throwHand} hand, grip and release`)]); know.push(['Discs', 'Your disc locks onto the nearest rider ahead within 70 m and stalls them; it recharges in 4 seconds. Exit a clean drift of at least 0.75 seconds to cut that wait by two seconds. When a rival disc locks onto you, an alarm beeps faster as it closes and it shows on the map: steer out of its lane.']); }
   }
   const row = (r: Row): Item => ({ kind: 'row', label: r[0], value: r[1] });
   return { id: 'howto', kicker: 'How to play', title: tier.name, wide: true, text: goal,

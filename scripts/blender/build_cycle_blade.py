@@ -11,7 +11,7 @@
 #   - 'Trim' parts are re-lit in the rider's colour at runtime
 #   - 'WheelF' / 'WheelR' carry a `radius` extra, and are spun by distance travelled
 #   - the seat sits where the game puts the rider's eye (EYE: 1.27 m up, 0.2 m back)
-# Budget: about 14k triangles in 8 draw calls (the supplied machines use 20-25).
+# Budget: under 30k triangles in 8 draw calls (the supplied machines use 20-25).
 #
 # Checks before export (see the 3d-modeling validations): transforms applied, normals recalculated outward, doubles
 # merged, n-gons triangulated by the exporter, and non-manifold edges counted and reported.
@@ -20,13 +20,13 @@
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh
-from kit import reset, mat, loft, tube, torus, box, prism, apply_all, join
+from kit import reset, mat, loft, tube, torus, box, apply_all, join, _link
 
 out_dir = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'generated')
 os.makedirs(out_dir, exist_ok=True)
 reset()
 
-BODY = mat('Body', (0.006, 0.006, 0.008), metallic=0.45, rough=0.3)
+BODY = mat('Body', (0.006, 0.006, 0.008), metallic=0.45, rough=0.19)
 SATIN = mat('Satin', (0.014, 0.015, 0.018), metallic=0.5, rough=0.6)
 TRIM = mat('Trim', (0, 0, 0), emission=(0.3, 0.9, 1.0), strength=1.0)
 TYRE = mat('Tyre', (0.008, 0.009, 0.011), metallic=0.3, rough=0.4)
@@ -50,10 +50,15 @@ box('nose', (0.05, 0.03, 0.012), (0, -1.97, 0.63), TRIM)
 
 # ---------------------------------------------------------------- side fairings and the rider's grips
 for sx in (-1, 1):
-    x0, x1 = sorted((sx * 0.39, sx * 0.45))
-    prism('fairing', [(-0.55, 0.62), (-0.35, 0.84), (0.35, 0.88), (0.85, 0.8), (0.95, 0.6), (0.6, 0.42), (-0.3, 0.42)], x0, x1, BODY, bevel=0.008)
-    tube('fair_line', [(sx * 0.457, -0.5, 0.65), (sx * 0.459, -0.33, 0.845), (sx * 0.459, 0.35, 0.885), (sx * 0.459, 0.84, 0.805)], 0.008, TRIM, res=10, bevel_res=2)
-    tube('fair_low', [(sx * 0.457, -0.25, 0.47), (sx * 0.457, 0.55, 0.47)], 0.006, TRIM, res=4, bevel_res=2)
+    # A rolled side pod narrows around the rider, then flares into the rear wheel.
+    pod = loft('pod', [(-.99,.028,.72,.65),(-.68,.089,.85,.44),(-.35,.124,.92,.32),
+        (.09,.1,.82,.35),(.43,.108,.82,.46),(.83,.082,.88,.64),(1.03,.027,.87,.81)],
+        BODY, n=12, power=2.6, subsurf=1)
+    pod.location.x = sx*.334
+    tube('fair_line', [(sx*.377,-.89,.72),(sx*.432,-.5,.754),(sx*.44,-.18,.685),
+        (sx*.443,.15,.661),(sx*.427,.57,.737),(sx*.375,.95,.85)], .011, TRIM, res=6, bevel_res=1)
+    tube('fair_low', [(sx*.39,-.56,.425),(sx*.43,-.23,.41),(sx*.426,.19,.478),
+        (sx*.401,.668,.661)],.005,TRIM,res=6,bevel_res=1)
     tube('grip', [(sx * 0.38, -0.36, 0.97), (sx * 0.41, -0.315, 0.966), (sx * 0.44, -0.27, 0.96)], 0.02, SATIN, res=6, bevel_res=2)
     tube('strut', [(sx * 0.27, -0.42, 0.9), (sx * 0.33, -0.4, 0.94), (sx * 0.375, -0.37, 0.965)], 0.014, SATIN, res=6, bevel_res=2)
 
@@ -68,19 +73,44 @@ tube('tail_line', [(0, 0.62, 0.85), (0, 1.1, 0.885), (0, 1.5, 0.845), (0, 1.79, 
 box('tail_bar', (0.2, 0.02, 0.03), (0, 1.8, 0.77), TRIM)
 
 # ---------------------------------------------------------------- rings: hubless, with forks and swing arms to the bearing races
-def ring(name, centre, width):
-    parts = [torus(name, 0.52, 0.05, centre, TYRE, width=width, seg=72, ring=10)]
-    for k in range(12):
-        a = 2 * math.pi * k / 12; parts.append(box('tread', (0.05 * width * 2.5, 0.05, 0.018), (0, centre[1] + math.sin(a) * 0.565, centre[2] + math.cos(a) * 0.565), SATIN, rot=(-a, 0, 0)))
+def lathe(name, centre, profile, material, count=72):
+    # Closed radial section. Each pair specifies the axial offset and radius in metres.
+    bm = bmesh.new()
+    rows = []
+    for i in range(count):
+        a = math.tau*i/count
+        rows.append([bm.verts.new((x, centre[1]+math.sin(a)*r, centre[2]+math.cos(a)*r)) for x,r in profile])
+    for i,row in enumerate(rows):
+        other = rows[i-1]
+        for j in range(len(row)):
+            bm.faces.new((row[j-1],row[j],other[j],other[j-1]))
+    return _link(name,bm,material,smooth=True)
+
+def ring(name, c, w):
+    shoulder = [(0,.569),(.6*w,.561),(.88*w,.538),(w,.508),(w,.456),(.93*w,.412),(.73*w,.374),(.67*w,.365),(0,.365)]
+    parts = [lathe(name,c,shoulder+[(-x,r) for x,r in reversed(shoulder[1:-1])],TYRE)]
+    # Recessed light race, a gunmetal inner barrel and swept stationary bearing clips.
+    lathe('barrel',c,[(-.68*w,.374),(.68*w,.374),(.67*w,.338),(.5*w,.329),(-.5*w,.329),(-.67*w,.338)],SATIN)
+    for s in (-1,1):
+        lathe('race',c,[(s*w*x,r) for x,r in [(.65,.333),(.73,.339),(.82,.377),(.78,.387),(.59,.372)]],TRIM)
+        torus('lip',.453,.005,(s*w,c[1],c[2]),TRIM,seg=64,ring=5)
+        front = c[1]<0
+        sign = 1 if front else -1
+        tube('bearing',[(s*.326,c[1]+sign*.84,.58),(s*.292,c[1]+sign*.54,.44),
+             (s*(w+.034),c[1]+sign*.31,.27),(s*(w+.015),c[1]+sign*.18,.171)],.042,BODY,res=7,bevel_res=2)
+    for k in range(48):
+        a = math.tau*k/48
+        parts.append(box('tread',(1.28*w,.019,.009),(0,c[1]+math.sin(a)*.566,c[2]+math.cos(a)*.566),SATIN,rot=(-a,0,.17)))
     return parts
-FR, RR = (0, -1.45, 0.53), (0, 1.3, 0.53)
-front, rear = ring('tyreF', FR, 1.3), ring('tyreR', RR, 1.6)
-for c in (FR, RR):
-    torus('glow_in', 0.458, 0.011, c, TRIM, seg=72, ring=6)
-    for sx in (-1, 1): torus('glow_side', 0.52, 0.009, (sx * 0.07, c[1], c[2]), TRIM, seg=72, ring=6)
-for sx in (-1, 1):
-    tube('fork', [(sx * 0.2, -0.95, 0.7), (sx * 0.16, -1.15, 0.58), (sx * 0.13, -1.32, 0.42), (sx * 0.12, FR[1] + 0.2, FR[2] - 0.42)], 0.032, SATIN, res=8, bevel_res=2)
-    tube('swing', [(sx * 0.2, 0.75, 0.3), (sx * 0.17, 1.0, 0.22), (sx * 0.14, RR[1] - 0.2, RR[2] - 0.42)], 0.034, SATIN, res=8, bevel_res=2)
+
+FR, RR = (0,-1.45,.57),(0,1.3,.57)
+front, rear = ring('tyreF',FR,.176), ring('tyreR',RR,.21)
+for side in (-1,1):
+    # Swept mudguards hug the tops of the two drums.
+    for c,w in [(FR,.176),(RR,.21)]:
+        path = [(side*w*.76,c[1]+.573*math.sin(a),c[2]+.573*math.cos(a)) for a in [-.94,-.63,-.3,0,.3,.63,.94]]
+        tube('fender',path,.048,BODY,res=5,bevel_res=2)
+        tube('filament',[(x+side*.047,y,z) for x,y,z in path],.006,TRIM,res=5,bevel_res=1)
 
 # ---------------------------------------------------------------- checks, then export: one mesh per material, wheels kept
 def keep(objs, name, pivot):
