@@ -1,6 +1,9 @@
+import { Box3, BoxGeometry, Group, Mesh, Vector3 } from 'three';
+import { fitInterceptor, InterceptorFlight } from '../games/cycles/interceptorView';
 import { describe, expect, it } from 'vitest';
 import { CombatSim, DIRS, type CombatConfig, type CycleIntent } from '../games/cycles/combat';
-import { RaceSim } from '../games/cycles/race';
+import { raceWallMarkers } from '../games/cycles/raceWalls';
+import { INTERCEPTOR_ID, RaceSim } from '../games/cycles/race';
 import { buildTrack, lateral, nearestIdx, validateTrack } from '../games/cycles/track';
 import { COMBAT_TIERS, RACE_TIERS } from '../progression/tiers/cycles';
 import { buildCombatConfig, buildRaceConfig } from '../progression/build';
@@ -73,6 +76,46 @@ describe('racing', () => {
   it('a scripted rider can complete every race tier and laps are counted', () => {
     for (const t of RACE_TIERS) { const sim = new RaceSim(buildRaceConfig(t, 'apprentice', 'azure')); const r = runRaceBot(sim, 600); expect(r, `tier ${t.id} ${t.name}`).toBe('won'); if (sim.track.closed && sim.cfg.format === 'circuit') expect(sim.player.lap).toBe(sim.cfg.laps); }
   }, 120000);
+  it('fits an oversized interceptor and limits its movement when the leader changes', () => {
+    const model = new Group();
+    const hull = new Mesh(new BoxGeometry(900, 400, 2200));
+    hull.position.set(460, -100, 700);
+    model.add(hull);
+    expect(fitInterceptor(model)).toBe(true);
+    const box = new Box3().setFromObject(model);
+    expect(box.getSize(new Vector3()).z).toBeCloseTo(8);
+    expect(box.getCenter(new Vector3()).length()).toBeCloseTo(0);
+
+    const tier = RACE_TIERS.find(t => t.id === 82)!;
+    const sim = new RaceSim(buildRaceConfig(tier, 'standard', 'blade'));
+    const aircraft = new Group();
+    aircraft.add(model);
+    const flight = new InterceptorFlight(aircraft, sim.track);
+    const jet = sim.jet!;
+    flight.update(jet, DT);
+    const from = aircraft.position.clone();
+    const heading = aircraft.rotation.y;
+    jet.idx = Math.floor(sim.track.n / 2);
+    jet.x += 100;
+    flight.update(jet, DT);
+    expect(aircraft.position.distanceTo(from)).toBeLessThan(1);
+    expect(Math.abs(aircraft.rotation.y - heading)).toBeLessThan(.02);
+    expect(box.setFromObject(aircraft).min.y).toBeGreaterThan(Math.max(...sim.track.y) + 15);
+  });
+  it('draws interceptor barriers in orange even between sampled rider trails', () => {
+    const tier = RACE_TIERS.find(t => t.id === 82)!;
+    const sim = new RaceSim(buildRaceConfig(tier, 'standard', 'blade'));
+    sim.time = 9;
+    sim.jet!.cd = 0;
+    sim.walls.push({ owner: 1, x0: 1, z0: 1, x1: 2, z1: 2, y: 0, until: 12 });
+    sim['stepJet'](DT);
+    const barrier = sim.walls[1];
+    expect(barrier.owner).toBe(INTERCEPTOR_ID);
+    expect(raceWallMarkers(sim.walls, [0x33ccff])).toEqual([
+      { x0: 1, z0: 1, x1: 2, z1: 2, color: '#33ccff' },
+      { x0: barrier.x0, z0: barrier.z0, x1: barrier.x1, z1: barrier.z1, color: '#ff9a2e' },
+    ]);
+  });
   it('applies a single plate hit until the rider leaves its track section', () => {
     const tier = RACE_TIERS.find(t => t.params.format === 'gauntlet')!;
     const sim = new RaceSim(buildRaceConfig(tier, 'standard', 'azure'));
