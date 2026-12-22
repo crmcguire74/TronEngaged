@@ -54,6 +54,7 @@ function accentTintJet(root: THREE.Object3D, color: number) {
 }
 
 export class RaceSession extends BaseSession {
+  private onFootDeath=false;
   private nextTaunt=3;
   private tauntIndex=0;
   readonly mode = 'cycle-race' as const; sim: RaceSim; private th: Theme; private intent: RaceIntent = { steer: 0, accel: 0, brake: 0, boost: false, ability: false };
@@ -313,11 +314,16 @@ export class RaceSession extends BaseSession {
         v.root.visible = false;
         this.tails[e.id - 1].mesh.visible = false;
         if (hitWall) audio.sfx('scream', mine ? undefined : e);
-        breakCycle(mineKill || mine);
+        if (e.cause==='rider') {
+          if (mine) this.onFootDeath=true;
+          const bike=this.sim.racers[e.by-1];
+          vfx.derez(e.x,e.y,e.z,col,{height:1.8,count:220,power:7,dir:{x:Math.sin(bike.h),z:Math.cos(bike.h)}});
+          if (ownCockpit && this.xr) { v.breakSeat(); engine.pulseDerez(); }
+        } else breakCycle(mineKill || mine);
         if (mine) {
           engine.hurt(1);
           if (!hitWall) audio.sfx('grunt');
-          hud.banner('DEREZZED', hitWall ? 'You rode into a light wall — re-forming' : 'Re-forming', 1500);
+          hud.banner('DEREZZED', e.cause==='rider' ? 'Struck while returning to your cycle' : hitWall ? 'You rode into a light wall — re-forming' : 'Re-forming', 1500);
           xr.pulse('both', 1, 400);
           input.rumble(1, 1, 450);
         } else if (hitWall && !mineKill && this.sim.racers[e.id - 1].progress > this.sim.player.progress - 3) {
@@ -328,10 +334,18 @@ export class RaceSession extends BaseSession {
         // a takedown mid-race never takes the camera: the player is still steering at speed. It gets a short, light
         // slow-down (control stays usable) on top of the banner, sound and rumble below.
         if (mineKill) this.slowmo(0.55, 0.6);
-        if (mineKill) { this.kills++; hud.banner('TAKEDOWN', e.cause === 'wall' ? 'A rival derezzed on your light wall' : 'A rival was thrown off the road', 1700); hud.toast('TAKEDOWN  +220', 'score'); audio.say('Trap confirmed.'); audio.cheer(1.2); xr.pulse('both', 0.9, 160); input.rumble(0.8, 0.8, 200); }
+        if (mineKill) { this.kills++; hud.banner('TAKEDOWN', e.cause==='rider' ? 'You intercepted a dismounted rival' : e.cause === 'wall' ? 'A rival derezzed on your light wall' : 'A rival was thrown off the road', 1700); hud.toast('TAKEDOWN  +220', 'score'); audio.say('Trap confirmed.'); audio.cheer(1.2); xr.pulse('both', 0.9, 160); input.rumble(0.8, 0.8, 200); }
         break;
       }
-      case 'reform': { if (mine) { this.cv[e.id-1].restoreSeat(); this.reformFade = false; engine.fadeTo(0, 3.5); hud.toast('RE-FORMED — GO', 'good'); audio.sfx('go'); } const v = this.cv[e.id - 1]; v.root.visible = true; this.tails[e.id - 1].mesh.visible = true; this.tails[e.id - 1].reset(e.x, e.y + 0.5, e.z); vfx.motes(e.x, e.y, e.z, col, 1.4, 1.6, 40); vfx.ring(e.x, e.y + 0.1, e.z, col, 0.4, 5, 0.5); audio.sfx('spawn', e); break; }
+      case 'remount': {
+        const tail=this.tails[e.id-1];
+        tail.reset(e.x,e.y+.45,e.z);
+        tail.mesh.visible=true;
+        audio.sfx('boost',mine ? undefined : e);
+        if (mine) hud.toast('BACK ON THE GRID','good');
+        break;
+      }
+      case 'reform': { if (mine) { this.onFootDeath=false; this.cv[e.id-1].restoreSeat(); this.reformFade = false; engine.fadeTo(0, 3.5); hud.toast('RE-FORMED — GO', 'good'); audio.sfx('go'); } const v = this.cv[e.id - 1]; v.root.visible = true; this.tails[e.id - 1].mesh.visible = true; this.tails[e.id - 1].reset(e.x, e.y + 0.5, e.z); vfx.motes(e.x, e.y, e.z, col, 1.4, 1.6, 40); vfx.ring(e.x, e.y + 0.1, e.z, col, 0.4, 5, 0.5); audio.sfx('spawn', e); break; }
       case 'caught': breakCycle(mine); audio.sfx('shatter'); this.cv[e.id - 1].root.visible = false; break;
       case 'shunt': {
         const f = Math.min(1, (e.force ?? 6) / 16);
@@ -349,9 +363,12 @@ export class RaceSession extends BaseSession {
       case 'integrity': hud.toast(`INTEGRITY ${e.left}`, 'danger'); break;
       case 'discThrow': if (mine) xr.pulse(xr.dominant,.9,90); audio.sfx('throw', mine ? undefined : e); if (e.atPlayer) { hud.toast('DISC INCOMING — STEER OUT OF ITS LANE', 'danger'); hud.flash('warn'); audio.sfx('tellHoming'); xr.pulse('both', 0.4, 60); } break;
       case 'discHit': {
-        vfx.shatter(e.x, e.y, e.z, e.player ? 0xff2a14 : this.colors[e.id - 1], 40, 1, undefined, 6); vfx.ring(e.x, e.y, e.z, 0xffffff, 0.3, 4, 0.35); audio.sfx('hit', e.player ? undefined : e);
-        if (e.player) { hud.toast('DISC HIT — STALLED', 'danger'); hud.flash('hurt'); engine.hurt(0.9, e); audio.sfx('grunt'); xr.pulse('both', 1, 220); input.rumble(1, 0.8, 240); }
-        else if (e.by === this.sim.player.id) { hud.toast('DISC HIT — RIVAL STALLED', 'score'); audio.cheer(0.7); this.slowmo(0.35, 0.7); xr.pulse('both', 0.6, 100); }
+        const hit = this.sim.racers[e.id-1];
+        vfx.discStrike(e.x,e.y,e.z,e.player ? 0xff2a14 : col,Math.sin(hit.h),Math.cos(hit.h));
+        audio.sfx('ram', e.player ? undefined : e);
+        audio.sfx('hit', e.player ? undefined : e);
+        if (e.player) { hud.toast(e.thrown?'THROWN OFF · RETURNING TO CYCLE':'DISC HIT — ENGINE STALLED', 'danger'); hud.flash('hurt'); engine.hurt(0.9, e); audio.sfx('grunt'); xr.pulse('both', 1, 220); input.rumble(1, 0.8, 240); }
+        else if (e.by === this.sim.player.id) { hud.toast(e.thrown?'RIDER DOWN · INTERCEPT BEFORE REMOUNT':'DISC HIT — RIVAL STALLED', 'score'); audio.cheer(0.7); this.slowmo(0.35, 0.7); xr.pulse('both', 0.6, 100); }
         break;
       }
       case 'discSpent': vfx.sparks(e.x, e.y, e.z, 0xffffff, 10, 4, 0.3); break;
@@ -404,7 +421,18 @@ export class RaceSession extends BaseSession {
       const shove = r.shoveT > 0 ? clamp((r.shx * -Math.cos(r.h) + r.shz * Math.sin(r.h)) / 22, -1, 1) * clamp(r.shoveT, 0, 1) * 0.6 : 0;
       v.lean = damp(v.lean, clamp(r.steer * 0.42 * clamp(r.speed / 30, 0, 1) + r.slip * 0.5 - roll - shove, -0.85, 0.85), r.shoveT > 0 ? 14 : 9, dt);
       v.pose(x, y, z, yaw, dt, r.speed / r.veh.top, false, this.pitchS[i]);
-      if (!r.isPlayer && !P.out && P.downT<=0 && this.phase==='play' && v.reactToPlayer(P.x,P.z,sim.time,sim.time>=this.nextTaunt)) {
+      v.recover(r.fallen,dt);
+      if (r.fallen) {
+        this.tails[i].mesh.visible=false;
+        return;
+      }
+      if (r.discKick && !engine.reducedMotion) {
+        // Recoil moves only the exterior bike and rider, never the cockpit or XR rig.
+        v.body.rotation.z += r.discKick * .046;
+        v.body.rotation.x += Math.abs(r.discKick) * .014;
+        if (Math.random() < dt*30) vfx.sparks(x,y+.55,z,0xffae52,4,6,.32);
+      }
+      if (!r.isPlayer && !P.out && P.downT<=0 && this.phase==='play' && v.reactToPlayer(P.x,P.z,sim.time,r.stun<=0 && sim.time>=this.nextTaunt)) {
         this.nextTaunt=sim.time+12;
         hud.toast('RIVAL  /  '+['KEEP UP.','TOO SLOW.','TRY TO PASS.'][this.tauntIndex++%3],'info');
       }
@@ -437,11 +465,11 @@ export class RaceSession extends BaseSession {
       this.reformFade = true;
       engine.fadeTo(1, 7);
     }
-    const first = this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro';
+    const first = this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro' && !this.onFootDeath && (!P.fallen || engine.reducedMotion);
     if (down) this.cv[pi].root.visible = first;
     const me = this.cv[pi]; me.firstPerson(first); me.setPower(this.phase === 'intro' ? smooth(clamp(this.t / this.introDur * 1.4 - 0.2, 0, 1)) : 1);
     // cockpit: the yoke and hands follow the controls, and the lamps beside the display show the light wall's state
-    const live = this.phase === 'play'; me.drive(live ? this.intent.steer : 0, live ? this.intent.accel : 0, live ? this.intent.brake : 0, sp01, P.boosting, dt, P.speed * 3.6);
+    const live = this.phase === 'play' && !P.fallen; me.drive(live ? this.intent.steer : 0, live ? this.intent.accel : 0, live ? this.intent.brake : 0, sp01, P.boosting, dt, P.speed * 3.6);
     me.setWall(!sim.lightwalls ? 'none' : P.wallT > 0 ? 'on' : P.wallCd <= 0 ? 'ready' : 'charging', 1 - P.wallCd / WALL_COOLDOWN); if (this.phase === 'outro' && !P.out && !down) me.unseal(); hud.vrMode = first ? 'dash' : 'belt';
     if (this.xr && !this.recentred) {
       this.recentred = xr.trackedHeadPosition(this.offset);
@@ -518,10 +546,10 @@ export class RaceSession extends BaseSession {
           }
         }
       }
-      hud.coach(tip);
+      hud.coach(P.fallen ? 'EXPOSED · REMOUNT IN '+P.stun.toFixed(1)+'s' : tip);
     }
     if (sim.discsOn && this.xr) {
-      const ready = P.discCd <= 0 && P.downT <= 0 && P.stun <= .3 && !P.finished;
+      const ready = !P.fallen && P.discCd <= 0 && P.downT <= 0 && P.stun <= .3 && !P.finished;
       this.handDisc.update(xr,sim.time,ready);
       const status = ready ? xr.discHeld ? 'RELEASE' : `TAP ${xr.labels.menu}` : P.discCd > 0 ? Math.ceil(P.discCd)+'s' : 'WAIT';
       hud.menuHint = `DISC ${status}   ·   HOLD ${xr.labels.menu} — MENU   ·   ${xr.labels.view} — VIEW`;

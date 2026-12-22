@@ -1,3 +1,4 @@
+import type { FallenRider } from './race';
 import { hatch, fracture } from './cockpitFx';
 import { binnacle, equipArmor, turbine, tailKit, consoleFrame, bracer } from '../../engine/regalia';
 import * as THREE from 'three';
@@ -5,7 +6,7 @@ import type { Ctx } from '../../app/context';
 import type { Instance } from '../../engine/assets';
 import { tuneEmissive } from '../../engine/assets';
 import { TONE } from '../../engine/env';
-import { angleLerp, clamp, damp } from '../../engine/math';
+import { angleLerp, clamp, damp, smooth } from '../../engine/math';
 import { revealMaterials } from '../discs/session';
 import { cosmetic } from '../../progression/rewards';
 import { GloveHand } from '../../engine/hands';
@@ -221,6 +222,50 @@ export class CycleView {
   holdBaton(parent: THREE.Object3D, worldScale = 1) { const b = baton(this.color); b.scale.setScalar(1 / worldScale); parent.add(b); this.batonObj = b; return b; }
   setRiderVisible(v: boolean) { this.riderWanted = v; this.syncRider(); }
   private syncRider() { const on = this.riderWanted && !this.fp && this.mounted && !this.riderFar; if (this.rider) this.rider.root.visible = on && !this.riderLoOn; if (this.riderLo) this.riderLo.root.visible = on && this.riderLoOn; }
+  private recovery?: Instance;
+  /** The rig and the swept hit test follow the same simulation position. */
+  recover(f:FallenRider|undefined, dt:number) {
+    if (!f) {
+      if (this.recovery && !this.mounted) {
+        this.recovery.root.visible=false;
+        this.mounted=true;
+        this.syncRider();
+      }
+      return;
+    }
+    if (!this.riderKey) return;
+    if (!this.recovery) {
+      const w=this.recovery=this.ctx.assets.instance(this.riderKey,{cloneMaterials:true});
+      equipArmor(w.root,this.color,'rider',this.riderKey==='char:ivory');
+      for (const name of ['PropDiscMesh','PropShieldMesh']) {
+        const prop=w.root.getObjectByName(name);
+        if (prop) prop.visible=false;
+      }
+      this.root.add(w.root);
+    }
+    this.mounted=false;
+    this.syncRider();
+    const w=this.recovery, t=f.age;
+    this.root.worldToLocal(w.root.position.set(f.x,f.y,f.z));
+    // Avoid bringing the returning rider through the headset's eye position.
+    w.root.visible=!this.fp || w.root.position.lengthSq()>1;
+    const u=clamp(t/.62,0,1), mount=clamp((t-2.51)/.34,0,1);
+    const turn=Math.atan2(-w.root.position.x,-w.root.position.z);
+    w.root.rotation.y=turn*smooth((t-.8)/.48)*(1-smooth(mount));
+    if (!this.ctx.engine.reducedMotion) w.root.position.y+=.8*4*u*(1-u)+.36*Math.sin(mount*Math.PI);
+    if (t<1.26 && w.actions.HitFall) {
+      if (w.current!=='HitFall') w.play('HitFall',0,true);
+      const fall=w.actions.HitFall;
+      fall.paused=true;
+      fall.time=fall.getClip().duration*.94*Math.min(u,1-smooth((t-.74)/.52));
+    } else if (mount>0) {
+      if (w.current!=='Jump') w.play('Jump',.1,true);
+    } else {
+      w.play('Walk',.12);
+    }
+    w.mixer?.update(dt);
+  }
+
   /** Start sequence: the rider begins on foot, ahead of and beside the machine (call after the machine is posed). */
   dismount(side: number) {
     if (!this.rider || !this.riderKey || this.walker) return; this.mounted = false; this.syncRider();

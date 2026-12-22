@@ -201,7 +201,7 @@ export class CombatSession extends BaseSession {
       stats: [['Traps', String(s.trapKills)], ['Rivals down', String(s.rivalsDown)], ['Wall riding', Math.round(s.grindMeters) + ' m'], ['Close calls', String(s.nearMisses)], ['Survived', s.time.toFixed(1) + ' s']] };
   }
 
-  private lastCrash = ''; private crashCause() { return this.lastCrash === 'wall' ? 'You hit the arena boundary. Turn before the lattice wall.' : this.lastCrash === 'trail' ? 'You hit a light wall. Every cycle leaves one, including yours.' : this.lastCrash === 'head' ? 'Head-on collision with a rival.' : 'You hit an obstacle.'; }
+  private lastCrash = ''; private crashCause() { return this.lastCrash === 'wall' ? 'You hit the arena boundary. Turn before the lattice wall.' : this.lastCrash === 'trail' ? 'You hit a light wall. Every cycle leaves one, including yours.' : this.lastCrash === 'disc' ? 'A rival disc hit your cycle. Turn across its path or use a light wall for cover.' : this.lastCrash === 'head' ? 'Head-on collision with a rival.' : 'You hit an obstacle.'; }
   private onEvent(e: any) {
     const { vfx, audio, hud, engine, xr, input } = this.ctx, c = e.id ? this.sim.cycles[e.id - 1] : undefined, pos = c ? { x: c.x, y: 0.8, z: c.z } : undefined, mine = c?.isPlayer, col = e.id ? this.colors[e.id - 1] : 0xffffff;
     switch (e.type) {
@@ -231,7 +231,7 @@ export class CombatSession extends BaseSession {
         if (mine) { hud.toast('BREACH +150 · BOOST FULL','good'); xr.pulse('both',.45,75); }
         break;
       case 'cdiscThrow': if (mine) xr.pulse(xr.dominant,.9,90); audio.sfx('throw', mine ? undefined : { x: e.x, y: 1, z: e.z }); if (e.atPlayer) { audio.sfx('tellHoming'); hud.flash('warn'); } break;
-      case 'cdiscHit': vfx.shatter(e.x, 1, e.z, e.player ? 0xff2a14 : col, 50, 1, undefined, 7); if (e.by === this.sim.player.id && !e.player) { hud.toast('DISC TAKEDOWN', 'score'); audio.cheer(1); } else if (e.player) { hud.toast('HIT BY A DISC', 'danger'); } break;
+      case 'cdiscHit': vfx.discStrike(e.x,e.y,e.z,e.player ? 0xff2a14 : col,e.dx,e.dz); audio.sfx("ram",mine ? undefined : e); if (e.by === this.sim.player.id && !e.player) { hud.toast('DISC TAKEDOWN', 'score'); audio.cheer(1); } else if (e.player) { hud.toast('HIT BY A DISC', 'danger'); } break;
       case 'cdiscSpent': vfx.sparks(e.x, 1, e.z, 0xffffff, 14, 5, 0.3); audio.sfx('ricochet', { x: e.x, y: 1, z: e.z }); break;
       case 'jump': audio.sfx('boost', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); vfx.sparks(e.x, 0.3, e.z, col, 24, 6, 0.4, { x: 0, y: 1, z: 0 }); if (mine) { hud.toast('AIRBORNE — NO WALL BEHIND YOU', 'info'); xr.pulse('both', 0.6, 90); input.rumble(0.5, 0.5, 90); } break;
       case 'land': vfx.ring(e.x, 0.05, e.z, col, 0.4, 5, 0.4); vfx.sparks(e.x, 0.1, e.z, 0xffffff, 30, 7, 0.4); audio.sfx('land', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); if (mine) { if (!this.cockpit) engine.addShake(0.45); xr.pulse('both', 0.9, 140); input.rumble(0.9, 0.7, 160); } break;

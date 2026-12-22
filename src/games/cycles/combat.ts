@@ -340,7 +340,7 @@ export class CombatSim {
         this.events.push({type:'guard',x:victim.x,y:1+victim.lvl*DECK_H,z:victim.z});
         continue;
       }
-      if (victim) { d.life = 0; d.x = victim.x; d.z = victim.z; this.events.push({ type: 'cdiscHit', id: victim.id, by: d.owner, disc: d.id, x: victim.x, z: victim.z, player: victim.isPlayer }); this.crash(victim, 'disc', d.owner); continue; }
+      if (victim) { d.life = 0; d.x = victim.x; d.z = victim.z; this.events.push({ type: 'cdiscHit', id: victim.id, by: d.owner, disc: d.id, x: victim.x, y: 1 + victim.lvl * DECK_H, z: victim.z, dx: d.dx, dz: d.dz, player: victim.isPlayer }); this.crash(victim, 'disc', d.owner); continue; }
       const boundary = Math.abs(nx)>this.half-.4 || Math.abs(nz)>this.half-.4;
       const block = boundary || this.segBlocked(d.x,d.z,nx,nz,d.lvl);
       if (block) {

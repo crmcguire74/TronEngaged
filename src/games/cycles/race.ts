@@ -1,7 +1,7 @@
 import { slalom, SlalomRun, type Apex } from './slalom';
 import { Shutter } from './shutter';
 import { FluxField } from './flux';
-import { Rng, approach, clamp, lerp, wrapAngle } from '../../engine/math';
+import { Rng, approach, clamp, lerp, smooth, wrapAngle } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import type { RaceStats } from '../../progression/scoring';
 import { lateral, nearestIdx, trackPoint, wrapIdx, type Track } from './track';
@@ -31,6 +31,8 @@ export interface RaceIntent { steer: number; accel: number; brake: number; boost
  * A hit stalls the rider it strikes. The homing rate is below what a rider can steer, so a disc is always dodgeable.
  */
 export interface RaceDisc { id: number; owner: number; target: number; p: number; d: number; v: number; life: number; x: number; y: number; z: number }
+export const REMOUNT_TIME = 2.85;
+export interface FallenRider { age:number; side:number; x:number; y:number; z:number }
 export const DISC_COOLDOWN = 4, DISC_RANGE = 70;
 export interface RaceRival { skill: number; model: string }
 export interface RaceConfig {
@@ -44,6 +46,8 @@ export interface Racer {
   vaultTime: number; boost: number; boosting: boolean; drifting: boolean; driftT: number; slip: number; stun: number; scrape: boolean; pulseCd: number;
   finished: boolean; finishT: number; out: boolean; integrity: number; slow: boolean; draft: boolean; intent: RaceIntent;
   /** Light-wall events: seconds of wall still to lay, cooldown, and where the last piece ended. */ wallT: number; wallCd: number; wx: number; wz: number;
+  fallen?: FallenRider;
+  /** Lateral speed imparted by a disc, in metres per second. */ discKick: number;
   /** Ramming: time left as a shoved rider, and the sideways shove still carrying it. */ shoveT: number; shx: number; shz: number; /** grace after being walled or rammed, so a rider is never chain-stalled */ graceT: number;
   /** Disc tiers: seconds until this rider can throw again. */ discCd: number; /** seconds until another contact can register as a fresh impact */ bumpCd: number; /** passing: the side a rival committed to (-1/1, 0 none), and how long it has been held up */ passSide: number; stuckT: number;
   /** Taken down (derezzed on a wall or thrown off the road): seconds until this rider re-forms on the track. */ downT: number; /** Catch-up pacing: above 1 while a rival trails the player, a touch below while it leads. */ pace: number;
@@ -118,7 +122,7 @@ export class RaceSim {
       const veh = r ? { top: base.top * (0.88 + 0.12 * sk) * (cfg.format === 'pursuit' ? 0.95 : 1), accel: base.accel * (0.9 + 0.1 * sk), handling: base.handling } : base;
       const h = Math.atan2(t.tx[idx], t.tz[idx]);
       const lapOff = t.closed && idx > t.n / 2 && !(cfg.format === 'pursuit' && !isPlayer) ? -1 : 0;
-      this.racers.push({ id: i + 1, isPlayer, discCd: isPlayer ? 0 : 5 + i * 1.3, model, veh, skill: sk, x: pt.x, y: pt.y, z: pt.z, px: pt.x, py: pt.y, pz: pt.z, h, ph: h, vx: 0, vz: 0, speed: 0, steer: 0, idx, d: col * t.width * 0.2, lap: lapOff, cp: 0, progress: 0, place: i + 1, vaultTime: 0, boost: isPlayer ? clamp(0.5 * cfg.resources, 0, 1) : 0.4, boosting: false, drifting: false, driftT: 0, slip: 0, stun: 0, scrape: false, pulseCd: 6, finished: false, finishT: 0, out: false, integrity: Math.max(2, Math.round(4 * cfg.resources)), slow: false, draft: false, wallT: 0, wallCd: OPENING_WALL_LOCK, wx: pt.x, wz: pt.z, shoveT: 0, shx: 0, shz: 0, graceT: 0, bumpCd: 0, passSide: 0, stuckT: 0, downT: 0, pace: 1, intent: { steer: 0, accel: 0, brake: 0, boost: false, ability: false } });
+      this.racers.push({ id: i + 1, isPlayer, discCd: isPlayer ? 0 : 5 + i * 1.3, model, veh, skill: sk, x: pt.x, y: pt.y, z: pt.z, px: pt.x, py: pt.y, pz: pt.z, h, ph: h, vx: 0, vz: 0, speed: 0, steer: 0, idx, d: col * t.width * 0.2, lap: lapOff, cp: 0, progress: 0, place: i + 1, vaultTime: 0, boost: isPlayer ? clamp(0.5 * cfg.resources, 0, 1) : 0.4, boosting: false, drifting: false, driftT: 0, slip: 0, stun: 0, scrape: false, pulseCd: 6, finished: false, finishT: 0, out: false, integrity: Math.max(2, Math.round(4 * cfg.resources)), slow: false, draft: false, wallT: 0, wallCd: OPENING_WALL_LOCK, wx: pt.x, wz: pt.z, discKick: 0, shoveT: 0, shx: 0, shz: 0, graceT: 0, bumpCd: 0, passSide: 0, stuckT: 0, downT: 0, pace: 1, intent: { steer: 0, accel: 0, brake: 0, boost: false, ability: false } });
     }
     this.player = this.racers[n - 1];
     const C = t.closed ? 4 : 5; for (let i = 1; i <= C; i++) this.checkpoints.push(Math.min(t.n - 2, Math.round((i * t.n) / (t.closed ? C : C + 0.02)) % (t.closed ? t.n : 1e9)));
@@ -194,12 +198,13 @@ export class RaceSim {
     this.time += dt; this.stats.time = this.time;
     this.updateHazards(); while (this.walls.length && this.walls[0].until < this.time) this.walls.shift();
     for (const g of this.gates) g.flash = Math.max(0, g.flash - dt);
-    for (const r of this.racers) { r.bumpCd = Math.max(0, r.bumpCd - dt); if (r.out) continue; if (r.downT > 0) { this.reform(r, dt); continue; } if (!r.isPlayer) this.drive(r, dt); this.stepRacer(r, r.isPlayer ? intent : r.intent, dt); }
+    for (const r of this.racers) { r.bumpCd = Math.max(0, r.bumpCd - dt); if (r.out) continue; if (r.downT > 0) { this.reform(r, dt); continue; } if (r.fallen) { this.recoverRider(r,dt); continue; } if (!r.isPlayer) this.drive(r, dt); this.stepRacer(r, r.isPlayer ? intent : r.intent, dt); }
     if (this.jet) this.stepJet(dt);
     if (this.discsOn) this.stepDiscs(dt);
+    for (const r of this.racers) if (r.fallen && !r.out) this.checkRider(r);
     // rider contact
     for (let i = 0; i < this.racers.length; i++) for (let j = i + 1; j < this.racers.length; j++) {
-      const a = this.racers[i], b = this.racers[j]; if (a.vaultTime > 0 || b.vaultTime > 0 || a.out || b.out || a.downT > 0 || b.downT > 0) continue;
+      const a = this.racers[i], b = this.racers[j]; if (a.fallen || b.fallen || a.vaultTime > 0 || b.vaultTime > 0 || a.out || b.out || a.downT > 0 || b.downT > 0) continue;
       const dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz);
       const reach=2*RACER_R+(this.time>4 && (a.isPlayer || b.isPlayer) ? .16 : 0);
       if (dist < reach && dist > 1e-4 && Math.abs(a.y-b.y)<1.4) this.contact(a, b, dx / dist, dz / dist, (reach-dist)/2);
@@ -208,18 +213,51 @@ export class RaceSim {
     this.rules(dt);
   }
 
-  /**
-   * A rival that hits the player's wall, or is rammed off the road, is derezzed: it is out of the race for a few seconds
-   * and then re-forms on the track where it fell. That costs it the places the player earned without emptying the field.
-   */
-  private takedown(r: Racer, cause: 'wall' | 'rail', by: number) {
+  /** Freeze the bike and move the rider across the banking until they remount. */
+  private recoverRider(r:Racer, dt:number) {
+    const f=r.fallen!, t=this.track, i=r.idx;
+    r.px=r.x; r.py=r.y; r.pz=r.z; r.ph=r.h;
+    f.age+=dt;
+    r.stun=Math.max(0,REMOUNT_TIME-f.age);
+    const launch=1-Math.pow(1-clamp(f.age/.62,0,1),2);
+    const walk=clamp((f.age-1.26)/1.25,0,1);
+    const mount=smooth((f.age-2.51)/.34);
+    const offset=f.side*launch*(2.95-2.35*walk)*(1-mount);
+    f.x=r.x-t.tz[i]*offset;
+    f.z=r.z+t.tx[i]*offset;
+    f.y=r.y+t.bank[i]*offset;
+    if (f.age<REMOUNT_TIME) return;
+    r.fallen=undefined;
+    r.graceT=1.5;
+    r.speed=r.veh.top*.32;
+    r.vx=Math.sin(r.h)*r.speed; r.vz=Math.cos(r.h)*r.speed;
+    this.events.push({type:'remount',id:r.id,x:r.x,y:r.y,z:r.z});
+  }
+
+  private checkRider(r:Racer) {
+    const f=r.fallen!;
+    for (const bike of this.racers) {
+      if (bike===r || bike.out || bike.finished || bike.downT>0 || bike.fallen || bike.vaultTime>0) continue;
+      // Sweep the front wheel's path so a fast pass can't skip across a walking rider.
+      const dx=bike.x-bike.px,dz=bike.z-bike.pz;
+      const u=clamp(((f.x-bike.px)*dx+(f.z-bike.pz)*dz)/(dx*dx+dz*dz || 1),0,1);
+      if (Math.abs(lerp(bike.py,bike.y,u)-f.y)>1.25) continue;
+      if (Math.hypot(bike.px+dx*u-f.x,bike.pz+dz*u-f.z)>.95) continue;
+      this.takedown(r,'rider',bike.id);
+      break;
+    }
+  }
+
+  private takedown(r: Racer, cause: 'wall' | 'rail' | 'rider', by: number) {
     // In an elimination event the timed cut is the elimination mechanic; a wall or a rail only costs a rider the
     // places it takes to re-form. Making takedowns final as well used to empty the field inside the first lap and
     // then cut whoever was left at the back, whatever they had done.
     if (this.arches.length) this.runs[r.id-1].streak=0;
     if (r.isPlayer) this.linkUntil = this.overdriveUntil = 0;
-    r.vaultTime = 0; r.downT = r.isPlayer ? 3 : 2.4; r.vx = r.vz = 0; r.speed = 0; r.wallT = 0; r.shoveT = 0; r.stun = 0; r.boosting = false; r.drifting = false; if (by === this.player.id) this.stats.takedowns = (this.stats.takedowns ?? 0) + 1;
-    this.events.push({ type: 'takedown', id: r.id, x: r.x, y: r.y, z: r.z, by, cause });
+    r.vaultTime = 0; r.downT = r.isPlayer ? 3 : 2.4; r.vx = r.vz = 0; r.speed = 0; r.wallT = 0; r.discKick = 0; r.shoveT = 0; r.stun = 0; r.boosting = false; r.drifting = false; if (by === this.player.id) this.stats.takedowns = (this.stats.takedowns ?? 0) + 1;
+    const hit=r.fallen ?? r;
+    r.fallen=undefined;
+    this.events.push({ type: 'takedown', id: r.id, x: hit.x, y: hit.y, z: hit.z, by, cause });
   }
   private reform(r: Racer, dt: number) {
     r.px = r.x; r.py = r.y; r.pz = r.z; r.ph = r.h; r.downT -= dt; if (r.downT > 0) return;
@@ -336,11 +374,19 @@ export class RaceSim {
     r.slip = ux * fz - uz * fx; sp -= Math.abs(r.slip) * sp * (r.drifting ? 0.35 : 0.9) * dt;
     r.vx = ux * sp; r.vz = uz * sp; r.x += r.vx * dt; r.z += r.vz * dt;
     if (r.shoveT > 0) { r.shoveT -= dt; r.x += r.shx * dt; r.z += r.shz * dt; const k = Math.exp(-3.2 * dt); r.shx *= k; r.shz *= k; }
+    if (r.discKick) {
+      // Integrate a short lateral impulse independent of frame rate.
+      const decay = Math.exp(-5 * dt), shift = r.discKick * (1 - decay) / 5;
+      r.x -= t.tz[r.idx] * shift; r.z += t.tx[r.idx] * shift;
+      r.discKick *= decay;
+      if (Math.abs(r.discKick) < .1) r.discKick = 0;
+    }
     // track constraint: energy rails at the ribbon edges are real geometry, never an invisible wall
     const prevIdx = r.idx; r.idx = nearestIdx(t, r.x, r.z, r.idx);
     r.d = lateral(t, r.idx, r.x, r.z); const lim = t.width / 2 - RACER_R; let scrape = false;
     if (Math.abs(r.d) > lim) {
       const sgn = Math.sign(r.d), nx = -t.tz[r.idx] * sgn, nz = t.tx[r.idx] * sgn, over = Math.abs(r.d) - lim; r.x -= nx * over; r.z -= nz * over; r.d = sgn * lim;
+      if (r.discKick * sgn > 0) r.discKick = 0;
       // a shoved rival that reaches the rail is thrown off the road; the player takes a hard stall instead
       if (r.shoveT > 0 && r.shx * nx + r.shz * nz > 2) { r.shx = r.shz = 0; if (!r.isPlayer) { this.takedown(r, 'rail', this.player.id); return; } r.stun = Math.max(r.stun, 0.9); r.vx *= 0.35; r.vz *= 0.35; this.events.push({ type: 'slam', id: r.id, x: r.x, y: r.y, z: r.z, player: true }); }
       const vn = r.vx * nx + r.vz * nz; if (vn > 0) { r.vx -= vn * nx; r.vz -= vn * nz; const loss = clamp(vn / (sp + 0.01), 0, 1); const k = 1 - 0.55 * loss; r.vx *= k; r.vz *= k; if (vn > 5) { scrape = true; if (!r.scrape) this.events.push({ type: 'scrape', id: r.id, x: r.x, y: r.y, z: r.z, hard: vn > 12 }); } }
@@ -387,11 +433,11 @@ export class RaceSim {
   /** The rider a disc from `r` goes for: the nearest one ahead within range (rivals only ever aim at the player). */
   private discTarget(r: Racer): Racer | null {
     const t = this.track; let best: Racer | null = null, bd = DISC_RANGE;
-    for (const o of this.racers) { if (o === r || o.out || o.downT > 0 || (!r.isPlayer && !o.isPlayer)) continue; const ahead = (o.progress - r.progress) * t.step; if (ahead > 2 && ahead < bd) { bd = ahead; best = o; } }
+    for (const o of this.racers) { if (o === r || o.out || o.fallen || o.downT > 0 || (!r.isPlayer && !o.isPlayer)) continue; const ahead = (o.progress - r.progress) * t.step; if (ahead > 2 && ahead < bd) { bd = ahead; best = o; } }
     return best;
   }
   throwDisc(r: Racer) {
-    if (r.discCd > 0 || r.finished || r.stun > 0.3 || r.downT > 0) return; const tg = this.discTarget(r); if (!r.isPlayer && !tg) return;
+    if (r.fallen || r.discCd > 0 || r.finished || r.stun > 0.3 || r.downT > 0) return; const tg = this.discTarget(r); if (!r.isPlayer && !tg) return;
     if (!r.isPlayer) { if (this.rivalDiscT > 0 || this.flying.some((d) => d.target === this.player.id)) return; this.rivalDiscT = this.discGap / Math.max(0.7, this.cfg.hazardMul); }
     r.discCd = r.isPlayer ? DISC_COOLDOWN : 7 + 4 * (1 - r.skill);
     const d: RaceDisc = { id: this.discId++, owner: r.id, target: tg?.id ?? 0, p: r.progress + 1.6 / this.track.step, d: r.d, v: Math.max(r.speed, 20) + 42, life: 2.4, x: r.x, y: r.y + 1, z: r.z };
@@ -414,7 +460,7 @@ export class RaceSim {
       d.z=lerp(d.z,pt.z,u);
       if (!t.closed && d.p >= t.n - 1) d.life = 0;
       for (const o of this.racers) {
-        if (o.id === d.owner || o.out || o.downT > 0 || o.finished) continue;
+        if (o.id === d.owner || o.out || o.fallen || o.downT > 0 || o.finished) continue;
         if (Math.abs((o.progress - d.p) * t.step) < 1.5 && Math.abs(o.d - d.d) < 1.05) {
           if (o.isPlayer && this.discGuard) {
             this.discGuard = false;
@@ -422,10 +468,31 @@ export class RaceSim {
             this.events.push({type:'guard',x:o.x,y:o.y+1,z:o.z});
             break;
           }
-          // a stall: shorter for the player on easier settings, so a hit costs a beat rather than the race
-          d.life = 0; o.stun = Math.max(o.stun, o.isPlayer ? Math.min(1.2, 0.85 * this.cfg.hazardMul) : 1.1); o.vx *= 0.55; o.vz *= 0.55; o.drifting = false; o.boosting = false;
+          // The disc bites into the drive and kicks the bike away from the hit.
+          // Keep this separate from ramming so a disc cannot earn a ram kill.
+          d.life = 0;
+          // Space out overlapping air and disc attacks on Apprentice.
+          if (o.isPlayer && this.cfg.hazardMul<1 && this.jet) this.rivalDiscT=Math.max(this.rivalDiscT,10);
+          const strength = o.isPlayer ? clamp(this.cfg.hazardMul, .65, 1.15) : 1;
+          const thrown = o.model!=='bulwark' && o.vaultTime<=0 && o.graceT<=0 &&
+            (o.boosting || ((!o.isPlayer || this.cfg.hazardMul>=1) && o.speed>=o.veh.top*.85));
+          const retain = 1 - .7 * strength;
+          o.vx *= retain; o.vz *= retain;
+          o.speed = Math.hypot(o.vx, o.vz);
+          o.stun = Math.max(o.stun, o.isPlayer ? 1.15 * strength : 1.55);
+          o.boost = Math.max(0, o.boost - .3 * strength);
+          o.drifting = o.boosting = false;
+          o.driftT = 0;
+          const side = Math.sign(o.d - d.d) || -Math.sign(o.d) || 1;
+          o.discKick = side * 10 * strength;
+          if (thrown) {
+            const safeSide=Math.abs(o.d+side*3.2)<hw ? side : -side;
+            o.fallen={age:0,side:safeSide,x:o.x,y:o.y,z:o.z};
+            o.stun=REMOUNT_TIME;
+            o.speed=o.vx=o.vz=o.wallT=o.shoveT=o.discKick=o.steer=o.slip=0;
+          }
           if (d.owner === this.player.id) this.stats.discHits = (this.stats.discHits ?? 0) + 1;
-          this.events.push({ type: 'discHit', id: o.id, by: d.owner, disc: d.id, player: o.isPlayer, x: o.x, y: o.y + 0.9, z: o.z }); break;
+          this.events.push({ type: 'discHit', thrown, id: o.id, by: d.owner, disc: d.id, player: o.isPlayer, x: o.x, y: o.y + 0.9, z: o.z }); break;
         }
       }
       if (d.life <= 0 && !this.events.some((e: any) => e.disc === d.id && e.type === 'discHit')) this.events.push({ type: 'discSpent', disc: d.id, x: d.x, y: d.y, z: d.z });
@@ -744,7 +811,7 @@ export class RaceSim {
     if (this.lightwalls) {
       // lay a wall when someone is close behind in the same lane; an aggressive rival still fires its pulse
       it.pulse = it.ability; it.ability = false;
-      if (r.wallCd <= 0 && this.time > 7) for (const o of this.racers) { if (o === r || o.out || o.downT > 0) continue; const back = (r.progress - o.progress) * t.step; if (back > 4 && back < 18 && Math.abs(o.d - r.d) < 3 && this.time > this.rivalWallAt && this.rng.chance(dt * (0.14 + 0.45 * sk) * (this.cfg.modifiers.includes('aggressive') ? 0.5 : 1))) { it.ability = true; this.rivalWallAt = this.time + clamp(6 - this.cfg.aiSkill * 14, 3, 10); break; } }
+      if (r.wallCd <= 0 && this.time > 7) for (const o of this.racers) { if (o === r || o.out || o.fallen || o.downT > 0) continue; const back = (r.progress - o.progress) * t.step; if (back > 4 && back < 18 && Math.abs(o.d - r.d) < 3 && this.time > this.rivalWallAt && this.rng.chance(dt * (0.14 + 0.45 * sk) * (this.cfg.modifiers.includes('aggressive') ? 0.5 : 1))) { it.ability = true; this.rivalWallAt = this.time + clamp(6 - this.cfg.aiSkill * 14, 3, 10); break; } }
     }
     if (this.discsOn && r.discCd <= 0 && this.time > 6) { const ahead = (this.player.progress - r.progress) * t.step; it.disc = ahead > 6 && ahead < 45 && this.player.downT <= 0; } else it.disc = false;
     void dt;

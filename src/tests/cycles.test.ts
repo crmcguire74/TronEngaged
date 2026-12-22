@@ -178,6 +178,72 @@ describe('race discs', () => {
     let hit: any = null; for (let i = 0; i < 2 / DT && !hit; i++) { R.progress = R.progress; sim.events.length = 0; (sim as any).stepDiscs(DT); hit = sim.events.find((e: any) => e.type === 'discHit'); }
     expect(hit?.id).toBe(R.id); expect(R.stun).toBeGreaterThan(0.9); expect(sim.stats.discHits).toBe(1); expect(P.discCd).toBeGreaterThan(0);
   });
+  it('a direct hit stalls the drive and pushes the target sideways without counting as a ram', () => {
+    const { sim, P, R } = setup(25, 0);
+    R.vx = 18; R.vz = 24; R.boost = .8; R.veh={...R.veh,top:55};
+    sim.throwDisc(P);
+    for (let i=0;i<120 && sim.flying.length;i++) (sim as any).stepDiscs(DT);
+    expect(R.speed).toBeCloseTo(9);
+    expect(R.boost).toBeCloseTo(.5);
+    expect(R.boosting).toBe(false);
+    expect(R.stun).toBeGreaterThan(1.5);
+    expect(R.shoveT).toBe(0);
+    const kick=R.discKick;
+    expect(Math.abs(kick)).toBe(10);
+    R.h=Math.atan2(sim.track.tx[R.idx],sim.track.tz[R.idx]);
+    R.vx=R.speed*Math.sin(R.h); R.vz=R.speed*Math.cos(R.h);
+    for(let i=0;i<24;i++) (sim as any).stepRacer(R,{steer:0,accel:1,brake:0,boost:true,ability:false},DT);
+    expect(R.d*Math.sign(kick)).toBeGreaterThan(.7);
+    expect(Math.abs(R.discKick)).toBeLessThan(5);
+  });
+  function eject(player:boolean) {
+    const {sim,P,R}=setup(player?-25:25,0);
+    const victim=player?P:R, attacker=player?R:P;
+    victim.boosting=true; victim.graceT=0; victim.model='azure';
+    (sim as any).rivalDiscT=0; attacker.discCd=0;
+    sim.throwDisc(attacker);
+    for(let i=0;i<120 && sim.flying.length;i++) (sim as any).stepDiscs(DT);
+    expect(victim.fallen).toBeDefined();
+    expect(victim.speed).toBe(0);
+    (sim as any).recoverRider(victim,1.3);
+    return {sim,victim,attacker};
+  }
+  it('an ejected rider walks back to the parked bike and recovers',()=>{
+    const {sim,victim}=eject(true);
+    const distance=()=>Math.hypot(victim.x-victim.fallen!.x,victim.z-victim.fallen!.z);
+    expect(distance()).toBeGreaterThan(2);
+    (sim as any).recoverRider(victim,1);
+    expect(distance()).toBeLessThan(1.5);
+    (sim as any).recoverRider(victim,.6);
+    expect(victim.fallen).toBeUndefined();
+    expect(victim.speed).toBeGreaterThan(0);
+    expect(victim.stun).toBe(0);
+  });
+  it.each([true,false])('only hitting the exposed rider derezzes them (player %s)',player=>{
+    const {sim,victim,attacker}=eject(player);
+    const f=victim.fallen!;
+    attacker.px=attacker.x=victim.x; attacker.pz=attacker.z=victim.z;
+    attacker.py=attacker.y=f.y;
+    (sim as any).checkRider(victim);
+    expect(victim.downT).toBe(0);
+    attacker.px=f.x-2; attacker.x=f.x+2; attacker.pz=attacker.z=f.z;
+    attacker.vaultTime=.5;
+    (sim as any).checkRider(victim);
+    expect(victim.downT).toBe(0);
+    attacker.vaultTime=0;
+    (sim as any).checkRider(victim);
+    expect(victim.downT).toBeGreaterThan(0);
+    expect(victim.fallen).toBeUndefined();
+    expect(sim.events).toContainEqual(expect.objectContaining({type:'takedown',cause:'rider',by:attacker.id,id:victim.id,x:f.x,z:f.z}));
+  });
+  it('a guard absorbs the full disc impact including boost loss and recoil', () => {
+    const {sim,P,R}=setup(-20,0);
+    P.boost=.8; sim.discGuard=true;
+    (sim as any).rivalDiscT=0; R.discCd=0; sim.throwDisc(R);
+    for(let i=0;i<120 && sim.flying.length;i++) (sim as any).stepDiscs(DT);
+    expect(sim.discGuard).toBe(false);
+    expect([P.stun,P.speed,P.boost,P.discKick]).toEqual([0,30,.8,0]);
+  });
   it('misses a rider who is well out of its lane', () => {
     const { sim, P, R } = setup(25, 6); sim.throwDisc(P); (sim as any).flying[0].target = 0; // a straight throw, no homing
     for (let i = 0; i < 2 / DT; i++) { sim.events.length = 0; (sim as any).stepDiscs(DT); expect(sim.events.some((e: any) => e.type === 'discHit')).toBe(false); }

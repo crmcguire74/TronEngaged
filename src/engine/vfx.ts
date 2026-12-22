@@ -142,6 +142,13 @@ export class Vfx {
       this.pCol[k * 3] = this.c.r; this.pCol[k * 3 + 1] = this.c.g; this.pCol[k * 3 + 2] = this.c.b; const lf = 0.5 + Math.random() * 0.7; this.pLife[k * 2] = lf; this.pLife[k * 2 + 1] = lf; this.pSize[k] = 0.25 + Math.random() * 0.3; this.pGrav[k] = -1;
     }
   }
+  discStrike(x:number, y:number, z:number, color:number, dx:number, dz:number) {
+    this.shatter(x,y,z,color,58,1,{x:dx,z:dz},10);
+    this.sparks(x,y,z,0xffda94,32,13,.48,{x:-dx,y:.35,z:-dz});
+    this.ring(x,y,z,color,.18,3.4,.32,{x:dx,y:0,z:dz});
+    this.ring(x,y-.65,z,0xffffff,.4,5,.42);
+  }
+
   /** Shatter: the body breaks into hardlight shards that scatter along `dir` and dissolve. */
   shatter(x: number, y: number, z: number, color: number, count = 70, height = 1.8, dir?: { x: number; z: number }, power = 7) {
     count = Math.max(1, Math.round(count * this.density));
