@@ -108,8 +108,19 @@ export function arenaSky(th: Theme, assets: { texture(path: string): THREE.Textu
   if (venue === 'rift' || venue === 'umbra') {
     (sky.material as THREE.ShaderMaterial).uniforms.uAcc.value.setHex(0xf64232);
   }
-  // No procedural stars or skyline noise behind the painted horizon.
-  (sky.material as THREE.ShaderMaterial).fragmentShader = `
+  // The skyline covers only the horizon. Project the upper hemisphere onto a
+  // continuous disk so both eyes see the same sky, including straight overhead.
+  const mat = sky.material as THREE.ShaderMaterial;
+  const hues = { aurora:0x67ffcc, orbit:0x9dcaff, rift:0xff5040, spire:0x98dfff,
+    sundown:0xffad81, tempest:0x689bff, umbra:0xff8c46, vault:0xe07dff };
+  const angle = turn * 2 * Math.PI + Object.keys(hues).indexOf(venue) * 1.37;
+  mat.uniforms.uZenith = { value: assets.texture('panoramas/city/zenith.webp') };
+  mat.uniforms.uHue = { value: new THREE.Color(hues[venue]) };
+  mat.uniforms.uSpin = { value: new THREE.Vector2(Math.cos(angle), Math.sin(angle)) };
+  mat.fragmentShader = `
+    uniform sampler2D uZenith;
+    uniform vec3 uHue;
+    uniform vec2 uSpin;
     uniform sampler2D uPano; uniform vec4 uBand; uniform float uDim;
     uniform vec3 uTop, uAcc; uniform float uTurn; varying vec3 vD;
     void main() {
@@ -117,8 +128,14 @@ export function arenaSky(th: Theme, assets: { texture(path: string): THREE.Textu
       float u = 1.0 - abs(2.0 * fract(atan(d.z, d.x + 1e-7) / 6.2831853 + 0.5 + uTurn) - 1.0);
       float v = (asin(clamp(d.y,-1.0,1.0)) - uBand.x)/(uBand.y - uBand.x);
       vec3 city = texture2D(uPano, vec2(u, clamp(v, 0.0, 1.0))).rgb;
-      float coverage = smoothstep(0.0, .11, v) * (1.0 - smoothstep(.86,1.0,v));
-      vec3 color = mix(uTop + uAcc * .038, city * (vec3(.94) + uAcc * .21) * uBand.w, coverage);
+      vec3 color = mix(uTop + uAcc * .038, city * (vec3(.94) + uAcc * .21) * uBand.w, smoothstep(0.0,.11,v));
+      mat2 rotation = mat2(uSpin.x, uSpin.y, -uSpin.y, uSpin.x);
+      vec2 disk = rotation * d.xz / (1.0 + max(0.0,d.y));
+      vec3 nebula = texture2D(uZenith, .5 + .5 * disk).rgb;
+      // Preserve white star cores while matching the gas to each venue.
+      vec3 cap = nebula * mix(vec3(.12) + uHue * vec3(1.48,1.08,.83), vec3(1.), smoothstep(.12,.44,nebula.g));
+      float blend = smoothstep(.69,1.0,v + .045 * min(1.,nebula.g * 5.));
+      color = mix(color, cap + uTop, blend);
       gl_FragColor = vec4(color * uDim,1.);
       ${TONE}
     }`;
