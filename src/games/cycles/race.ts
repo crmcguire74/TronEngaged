@@ -201,7 +201,8 @@ export class RaceSim {
     for (let i = 0; i < this.racers.length; i++) for (let j = i + 1; j < this.racers.length; j++) {
       const a = this.racers[i], b = this.racers[j]; if (a.vaultTime > 0 || b.vaultTime > 0 || a.out || b.out || a.downT > 0 || b.downT > 0) continue;
       const dx = b.x - a.x, dz = b.z - a.z, dist = Math.hypot(dx, dz);
-      if (dist < RACER_R * 2 && dist > 1e-4) this.contact(a, b, dx / dist, dz / dist, (RACER_R * 2 - dist) / 2);
+      const reach=2*RACER_R+(this.time>4 && (a.isPlayer || b.isPlayer) ? .16 : 0);
+      if (dist < reach && dist > 1e-4 && Math.abs(a.y-b.y)<1.4) this.contact(a, b, dx / dist, dz / dist, (reach-dist)/2);
     }
     this.rank();
     this.rules(dt);
@@ -234,6 +235,10 @@ export class RaceSim {
    */
   private contact(a: Racer, b: Racer, nx: number, nz: number, push: number) {
     a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+    // How hard each rider is driving into the other: its own velocity into the contact, a steer held toward the other
+    // machine, super speed, and any edge in pace. Two bikes side by side at the same speed meet with almost no closing
+    // speed, so the steer is what makes a deliberate lean-in count as a ram.
+    const da = this.ramDrive(a, b, nx, nz), db = this.ramDrive(b, a, -nx, -nz);
     // closing speed along the contact normal drives the momentum exchange
     const rel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
     if (rel > 0) {
@@ -246,22 +251,26 @@ export class RaceSim {
       a.speed = Math.hypot(a.vx, a.vz); b.speed = Math.hypot(b.vx, b.vz);
       if (rel > 9) { const st = Math.min(0.45, rel * 0.03); a.stun = Math.max(a.stun, st * 0.4); b.stun = Math.max(b.stun, st); a.drifting = b.drifting = false; }
     }
-    // How hard each rider is driving into the other: its own velocity into the contact, a steer held toward the other
-    // machine, super speed, and any edge in pace. Two bikes side by side at the same speed meet with almost no closing
-    // speed, so the steer is what makes a deliberate lean-in count as a ram.
-    const da = this.ramDrive(a, b, nx, nz), db = this.ramDrive(b, a, -nx, -nz);
     const P = this.player, involved = a === P || b === P;
     // one impact per touch: overlapping riders are separated every step, and a sound 120 times a second is no sound
     const fresh = a.bumpCd <= 0 && b.bumpCd <= 0; a.bumpCd = b.bumpCd = 0.3;
     if (involved && fresh) { const force = Math.max(rel, 0) + Math.max(da, db) * 0.6; this.events.push({ type: 'bump', x: (a.x + b.x) / 2, y: a.y, z: (a.z + b.z) / 2, force, hard: force > 5, mine: (a === P ? da : db) >= (a === P ? db : da) }); }
-    if (!this.ramming || this.time < 4) return;
+    if (this.time < 4) return;
     // only a side-on hit shoves: running into the back of someone slows you both, it does not throw them at a rail
     const t = this.track, i = a.idx, side = Math.abs(nx * -t.tz[i] + nz * t.tx[i]);
-    if (side < 0.5) return;
+    if (side < .45) return;
+    if (fresh && involved) {
+      // A fairing strike kicks both riders apart even in events without rail takedowns.
+      const kick=Math.min(6,2.6+.18*Math.max(0,rel)+.15*Math.max(da,db));
+      a.vx-=nx*kick; a.vz-=nz*kick;
+      b.vx+=nx*kick; b.vz+=nz*kick;
+      a.speed=Math.hypot(a.vx,a.vz); b.speed=Math.hypot(b.vx,b.vz);
+    }
+    if (!this.ramming) return;
     const [s, v, f, sx, sz] = da >= db ? [a, b, da, nx, nz] as const : [b, a, db, -nx, -nz] as const;
     // the player shoves from a light lean; a rival needs a real swerve to shove the player, so rams reward the player's
     // driving without turning the pack into bullies
-    if (f < (s.isPlayer ? 2.2 : 6)) return;
+    if (f < (s.isPlayer ? 1.9 : 5.3)) return;
     this.shunt(s, v, sx, sz, f + Math.max(rel, 0));
   }
   /** How hard rider `s` is driving into rider `v`, which lies along (nx, nz) from it. */

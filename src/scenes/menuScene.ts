@@ -52,7 +52,7 @@ export class MenuScene {
     const l1 = new THREE.PointLight(c1, 40, 16, 1.6); l1.position.set(-2.6, 3.2, 2.6); const l2 = new THREE.PointLight(c2, 26, 14, 1.6); l2.position.set(-3.4, 2.2, -4.2); const l3 = new THREE.PointLight(0xffffff, 14, 12, 1.8); l3.position.set(0.5, 4.5, 3.5); H.add(l1, l2, l3);
   }
 
-  update(dt: number, preview=false, arrival=-1) {
+  update(dt: number, preview=false, arrival=-1, panel?: THREE.Object3D) {
     this.t += dt; const t = this.t, cam = this.ctx.engine.camera, r = this.reveal, xr = this.ctx.xr.presenting;
     const su = (this.sky.material as THREE.ShaderMaterial).uniforms; su.uTime.value = t; su.uDim.value = Math.min(1, 0.04 + r * 1.4);
     const fu = (this.floor.material as THREE.ShaderMaterial).uniforms; fu.uTime.value = t; fu.uReveal.value = r >= 1 ? 1e6 : smooth(Math.min(1, r * 1.25)) * 900; (fu.uOrigin.value as THREE.Vector2).set(0, 30);
@@ -77,6 +77,17 @@ export class MenuScene {
         p.root.visible=u>=0 && u<1;
         p.ribbon.mesh.visible=u>=0 && u<1.22;
         if (p.root.visible) {
+          if (panel) {
+            // Cross the edges of the floating menu in its own heading. Never move the XR rig.
+            panel.localToWorld(p.root.position.set(dir*lerp(-10,10,u),i ? 1.85 : -1.28,-3.9+1.9*u));
+            panel.getWorldQuaternion(p.root.quaternion);
+            p.root.rotateY(dir*1.476).rotateZ(-dir*.19*Math.sin(u*Math.PI));
+            const tail=p.root.localToWorld(this.look.set(0,.75,-1.25));
+            if (u<.09) p.ribbon.reset(tail.x,tail.y,tail.z);
+            p.ribbon.push(tail.x,tail.y,tail.z);
+            p.mixer?.update(dt);
+            return;
+          }
           const x=dir*lerp(-19,24,u*u), z=lerp(30,54,u)+i*3;
           p.root.position.set(x,0,z);
           p.root.rotation.set(0,Math.atan2(dir*86*u,24),-dir*.23*Math.sin(u*Math.PI),'YXZ');

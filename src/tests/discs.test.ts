@@ -127,6 +127,19 @@ describe('disc AI and arenas', () => {
 });
 
 describe('amplifier rings', () => {
+  it('the iris returns edge hits and rewards narrow centre shots', () => {
+    for (const offset of [0,1]) {
+      const sim=duel({modifiers:['amp','iris']}); passive(sim);
+      run(sim,emptyIntent(),1.65);
+      const a=sim.amps[0],d=sim.discs[0];
+      expect(a.r).toBeLessThan(.8);
+      Object.assign(d,{state:'flying',team:0,x:a.x+offset,y:a.y,z:a.z+.1,vx:0,vy:0,vz:-20});
+      (sim as any).stepDiscs(DT);
+      expect(d.state).toBe(offset?'returning':'flying');
+      expect(sim.railReady).toBe(!offset);
+      expect(sim.events.some(e=>e.type==='shutter')).toBe(!!offset);
+    }
+  });
   it('a disc thrown through a ring speeds up once and hits harder', () => {
     const sim = duel({ modifiers: ['amp'] }); passive(sim); const a = sim.amps[0]; expect(sim.amps.length).toBe(2);
     const d = sim.discs[0]; d.state = 'flying'; d.team = 0; d.x = d.px = a.x; d.y = d.py = a.y; d.z = d.pz = a.z + 2; d.vx = 0; d.vy = 0; d.vz = -20;

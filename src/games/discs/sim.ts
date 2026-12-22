@@ -90,6 +90,7 @@ export class DiscSim {
   /** Cutter tiers: rival discs leave a beam that cuts whoever crosses it; the player can only be cut once per window. */ private cutter = false; private cutCd = 0;
   /** Maze tiers: rivals take cover between throws (see ai.ts). */ maze = false;
   /** Free-roam floor: both sides walk one shared floor (see arena.ts roamArena). */ roam = false;
+  get iris() { return this.cfg.modifiers.includes('iris'); }
   get district() { return this.cfg.arena.districts?.[this.wave]; }
   approaching = false;
   sweepAge = 0;
@@ -99,8 +100,26 @@ export class DiscSim {
     if (!d || this.approaching || d.zone!=='transit' || this.sweepAge<3) return null;
     return d.z - 13 + Math.max(0,this.sweepAge-4.5)*12;
   }
+  strikeZone: {x:number;z:number;left:number} | null=null;
   private stepSweep(dt:number) {
-    if (this.district?.zone!=='transit' || this.approaching) return;
+    if (this.approaching) { this.strikeZone=null; return; }
+    if (this.district?.zone==='hangar') {
+      this.sweepAge+=dt;
+      const p=this.player;
+      if (!this.strikeZone && this.sweepAge>=4) this.strikeZone={x:p.x,z:p.z,left:2};
+      const mark=this.strikeZone;
+      if (!mark || (mark.left-=dt)>0) return;
+      this.events.push({type:'airStrike',x:mark.x,y:.1,z:mark.z});
+      for (const f of this.fighters) {
+        if (!f.alive || f.spawnT>0 || Math.hypot(f.x-mark.x,f.z-mark.z)>3.2) continue;
+        if (f.isPlayer) this.damage(f,12,0,0,'airStrike');
+        else { f.stagger=Math.max(f.stagger,1.8); f.shieldUp=false; }
+      }
+      this.strikeZone=null;
+      this.sweepAge=0;
+      return;
+    }
+    if (this.district?.zone!=='transit') return;
     this.sweepAge+=dt;
     if (this.sweepAge>=7) { this.sweepAge=0; this.sweepHit=false; }
     const z=this.sweepZ;
@@ -213,7 +232,9 @@ export class DiscSim {
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     this.stepArena(dt);
     this.stepSweep(dt);
-    for (const a of this.amps) { a.x = a.bx + Math.sin(this.time * 0.42 + a.phase) * a.sway; a.flash = Math.max(0, a.flash - dt); }
+    for (const a of this.amps) {
+      if (this.iris) a.r=1.25-.72*Math.pow(.5-.5*Math.cos(this.time*1.85+a.phase),2);
+      a.x = a.bx + Math.sin(this.time * 0.42 + a.phase) * a.sway; a.flash = Math.max(0, a.flash - dt); }
     this.stepNodes(dt); if (this.core) { this.core.rot += this.core.spin * dt; this.core.flash = Math.max(0, this.core.flash - dt); }
     for (const f of this.fighters) {
       if (!f.alive) continue;
@@ -788,12 +809,20 @@ export class DiscSim {
         // crossed the ring's plane this step, inside the hoop
         if ((d.pz - a.z) * (d.z - a.z) > 0 || d.pz === d.z) continue;
         const t = (a.z - d.pz) / (d.z - d.pz), hx = d.px + (d.x - d.px) * t - a.x, hy = d.py + (d.y - d.py) * t - a.y;
-        if (hx * hx + hy * hy > a.r * a.r) continue;
+        const radial=hx*hx+hy*hy;
+        if (radial>1.25*1.25) continue;
+        if (radial>a.r*a.r) {
+          d.state='returning';
+          this.events.push({type:'shutter',team:d.team,x:hx+a.x,y:hy+a.y,z:a.z});
+          break;
+        }
+        const precision=d.team===0 && a.r<.8;
+        if (precision) this.railReady=true;
         if (d.team === 0 && this.cfg.modifiers.includes('pulse-ring')) {
           this.player.shield = Math.min(this.player.maxShield, this.player.shield + 18);
         }
         d.amped = true; d.vx *= AMP_SPEED; d.vy *= AMP_SPEED; d.vz *= AMP_SPEED; d.age = Math.min(d.age, 1.2); a.flash = 0.5;
-        this.events.push({ type: 'amp', disc: d.id, team: d.team, x: a.x, y: a.y, z: a.z }); break;
+        this.events.push({ type: 'amp', precision, disc: d.id, team: d.team, x: a.x, y: a.y, z: a.z }); break;
       }
       if (d.state === 'flying' && d.age > 3.6) d.state = 'returning';
     }

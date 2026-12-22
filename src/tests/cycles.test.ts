@@ -13,6 +13,18 @@ const base = (over: Partial<CombatConfig> = {}): CombatConfig => ({ half: 60, se
 const idle: CycleIntent = { turn: 0, accel: 0, boost: false, ability: false };
 
 describe('cycle combat rules', () => {
+  it('a parallel sideswipe separates both bikes and lays square wall corners', () => {
+    const sim=new CombatSim(base()), [a,b]=sim.cycles;
+    sim.time=4;
+    for(const c of [a,b]) {
+      c.x=0; c.z=c===a ? 0 : 1.4; c.dir=0;
+      c.trail=[-10,c.z]; c.trailLvl=[0];
+    }
+    sim.step(DT,idle);
+    expect(sim.events.some(e=>e.type==='sideswipe')).toBe(true);
+    expect(a.z).toBeLessThan(0); expect(b.z).toBeGreaterThan(1.4);
+    for(const c of [a,b]) expect(c.trail[2]).toBe(c.trail[4]);
+  });
   it('turns are exact 90° and take effect immediately', () => {
     const sim = new CombatSim(base()); const P = sim.player, d0 = P.dir; sim.step(DT, { ...idle, turn: 1 }); expect(P.dir).toBe((d0 + 1) % 4); const [dx, dz] = DIRS[P.dir]; expect(Math.abs(dx) + Math.abs(dz)).toBe(1);
     const x = P.x, z = P.z; sim.step(DT, idle); expect(Math.sign(P.x - x) || 0).toBe(dx); expect(Math.sign(P.z - z) || 0).toBe(dz);

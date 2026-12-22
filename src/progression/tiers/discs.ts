@@ -10,6 +10,10 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
     modifiers.push('pulse-ring');
     brief += ' Throw through gold for +30% speed, +60% damage and up to 18 shield.';
   }
+  if (n>=12 && (modifiers.includes('amp') || modifiers.includes('pulse-ring'))) {
+    modifiers.push('iris');
+    brief += ' Red shutters return discs. Thread the gold opening as it narrows to charge a rail shot.';
+  }
   if (modifiers.includes('roam')) brief = 'Follow cyan arrows. Dodge to vault low counters. Jump red rail sweeps or flank them. ' + brief;
   if ([11,16,19,24,29,33,40,41].includes(n)) {
     const i=enemies.findIndex(e => e.type==='sentinel' || e.type==='striker');

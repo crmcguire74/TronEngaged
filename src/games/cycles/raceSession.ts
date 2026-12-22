@@ -54,6 +54,8 @@ function accentTintJet(root: THREE.Object3D, color: number) {
 }
 
 export class RaceSession extends BaseSession {
+  private nextTaunt=3;
+  private tauntIndex=0;
   readonly mode = 'cycle-race' as const; sim: RaceSim; private th: Theme; private intent: RaceIntent = { steer: 0, accel: 0, brake: 0, boost: false, ability: false };
   private cv: CycleView[] = []; private tails: Ribbon[] = []; private colors: number[] = []; private drawHazards: () => void; private cameraSpeed = 0; private eyeFloor?: number; private timed: THREE.ShaderMaterial[] = []; private lines: SpeedLines; private fog: THREE.FogExp2;
   private patrol!: Patrol; private drones!: Drones; private carrier!: Carrier; private look = new THREE.Vector3(); private reformFade = false; private camYaw = 0; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private recentred = false; private radarPts: number[] = []; private ext = { cx: 0, cz: 0, r: 1 }; private storm = false; private padT = 0; private format: string; private yawPrev = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private wallMesh: THREE.InstancedMesh | null = null; private m4 = new THREE.Matrix4(); private q4 = new THREE.Quaternion(); private s4 = new THREE.Vector3(); private col4 = new THREE.Color(); private walled = false; private surgeT = 0; private boostPrev = false; private seatDirty = false; private early: boolean; private moved = false; private kills = 0; private seen = { hazard: 0, pad: 0, slow: 0, gate: 0 }; private gv: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []; private jet: THREE.Object3D | null = null; private flight?: InterceptorFlight; private jetTrail: Ribbon | null = null; private inTunnel = false; private noteT = 0; private note = ''; /** per-rider damped nose attitude, so rolling ground never judders the frame */ private pitchS: number[] = []; /** start lamps on the gantry: red through the countdown, green on GO */ private lamps: THREE.MeshBasicMaterial | null = null;
@@ -241,7 +243,7 @@ export class RaceSession extends BaseSession {
       const h = this.sim.racers[e.id - 1].h;
       const seated = mine && (this.xr ? this.vrFirst : this.cockpit);
       vfx.cycleBreak(e.x,e.y,e.z,col,Math.sin(h),Math.cos(h),seated,big);
-      if (seated) engine.pulseDerez();
+      if (seated) { this.cv[e.id - 1].breakSeat(); engine.pulseDerez(); }
     };
     switch (e.type) {
       case 'scrape': vfx.sparks(e.x, e.y + 0.4, e.z, 0xffe9c0, e.hard ? 30 : 12, 9, 0.35); if (mine) { audio.sfx('scrape'); xr.pulse('both', e.hard ? 0.9 : 0.4, 80); input.rumble(0.7, 0.4, 120); } else audio.sfx('scrape', e); break;
@@ -329,7 +331,7 @@ export class RaceSession extends BaseSession {
         if (mineKill) { this.kills++; hud.banner('TAKEDOWN', e.cause === 'wall' ? 'A rival derezzed on your light wall' : 'A rival was thrown off the road', 1700); hud.toast('TAKEDOWN  +220', 'score'); audio.say('Trap confirmed.'); audio.cheer(1.2); xr.pulse('both', 0.9, 160); input.rumble(0.8, 0.8, 200); }
         break;
       }
-      case 'reform': { if (mine) { this.reformFade = false; engine.fadeTo(0, 3.5); hud.toast('RE-FORMED — GO', 'good'); audio.sfx('go'); } const v = this.cv[e.id - 1]; v.root.visible = true; this.tails[e.id - 1].mesh.visible = true; this.tails[e.id - 1].reset(e.x, e.y + 0.5, e.z); vfx.motes(e.x, e.y, e.z, col, 1.4, 1.6, 40); vfx.ring(e.x, e.y + 0.1, e.z, col, 0.4, 5, 0.5); audio.sfx('spawn', e); break; }
+      case 'reform': { if (mine) { this.cv[e.id-1].restoreSeat(); this.reformFade = false; engine.fadeTo(0, 3.5); hud.toast('RE-FORMED — GO', 'good'); audio.sfx('go'); } const v = this.cv[e.id - 1]; v.root.visible = true; this.tails[e.id - 1].mesh.visible = true; this.tails[e.id - 1].reset(e.x, e.y + 0.5, e.z); vfx.motes(e.x, e.y, e.z, col, 1.4, 1.6, 40); vfx.ring(e.x, e.y + 0.1, e.z, col, 0.4, 5, 0.5); audio.sfx('spawn', e); break; }
       case 'caught': breakCycle(mine); audio.sfx('shatter'); this.cv[e.id - 1].root.visible = false; break;
       case 'shunt': {
         const f = Math.min(1, (e.force ?? 6) / 16);
@@ -402,6 +404,10 @@ export class RaceSession extends BaseSession {
       const shove = r.shoveT > 0 ? clamp((r.shx * -Math.cos(r.h) + r.shz * Math.sin(r.h)) / 22, -1, 1) * clamp(r.shoveT, 0, 1) * 0.6 : 0;
       v.lean = damp(v.lean, clamp(r.steer * 0.42 * clamp(r.speed / 30, 0, 1) + r.slip * 0.5 - roll - shove, -0.85, 0.85), r.shoveT > 0 ? 14 : 9, dt);
       v.pose(x, y, z, yaw, dt, r.speed / r.veh.top, false, this.pitchS[i]);
+      if (!r.isPlayer && !P.out && P.downT<=0 && this.phase==='play' && v.reactToPlayer(P.x,P.z,sim.time,sim.time>=this.nextTaunt)) {
+        this.nextTaunt=sim.time+12;
+        hud.toast('RIVAL  /  '+['KEEP UP.','TOO SLOW.','TRY TO PASS.'][this.tauntIndex++%3],'info');
+      }
       if (r.downT > 0) { this.tails[i].mesh.visible = false; return; }
       (v.glow.material as THREE.MeshBasicMaterial).opacity = r.stun > 0 ? .1 : r.boosting ? .65 : .25;
       this.tails[i].push(x - Math.sin(yaw) * 1.3, y + 0.45, z - Math.cos(yaw) * 1.3);
@@ -436,7 +442,7 @@ export class RaceSession extends BaseSession {
     const me = this.cv[pi]; me.firstPerson(first); me.setPower(this.phase === 'intro' ? smooth(clamp(this.t / this.introDur * 1.4 - 0.2, 0, 1)) : 1);
     // cockpit: the yoke and hands follow the controls, and the lamps beside the display show the light wall's state
     const live = this.phase === 'play'; me.drive(live ? this.intent.steer : 0, live ? this.intent.accel : 0, live ? this.intent.brake : 0, sp01, P.boosting, dt, P.speed * 3.6);
-    me.setWall(!sim.lightwalls ? 'none' : P.wallT > 0 ? 'on' : P.wallCd <= 0 ? 'ready' : 'charging', 1 - P.wallCd / WALL_COOLDOWN); if (this.phase === 'outro') me.unseal(); hud.vrMode = first ? 'dash' : 'belt';
+    me.setWall(!sim.lightwalls ? 'none' : P.wallT > 0 ? 'on' : P.wallCd <= 0 ? 'ready' : 'charging', 1 - P.wallCd / WALL_COOLDOWN); if (this.phase === 'outro' && !P.out && !down) me.unseal(); hud.vrMode = first ? 'dash' : 'belt';
     if (this.xr && !this.recentred) {
       this.recentred = xr.trackedHeadPosition(this.offset);
       this.vrYaw = yaw;
@@ -459,6 +465,7 @@ export class RaceSession extends BaseSession {
       else { const d = 5.6 + this.cameraSpeed * 2.1; this.v.set(px - fx * d, eyeFloor + 2.3 + this.cameraSpeed * .65, pz - fz * d); this.camPos.x = this.v.x; this.camPos.z = this.v.z; this.camPos.y = damp(this.camPos.y, this.v.y, 8, dt); cam.position.copy(this.camPos); cam.lookAt(px + fx * 10, eyeFloor + 1.1, pz + fz * 10); }
       const tf = engine.reducedMotion ? 66 : 62 + this.cameraSpeed * 18 + (P.boosting ? 7 : 0); if (!first && Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 4, dt); cam.updateProjectionMatrix(); }
     }
+    me.updateImpact(dt);
     // light walls: one instanced slab per piece, in its owner's colour, sinking away as it expires
     if (sim.lightwalls) {
       if (!this.wallMesh) { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0); this.wallMesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide }), 420); this.wallMesh.frustumCulled = false; this.world.add(this.wallMesh); }

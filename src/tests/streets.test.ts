@@ -72,7 +72,7 @@ test('patrols require travel, keep the route closed until cleared, and never rep
   expect(sim.fighters[2].z).toBeLessThan(sim.player.z);
 });
 
-function street(zone:'market'|'transit') {
+function street(zone:'market'|'transit'|'hangar') {
   const sim=routes.map(t=>new DiscSim(buildDiscConfig(t,'standard'))).find(s=>s.district?.zone===zone)!;
   sim.player.z=sim.district!.z+10;
   sim.step(DT,emptyIntent());
@@ -98,4 +98,20 @@ test('rail sweep hits once in the centre and leaves side lanes and aerial dodges
     for(let i=0;i<60;i++) sim.step(DT,{...emptyIntent(),jump:kind==='jump'&&i===0});
     expect(hp-p.hp).toBe(kind==='centre'?12:0);
   }
+});
+
+test('hangar strike locks the floor and can be baited onto a rival',()=>{
+  const sim=street('hangar'),p=sim.player,rival=sim.fighters[1];
+  sim.sweepAge=4;
+  sim.step(DT,emptyIntent());
+  const mark=sim.strikeZone!;
+  expect(mark.x).toBe(p.x);
+  p.x+=5;
+  rival.x=mark.x; rival.z=mark.z; rival.spawnT=0;
+  mark.left=DT;
+  const hp=p.hp;
+  sim.step(DT,emptyIntent());
+  expect(p.hp).toBe(hp);
+  expect(rival.stagger).toBeGreaterThan(1);
+  expect(sim.strikeZone).toBeNull();
 });

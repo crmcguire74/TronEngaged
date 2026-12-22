@@ -1,3 +1,4 @@
+import { hatch, fracture } from './cockpitFx';
 import { binnacle, equipArmor, turbine, tailKit, consoleFrame, bracer } from '../../engine/regalia';
 import * as THREE from 'three';
 import type { Ctx } from '../../app/context';
@@ -333,6 +334,7 @@ export class CycleView {
       else if (name === 'Satin') o.material = new THREE.MeshStandardMaterial({ name, color: 0x020203, metalness: 0.4, roughness: 0.7, envMapIntensity: 0.15 });
       else if (name === 'Alloy') m.envMapIntensity = 1.4;
     });
+    if (key === COCKPIT && !c.getObjectByName("Canopy")) c.add(hatch(this.color));
     c.updateMatrixWorld(true); this.yoke = c.getObjectByName('Yoke') ?? null; this.yokeY = this.yoke?.position.y ?? 0; this.canopy = c.getObjectByName('Canopy') ?? null; // the dial nodes (left: speed, right: drive) carry the black-glass gauges' holographic graphics; the needles are retired
     this.gauges = (['DialL', 'DialR'] as const).flatMap((n, i) => { const d = c.getObjectByName(n); if (!d) return []; d.visible = false;
       const g = new HoloGauge(0.05, this.color, i ? 'DRIVE' : 'KM/H'), at = new THREE.Object3D(); at.position.copy(d.position); at.quaternion.copy(d.quaternion); d.parent!.add(at);
@@ -363,6 +365,8 @@ export class CycleView {
       this.gloves.push({ g, pivot, wrist, arm, axis: along, elbow: new THREE.Vector3(sx * G.elbow[0], G.elbow[1], G.elbow[2]), side: sx });
     }
     buildMaterials(c, { ...this.buildU, uBR: this.cockpitBuildRadius }, this.color);
+    this.glass=fracture();
+    c.add(this.glass);
     this.driveArms();
     return c;
   }
@@ -427,6 +431,61 @@ export class CycleView {
     cam.lookAt(x + fx * 30, floorY + .95, z + fz * 30);
     const fov = this.ctx.engine.reducedMotion ? 66 : 78;
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  }
+  private glass?: ReturnType<typeof fracture>;
+  private impact=-1;
+  breakSeat() { this.impact=0; }
+  restoreSeat() {
+    this.impact=-1;
+    if (this.glass) this.glass.visible=false;
+    if (this.cockpit) this.cockpit.visible=this.fp;
+  }
+  updateImpact(dt:number) {
+    if (this.impact<0 || !this.cockpit || !this.fp) return;
+    const t=this.impact+=dt, eng=this.ctx.engine;
+    this.root.visible=t<.94;
+    this.cockpit.visible=t<.94;
+    if (this.glass) {
+      const g=this.glass;
+      g.visible=t<.7;
+      g.geometry.setDrawRange(0,2*Math.floor(g.geometry.attributes.position.count*.5*Math.min(1,t/.16)));
+      g.material.opacity=(eng.reducedFlashes ? .35 : .92)*Math.min(1,Math.max(0,(.7-t)*2.6));
+    }
+    // Contract the ignition lattice around the instruments without displacing the eye.
+    if (!eng.reducedMotion && !eng.reducedFlashes && !this.ctx.xr.presenting) {
+      this.cockpit.localToWorld(this.buildU.uBO.value.set(0,1,.45));
+      this.buildU.uBW.value=.16;
+      this.cockpitBuildRadius.value=1.75-Math.max(0,t-.16)*2.4;
+    }
+  }
+
+  private glance?: {bone:THREE.Object3D, rest:THREE.Quaternion, weight:number}[];
+  private glanceAt=-100;
+  private turn=0;
+  reactToPlayer(x:number,z:number,time:number,canTaunt:boolean) {
+    if (!this.rider) return false;
+    const dx=x-this.root.position.x,dz=z-this.root.position.z;
+    const side=dx*Math.cos(this.yaw)-dz*Math.sin(this.yaw);
+    const ahead=dx*Math.sin(this.yaw)+dz*Math.cos(this.yaw);
+    const start=canTaunt && time-this.glanceAt>9 && Math.abs(side)>1 && ahead<4 && dx*dx+dz*dz<121;
+    if(start) {
+      this.glance??=['Head','Neck','Spine2'].flatMap((name,i)=>{
+        const bone=this.rider!.root.getObjectByName(name);
+        return bone ? [{bone,rest:bone.quaternion.clone(),weight:[.84,.32,.22][i]}] : [];
+      });
+      if (!this.glance.length) return false;
+      this.glanceAt=time;
+      this.turn=Math.sign(side);
+    }
+    if (!this.glance || !this.turn) return false;
+    const t=time-this.glanceAt, k=Math.max(0,Math.min(1,t*3.6,(1.55-t)*2.5));
+    for (const {bone,rest,weight} of this.glance) {
+      bone.quaternion.copy(rest);
+      bone.rotateY(this.turn*weight*k*k*(3-2*k));
+      if (!this.ctx.engine.reducedMotion) bone.rotateX(.2*weight*k*Math.sin(t*12));
+    }
+    if (t>=1.55) this.turn=0;
+    return start;
   }
   /** yaw: heading (0 = +z). snap=true applies heading instantly (classic 90° turns). */
   pose(x: number, y: number, z: number, yaw: number, dt: number, speed01: number, snap = false, pitch = 0) {

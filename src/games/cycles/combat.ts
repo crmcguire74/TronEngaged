@@ -75,6 +75,7 @@ export class CombatSim {
   stats: CycleStats = { trapKills: 0, rivalsDown: 0, grindMeters: 0, nearMisses: 0, breaches: 0, time: 0, score: 0, pickups: 0 };
   player!: Cycle;
   turnBias = 0;
+  private nextBump=3;
   private nearUntil = 0;
   private shrinkOn: boolean; private shrinkWarned = false; private powerT = 5; private dynT = 6; private pid = 1; private nearCd = 0;
 
@@ -173,8 +174,20 @@ export class CombatSim {
       this.stepCycle(c, c.isPlayer ? intent : aiDrive(this, c, dt), dt);
     }
     if (this.discsOn) this.stepGridDiscs(dt);
-    // head-on contact
-    for (let i = 0; i < this.cycles.length; i++) for (let j = i + 1; j < this.cycles.length; j++) { const a = this.cycles[i], b = this.cycles[j]; if (a.alive && b.alive && a.phaseT <= 0 && b.phaseT <= 0 && a.airT <= 0 && b.airT <= 0 && a.lvl === b.lvl && Math.abs(a.x - b.x) < 0.9 && Math.abs(a.z - b.z) < 0.9) { this.crash(a, 'head', b.id); this.crash(b, 'head', a.id); } }
+    for (let i=0;i<this.cycles.length;i++) for (let j=i+1;j<this.cycles.length;j++) {
+      const a=this.cycles[i], b=this.cycles[j];
+      if (!a.alive || !b.alive || a.phaseT>0 || b.phaseT>0 || a.airT>0 || b.airT>0 || a.lvl!==b.lvl) continue;
+      if (Math.abs(a.x-b.x)<.9 && Math.abs(a.z-b.z)<.9) {
+        this.crash(a,'head',b.id); this.crash(b,'head',a.id);
+      } else if ((a.isPlayer || b.isPlayer) && a.dir===b.dir && this.time>=this.nextBump) {
+        const [dx,dz]=DIRS[a.dir], side=(b.x-a.x)*dz-(b.z-a.z)*dx;
+        if (Math.abs(side)<.9 || Math.abs(side)>1.85 || Math.abs((b.x-a.x)*dx+(b.z-a.z)*dz)>1.65) continue;
+        this.nextBump=this.time+.65;
+        this.events.push({type:'sideswipe',x:(a.x+b.x)/2,z:(a.z+b.z)/2,id:b.id});
+        this.kick(a,-Math.sign(side),b.boosting);
+        this.kick(b,Math.sign(side),a.boosting);
+      }
+    }
     if (this.player.alive) for (const beacon of this.relays) {
       if (beacon.claimed || Math.hypot(this.player.x - beacon.x, this.player.z - beacon.z) > RELAY_RADIUS) continue;
       beacon.claimed = true;
@@ -188,6 +201,20 @@ export class CombatSim {
   }
 
   /** Every trail vertex goes through here, so the level it was laid on is always recorded beside it. */
+  private kick(c:Cycle, side:number, boosted:boolean) {
+    const [dx,dz]=DIRS[c.dir], n=side*(boosted?1.5:.75);
+    const x=c.x+n*dz,z=c.z-n*dx;
+    c.speed*=boosted?.72:.88;
+    if (this.sweep(c,c.x,c.z,x,z)) return;
+    // Two square corners keep wall collisions identical to the drawn path.
+    this.vtx(c,c.x,c.z);
+    for (const k of [.5,1]) {
+      const cell=this.cell(c.x+n*dz*k,c.z-n*dx*k);
+      if (c.lvl===0 && cell>=0 && !this.grid[cell]) this.grid[cell]=c.id;
+    }
+    c.x=x; c.z=z;
+    this.vtx(c,x,z);
+  }
   private vtx(c: Cycle, x: number, z: number) { c.trail.push(x, z); c.trailLvl.push(c.lvl); }
   private wallRun=0;
   private stepCycle(c: Cycle, it: CycleIntent, dt: number) {

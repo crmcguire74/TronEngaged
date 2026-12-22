@@ -29,6 +29,8 @@ const POWER_COLOR: Record<string, number> = { phase: 0xb57bff, purge: 0xffffff, 
 
 /** Cycle Combat: classic 90° hardlight-wall duels. Presentation over the shared CombatSim. */
 export class CombatSession extends BaseSession {
+  private nextTaunt=3;
+  private tauntIndex=0;
   private relayViews: THREE.Group[] = [];
   readonly mode = 'cycle-combat' as const; sim: CombatSim; private th: Theme; private intent: CycleIntent = { turn: 0, accel: 0, boost: false, ability: false };
   private cv: CycleView[] = []; private trails: WallTrail[] = []; private colors: number[] = []; private walls: THREE.Mesh[] = []; private obs: (THREE.Object3D | null)[] = []; private pick = new Map<number, THREE.Object3D>();
@@ -204,11 +206,15 @@ export class CombatSession extends BaseSession {
     const { vfx, audio, hud, engine, xr, input } = this.ctx, c = e.id ? this.sim.cycles[e.id - 1] : undefined, pos = c ? { x: c.x, y: 0.8, z: c.z } : undefined, mine = c?.isPlayer, col = e.id ? this.colors[e.id - 1] : 0xffffff;
     switch (e.type) {
       case 'turn': if (mine) this.turned = true; audio.sfx('turn', mine ? undefined : pos); this.cv[e.id - 1].lean = e.turn * 0.5; vfx.sparks(e.x, 0.2, e.z, col, 8, 5, 0.25); if (mine) { xr.pulse('both', 0.25, 20); input.rumble(0.15, 0.3, 40); } break;
+      case 'sideswipe':
+        vfx.sparks(e.x,.65,e.z,0xffba63,30,10,.4);
+        audio.sfx('ram'); xr.pulse('both',.55,95); input.rumble(.5,.45,100);
+        break;
       case 'crash': {
         audio.sfx('crash', e); const [dx, dz] = DIRS[e.dir];
         const seated = !!mine && (this.xr ? this.vrFirst : this.cockpit);
         vfx.cycleBreak(e.x,c ? airHeight(c) : 0,e.z,col,dx,dz,seated,!!mine);
-        if (seated) engine.pulseDerez();
+        if (seated) { this.cv[0].breakSeat(); engine.pulseDerez(); }
         const u = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; u.set(e.x, e.z, 0, 1);
         if (!this.cockpit) engine.addShake(e.player ? 1 : clamp(1 - Math.hypot(e.x - this.sim.player.x, e.z - this.sim.player.z) / 80, 0, 0.6));
         // a rival you trapped: a short, light slow-down while play goes on, with the camera left on the player. Only the
@@ -303,6 +309,10 @@ export class CombatSession extends BaseSession {
       // in the air: lifted on the jump arc, nose up on the way up and down on the way in
       const air = airHeight(c), pitch = c.airT > 0 ? -0.5 * (2 * (c.airT / c.airDur) - 1) * (c.airTo < c.airFrom ? 0.3 : 0.55) : 0;
       if (c.alive) { v.pose(x, air, z, yawOf(c.dir), dt, c.speed / (sim.cfg.speed * 1.5), true, pitch); (v.glow.material as THREE.MeshBasicMaterial).opacity = c.boosting ? 0.6 : c.phaseT > 0 ? 0.1 + 0.3 * Math.abs(Math.sin(t * 30)) : 0.28; v.body.visible = c.phaseT <= 0 || Math.sin(t * 40) > 0; if (c.boosting && Math.random() < 0.6) vfx.sparks(x - dx * 1.3, 0.4, z - dz * 1.3, this.colors[i], 2, 4, 0.3, { x: -dx, y: 0.3, z: -dz }, 2, 0.35); if (c.grind && Math.random() < 0.5) vfx.sparks(x, 0.15, z, 0xffffff, 1, 3, 0.2, undefined, 6, 0.3); if (!c.isPlayer) hums.push({ x, y: 0.8, z, pitch: 70 + c.speed * 2.2, gain: 0.06 }); }
+      if (c.alive && !c.isPlayer && P.alive && this.phase==='play' && v.reactToPlayer(P.x,P.z,sim.time,sim.time>=this.nextTaunt)) {
+        this.nextTaunt=sim.time+12;
+        hud.toast('RIVAL  /  '+['KEEP UP.','TOO SLOW.','TRY TO PASS.'][this.tauntIndex++%3],'info');
+      }
       // no wall exists until the machines are released
       tr.mesh.visible = (this.phase === 'play' || this.phase === 'outro' || this.phase === 'done') && (!c.trailGone || tr.mat.uniforms.uOpacity.value > 0.02); tr.mat.uniforms.uOpacity.value = damp(tr.mat.uniforms.uOpacity.value, c.alive ? 1 : c.trailGone ? 0 : 0.5 + 0.5 * Math.sin(t * 40), c.trailGone ? 6 : 30, dt);
       if (!c.trailGone) tr.update(c.trail, c.alive ? x - dx * 1.25 : c.x, c.alive ? z - dz * 1.25 : c.z, t, c.trailLvl, DECK_H, c.airT <= 0);
@@ -318,12 +328,12 @@ export class CombatSession extends BaseSession {
     // in a headset the view never changes on its own: it is only switched from the pause menu
     this.start?.tick(dt); const seated = !this.start || this.start.seated;
     if (a.camera && this.xr && seated && this.phase !== 'intro') { this.vrFirst = !this.vrFirst; this.ctx.settings.vr.cycleView = this.vrFirst ? 'cockpit' : 'chase'; hud.toast(this.vrFirst ? 'COCKPIT VIEW' : 'CHASE VIEW', 'info'); }
-    const first = this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro' && P.alive;
+    const first = this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro';
     this.trails[0].mat.uniforms.uChase.value = !first && P.alive ? 1 : 0;
     this.cv[0].firstPerson(first); this.cv[0].setPower(this.phase === 'intro' ? smooth(clamp(this.t / this.introDur * 1.4 - 0.2, 0, 1)) : 1);
     // cockpit: a 90° turn flicks the yoke over and back; the lamps glow steadily because the trail is always laying
     const dy = Math.atan2(Math.sin(yaw - this.yokeYaw), Math.cos(yaw - this.yokeYaw)); this.yokeYaw = yaw; this.yokeKick = clamp(this.yokeKick * Math.exp(-7 * dt) - dy * 0.9, -1, 1);
-    this.cv[0].drive(this.yokeKick, this.phase === 'play' ? clamp(this.intent.accel + 0.5, 0, 1) : 0, this.phase === 'play' ? clamp(-this.intent.accel, 0, 1) : 0, sp01, P.boosting, dt, P.speed * 3.6); this.cv[0].setWall('charging', 1); if (this.phase === 'outro') this.cv[0].unseal(); hud.vrMode = first ? 'dash' : 'belt';
+    this.cv[0].drive(this.yokeKick, this.phase === 'play' ? clamp(this.intent.accel + 0.5, 0, 1) : 0, this.phase === 'play' ? clamp(-this.intent.accel, 0, 1) : 0, sp01, P.boosting, dt, P.speed * 3.6); this.cv[0].setWall('charging', 1); if (this.phase === 'outro' && P.alive) this.cv[0].unseal(); hud.vrMode = first ? 'dash' : 'belt';
     if (this.xr && !this.recentred) {
       this.recentred = xr.trackedHeadPosition(this.offset);
       this.vrYaw = yaw;
@@ -348,6 +358,7 @@ export class CombatSession extends BaseSession {
       else { const out = P.alive ? 1 : 1.6, d = (6.4 + sp01 * 1.65) * out; this.camPos.set(px - fx * d, (2.8 + sp01 * 0.7) * out + py * 0.7, pz - fz * d); cam.position.copy(this.camPos); cam.lookAt(px + fx * 9, 1.2 + py * 0.5, pz + fz * 9); }
       const tf = engine.reducedMotion ? 64 : 62 + sp01 * 16 + (P.boosting ? 6 : 0); if (!first && Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 5, dt); cam.updateProjectionMatrix(); }
     }
+    this.cv[0].updateImpact(dt);
     this.lines.update(px, 0, pz, yaw, P.speed, t, this.phase === 'play' && !engine.reducedMotion && !this.xr ? clamp((sp01 - 0.55) * 2.2, 0, 1) : 0);
     // coaching: goal first, then the one control that matters, until the player has used it
     if (this.phase === 'play' && this.early && P.alive && !this.turned && sim.time < 5) {

@@ -176,7 +176,7 @@ interface PlatView { sign?: THREE.Sprite; klaxon?: number; root: THREE.Group; ri
 
 export class DiscSession extends BaseSession {
   readonly mode = 'discs' as const; sim: DiscSim; private th: Theme; private intent = emptyIntent();
-  private fv = new Map<number, FighterView>(); private dv = new Map<number, DiscView>(); private pv: PlatView[] = []; private bv: THREE.Object3D[] = []; private av: { label: THREE.Sprite; g: THREE.Group; fill: THREE.MeshBasicMaterial; mast: THREE.Mesh }[] = []; private ampSeen = false;
+  private fv = new Map<number, FighterView>(); private dv = new Map<number, DiscView>(); private pv: PlatView[] = []; private bv: THREE.Object3D[] = []; private av: { shutter?: THREE.Mesh<THREE.PlaneGeometry,THREE.ShaderMaterial>; label: THREE.Sprite; g: THREE.Group; fill: THREE.MeshBasicMaterial; mast: THREE.Mesh }[] = []; private ampSeen = false;
   private yaw = Math.PI; private pitch = -0.027; private crowd?: Crowd; private drones?: Drones; private look = new THREE.Vector3(); private sky: THREE.Mesh; private floor: THREE.Mesh; private wallMats: THREE.ShaderMaterial[] = []; private timed: THREE.ShaderMaterial[] = [];
   private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private camPos = new THREE.Vector3(); private camLook = new THREE.Vector3();
   private hopFade = false; private offset = new THREE.Vector3(); private recentred = false; private vrDisc: THREE.Object3D | null = null; private introDone = false; private bossName = ''; private totalEnemies: number; private interfere = false; private lastHp: number; private early: boolean; private threw = false; private shielded = false; private drawT = 9; private called = false; private eye = new THREE.Vector3(); private arrows: THREE.Mesh[] = []; private slowT = 0; private slowDur = 1; private slowMin = 1; private tickAt = 0;
@@ -184,6 +184,7 @@ export class DiscSession extends BaseSession {
   private hangar?: Patrol;
   private contactTime = 0;
   private edgeAlert = false;
+  private target?: THREE.Group;
   private sweep?: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private spin = new THREE.Quaternion();
   private drawSiege?: ReturnType<typeof siegeView>;
@@ -213,6 +214,21 @@ export class DiscSession extends BaseSession {
         this.hangar=new Patrol(ctx.assets,{cx:0,cz:0,radius:12,height:8,floorY:0,count:1,color:ION,scale:1.25});
         W.add(this.hangar.group);
       }
+      this.target=new THREE.Group();
+      const rim=new THREE.MeshBasicMaterial({color:0xff451f,side:THREE.DoubleSide});
+      const iris=new THREE.Mesh(new THREE.RingGeometry(3.11,3.2,64),rim);
+      const fill=new THREE.Mesh(new THREE.CircleGeometry(3.2,64),new THREE.MeshBasicMaterial({
+        transparent:true,opacity:.22,color:0xff3712,depthWrite:false,side:THREE.DoubleSide
+      }));
+      this.target.add(iris,fill);
+      for (let j=0;j<4;j++) {
+        const arc=new THREE.Mesh(new THREE.RingGeometry(3.31,3.44,20,1,0,1.18),rim);
+        arc.rotation.z=j*Math.PI/2;
+        this.target.add(arc);
+      }
+      this.target.rotation.x=-Math.PI/2;
+      this.target.visible=false;
+      W.add(this.target);
       this.sweep = new THREE.Mesh(new THREE.BoxGeometry(16,.09,.14), new THREE.MeshBasicMaterial({color:0xff3815}));
       this.sweep.visible=false;
       W.add(this.sweep);
@@ -351,12 +367,29 @@ export class DiscSession extends BaseSession {
     c.fillStyle='#100e08'; c.fillRect(0,0,512,80);
     c.fillStyle='#ffc347'; c.fillRect(0,74,512,6);
     c.font='bold 34px monospace'; c.textAlign='center';
-    c.fillText('THROW THROUGH ×1.6 DMG',256,53);
+    c.fillText(this.sim.iris?'GOLD BOOST · RED RECALL':'THROW THROUGH ×1.6 DMG',256,53);
     const map=new THREE.CanvasTexture(sheet);
     map.colorSpace=THREE.SRGBColorSpace;
     const label=new THREE.Sprite(new THREE.SpriteMaterial({map,depthWrite:false}));
     label.scale.set(3.25,.51,1);
-    this.world.add(mergeStatic(g), mast,label); this.av.push({ label, g, fill: fill.material as THREE.MeshBasicMaterial, mast });
+    // One transparent pass for the twelve beveled shutter blades and their moving edge.
+    const shutter=this.sim.iris ? new THREE.Mesh(new THREE.PlaneGeometry(2.5,2.5),new THREE.ShaderMaterial({
+      uniforms:{radius:{value:1.25}}, transparent:true, depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
+      vertexShader:`varying vec2 p;
+        void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 p; uniform float radius;
+        void main(){
+          float d=length(p);
+          if(d>1.25 || d<radius) discard;
+          float blade=fract(atan(p.y,p.x)*1.90986+d*.67);
+          vec3 metal=mix(vec3(.16,.005,.02),vec3(.96,.055,.018),blade);
+          if(blade<.065) metal=vec3(1.,.24,.13);
+          if(d-radius<.055) metal=radius<.8 ? vec3(1.,.92,.56) : vec3(1.,.64,.07);
+          gl_FragColor=vec4(metal,.91);
+        }`
+    })) : undefined;
+    if (shutter) this.world.add(shutter);
+    this.world.add(mergeStatic(g), mast,label); this.av.push({ shutter, label, g, fill: fill.material as THREE.MeshBasicMaterial, mast });
   }
   private addBarrierView(i: number) {
     const b = this.sim.barriers[i], d = b.def; let obj: THREE.Object3D;
@@ -758,7 +791,17 @@ export class DiscSession extends BaseSession {
       case 'shift': audio.sfx('shift'); hud.toast('ARENA RECONFIGURING', 'warn'); break;
       case 'barrierBreak': { audio.sfx(e.volatile ? 'explosion' : 'shieldBreak', e); vfx.shatter(e.x, e.y, e.z, e.volatile ? 0xff5533 : 0xffb62e, 40, 0.5); break; }
       case 'barrierAdd': this.addBarrierView(e.index); break;
-      case 'amp': audio.sfx('boost', e, 1.2); vfx.ring(e.x, e.y, e.z, AMP, 0.6, 2.4, 0.35, { x: 0, y: 0, z: 1 }); vfx.sparks(e.x, e.y, e.z, AMP, 26, 9, 0.4); if (e.team === 0) { xr.pulse(xr.dominant, 0.4, 40); this.ampSeen=true; hud.toast(this.sim.cfg.modifiers.includes('pulse-ring') ? '×1.6 DAMAGE · SHIELD RECHARGE' : '+30% SPEED · +60% DAMAGE','score'); } else hud.toast('RIVAL DISC AMPLIFIED', 'danger'); break;
+      case 'airStrike':
+        audio.sfx('crash',e);
+        vfx.ring(e.x,e.y,e.z,0xff5832,.2,3.2,.4);
+        vfx.sparks(e.x,e.y,e.z,0xffb934,50,9,.55);
+        break;
+      case 'shutter':
+        audio.sfx('ram',e,.48);
+        vfx.sparks(e.x,e.y,e.z,0xff4622,16,6,.32);
+        if (e.team===0) hud.toast('SHUTTER HIT · DISC RETURNING','danger');
+        break;
+      case 'amp': audio.sfx('boost', e, 1.2); vfx.ring(e.x, e.y, e.z, AMP, 0.6, 2.4, 0.35, { x: 0, y: 0, z: 1 }); vfx.sparks(e.x, e.y, e.z, AMP, 26, 9, 0.4); if (e.team === 0) { xr.pulse(xr.dominant, 0.4, 40); this.ampSeen=true; hud.toast(e.precision?'PRECISION · RAIL SHOT READY':this.sim.cfg.modifiers.includes('pulse-ring') ? '×1.6 DAMAGE · SHIELD RECHARGE' : '+30% SPEED · +60% DAMAGE','score'); } else hud.toast('RIVAL DISC AMPLIFIED', 'danger'); break;
       case 'explosion': vfx.ring(e.x, e.y, e.z, 0xff8844, 0.5, e.r, 0.5); vfx.sparks(e.x, e.y, e.z, 0xffaa55, 90, 16, 0.9); vfx.flash(e.x, e.y, e.z, 0xff8844, 60); engine.addShake(0.8); break;
     }
   }
@@ -791,6 +834,15 @@ export class DiscSession extends BaseSession {
       this.ctx.input.rumble(.14,.14,70);
     }
     this.edgeAlert=atEdge;
+    if (this.target) {
+      const mark=sim.strikeZone;
+      this.target.visible=!!mark;
+      if (mark) {
+        this.target.position.set(mark.x,.065,mark.z);
+        this.target.children[0].scale.setScalar(mark.left/2);
+        if (!engine.reducedMotion) this.target.rotation.z=mark.left*1.85;
+      }
+    }
     if (this.sweep) {
       const z=sim.sweepZ;
       this.sweep.visible=z!==null;
@@ -822,6 +874,12 @@ export class DiscSession extends BaseSession {
     sim.amps.forEach((a, i) => {
       const v = this.av[i]; if (!v) return;
       v.label.visible = !sim.approaching && !this.ampSeen && this.phase==='play' && (sim.time<12 || sim.roam) && i===Math.floor(sim.amps.length/2);
+      if (v.shutter) {
+        v.shutter.visible=!sim.approaching && a.r<1.249;
+        v.shutter.position.set(a.x,a.y,a.z);
+        v.shutter.material.uniforms.radius.value=a.r;
+        v.shutter.rotation.z=a.phase-sim.time*.57;
+      }
       v.label.position.set(a.x,a.y+1.94,a.z);
       v.g.visible = v.mast.visible = !sim.approaching; v.g.position.set(a.x, a.y, a.z); v.g.rotation.z = t * 0.6 + i; const k = a.flash / 0.5; v.g.scale.setScalar(1 + 0.25 * k); v.fill.opacity = 0.07 + 0.04 * Math.sin(t * 3 + i) + 0.4 * k; const base = sim.cfg.arena.floor, h = a.y - 1.25 - base; v.mast.scale.y = Math.max(0.01, h); v.mast.position.set(a.x, base + h / 2, a.z); });
     sim.barriers.forEach((b, i) => { const o = this.bv[i]; if (!o) return; o.visible = b.alive; if (!b.alive) return; o.position.set(b.x, b.y, b.z); o.rotation.y = b.yaw; if (b.def.volatile) { o.rotation.x = t * 0.9; o.scale.setScalar(1 + 0.12 * Math.sin(t * 7)); } else if (!b.def.pillar) { const m = (o.children[0] as THREE.Mesh).material as THREE.ShaderMaterial; if (b.def.glass) m.uniforms.uTarget.value = sim.glassTarget(b); m.uniforms.uFlash.value = Math.max(m.uniforms.uFlash.value, b.flash > 0 ? 0.5 : 0); if (b.def.hp > 0) m.uniforms.uOpacity.value = 0.2 + 0.35 * (b.hp / b.def.hp); } });
@@ -1009,10 +1067,12 @@ export class DiscSession extends BaseSession {
     const strike = danger && this.phase==='play' ? (danger.warden ? 'WARDEN · INTERCEPT TO STUN · ' : 'MOVE OR INTERCEPT · ')+(danger.start+danger.duration-sim.time).toFixed(1)+'s' : '';
     if (failing) hud.coach('THIS PLATFORM IS ABOUT TO DROP — ' + ctl(dev, 'MOVE TOWARD ANOTHER AND PRESS SPACE', 'PUSH TOWARD ANOTHER AND PRESS A', 'LOOK AT ANOTHER AND PRESS ' + xr.labels.jump));
     else if (this.phase==='play' && atEdge) hud.coach('OPEN EDGE · MOVE BACK TOWARD THE CENTRE');
+    else if (this.phase==='play' && sim.strikeZone)
+      hud.coach('AIR STRIKE · LEAVE RED · LURE RIVALS IN TO STUN');
     else if (this.phase==='play' && sim.sweepZ!==null && sim.sweepZ<P.z+.5 && Math.abs(P.x)<8)
       hud.coach('RAIL SWEEP · '+ctl(dev,'SPACE','A',xr.labels.jump)+' TO JUMP OR MOVE TO THE SIDE');
     else if (this.phase==='play' && sim.amps.length && !sim.approaching && !this.ampSeen && sim.time<7)
-      hud.coach('THROW THROUGH GOLD · +30% SPEED · +60% DAMAGE'+(sim.cfg.modifiers.includes('pulse-ring')?' · +18 SHIELD':''));
+      hud.coach(sim.iris?'RED RETURNS DISCS · HIT NARROW GOLD FOR RAIL SHOT':'THROW THROUGH GOLD · +30% SPEED · +60% DAMAGE'+(sim.cfg.modifiers.includes('pulse-ring')?' · +18 SHIELD':''));
     else if (this.phase === 'play' && sim.drones.length) {
       hud.coach(strike ? null : 'CLEAR · SHOOT DRONE FOR RAIL');
     }

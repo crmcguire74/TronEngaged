@@ -61,7 +61,9 @@ export class App {
     this.audio.onSubtitle = (t) => this.hud.subtitle(t);
     this.xr.onSupport = () => this.menuDom.render();
     this.xr.onError = (m) => this.note(m);
-    this.xr.onStart = () => { this.audio.unlock(); this.ui.style.visibility = 'hidden'; this.vr.setActive(true); this.hud.immersive = true; this.vfx.setFlashLight(false); this.stereoBudget.reset(); this.slowT = this.fastT = this.perf = 0; this.applyPerf(); };
+    this.xr.onStart = () => {
+      if (this.menu.screen?.layout==='home' && !this.engine.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.arrival=0;
+      this.audio.unlock(); this.ui.style.visibility = 'hidden'; this.vr.setActive(true); this.hud.immersive = true; this.vfx.setFlashLight(false); this.stereoBudget.reset(); this.slowT = this.fastT = this.perf = 0; this.applyPerf(); };
     this.xr.onEnd = () => { this.stereoBudget.reset(); this.slowT = this.fastT = this.perf = 0; this.desktopDetail(); this.vfx.setFlashLight(true); this.ui.style.visibility = ''; this.vr.setActive(false); this.hud.immersive = false; this.engine.rig.position.set(0, 0, 0); this.engine.rig.rotation.set(0, 0, 0); if (this.state === 'play') this.pause(); };
     const qa = new URLSearchParams(location.search).has('qa'); // QA runs drive frames manually in a background tab
     document.addEventListener('visibilitychange', () => { if (qa) return; if (document.hidden && this.state === 'play') this.pause(); this.audio.suspend(document.hidden); });
@@ -230,13 +232,13 @@ export class App {
     else if (this.state === 'menu') {
       const screen=this.menu.screen, home=screen?.layout==='home', loadout=screen?.id==='loadout';
       const root=this.menuDom.root;
-      if (!home || xr || this.arrival>=3.1) this.arrival=-1;
+      if (!home || this.arrival>=3.1) this.arrival=-1;
       if (this.arrival>=0) {
         this.arrival+=dt;
         root.classList.add('arrival');
         root.style.setProperty('--settle', String(Math.min(1,Math.max(0,(this.arrival-2.1)/.95))));
       } else root.classList.remove('arrival');
-      if (xr || !home || this.arrival>=0) this.menuScene?.update(dt,loadout,this.arrival);
+      if (xr || !home || this.arrival>=0) this.menuScene?.update(dt,loadout,this.arrival,xr ? this.vr.previewAnchor : undefined);
       this.menuScene?.showroom.update(dt,loadout ? this.menu.focus : -1,
         loadout ? root.querySelector('.showroom') : null,this.vr.previewAnchor);
       if (xr) this.xr.update(dt, true);
