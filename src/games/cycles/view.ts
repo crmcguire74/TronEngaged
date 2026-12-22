@@ -1,4 +1,4 @@
-import type { FallenRider } from './race';
+import type { FallenRider } from './recovery';
 import { hatch, fracture } from './cockpitFx';
 import { binnacle, equipArmor, turbine, tailKit, consoleFrame, bracer } from '../../engine/regalia';
 import * as THREE from 'three';
@@ -249,19 +249,26 @@ export class CycleView {
     this.root.worldToLocal(w.root.position.set(f.x,f.y,f.z));
     // Avoid bringing the returning rider through the headset's eye position.
     w.root.visible=!this.fp || w.root.position.lengthSq()>1;
-    const u=clamp(t/.62,0,1), mount=clamp((t-2.51)/.34,0,1);
+    const u=clamp(t/.62,0,1), mount=f.mount;
     const turn=Math.atan2(-w.root.position.x,-w.root.position.z);
-    w.root.rotation.y=turn*smooth((t-.8)/.48)*(1-smooth(mount));
+    const yaw=(turn+(f.away ? Math.PI : 0))*smooth((t-.8)/.48)*(1-smooth(mount));
+    const arc=4*f.flip*(1-f.flip);
+    const roll=this.ctx.engine.reducedMotion ? 0 : 2*Math.PI*smooth(f.flip);
+    w.root.rotation.set(roll,yaw,0,'YXZ');
+    // Rotate around the hips, keeping the centre of mass on a ballistic arc.
+    w.root.position.y+=1.85*arc+.9*(1-Math.cos(roll));
+    w.root.position.x-=.9*Math.sin(roll)*Math.sin(yaw);
+    w.root.position.z-=.9*Math.sin(roll)*Math.cos(yaw);
     if (!this.ctx.engine.reducedMotion) w.root.position.y+=.8*4*u*(1-u)+.36*Math.sin(mount*Math.PI);
     if (t<1.26 && w.actions.HitFall) {
       if (w.current!=='HitFall') w.play('HitFall',0,true);
       const fall=w.actions.HitFall;
       fall.paused=true;
       fall.time=fall.getClip().duration*.94*Math.min(u,1-smooth((t-.74)/.52));
-    } else if (mount>0) {
+    } else if (mount>0 || f.flip>0) {
       if (w.current!=='Jump') w.play('Jump',.1,true);
     } else {
-      w.play('Walk',.12);
+      w.play(f.running && w.actions.Run ? 'Run' : 'Walk',.12);
     }
     w.mixer?.update(dt);
   }
@@ -758,4 +765,14 @@ export class StartSequence {
     const rig = this.ctx.engine.rig, fx = Math.sin(yaw), fz = Math.cos(yaw), sx = px + fz * 4.4 - fx * 3, sz = pz - fx * 4.4 - fz * 3;
     rig.rotation.set(0, Math.atan2(-(px - sx), -(pz - sz)), 0); const off = this.tmp.copy(offset).setY(0).applyQuaternion(rig.quaternion); rig.position.set(sx - off.x, py + this.ctx.settings.vr.height, sz - off.z);
   }
+}
+
+
+export function recoveryHint(f:FallenRider, ctx:Ctx, device:string) {
+  if (f.mount>0) return 'REMOUNTING';
+  if (f.flip>0) return 'FLIPPING TO CYCLE';
+  if (f.queued) return 'FLIP READY · LAUNCH ON LANDING';
+  const key=(name:string)=>ctx.settings.bindings[name].replace(/^Key/,'').toUpperCase();
+  if (device==='xr' || device==='pad') return 'STICK RUN · '+(device==='xr'?ctx.xr.labels.jump:'A')+' FLIP TO CYCLE';
+  return key('moveLeft')+'/'+key('moveRight')+' MOVE · '+key('moveUp')+' RETURN · '+key('jump')+' FLIP TO CYCLE';
 }

@@ -1,3 +1,4 @@
+import { eject, recover, riderHit, type FallenRider, type RecoveryInput } from './recovery';
 import { Shutter } from './shutter';
 import { FluxField } from './flux';
 import { Rng, clamp, approach } from '../../engine/math';
@@ -7,7 +8,7 @@ import { aiDrive, type CycleAi } from './combatAi';
 
 /** Heading index: 0 = +x, 1 = +z, 2 = -x, 3 = -z. Left turn = dir-1, right turn = dir+1. */
 export const DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-export interface CycleIntent { turn: -1 | 0 | 1; accel: number; boost: boolean; ability: boolean; /** disc tiers: hurl a disc straight ahead */ disc?: boolean }
+export interface CycleIntent extends RecoveryInput { turn: -1 | 0 | 1; accel: number; boost: boolean; ability: boolean; /** disc tiers: hurl a disc straight ahead */ disc?: boolean }
 export interface RivalDef { profile: CycleAi['profile']; skill: number; model: string }
 export interface CombatConfig {
   survivalSeconds?: number; half: number; seed: number; speed: number; rivals: readonly RivalDef[]; modifiers: readonly string[];
@@ -43,6 +44,7 @@ export const airHeight = (c: { airT: number; airDur: number; airFrom: number; ai
 /** True when (x, z) is over a deck (with a small margin inward, so a rider is never balanced on the very edge). */
 export const onDeck = (d: Deck, x: number, z: number, m = 0) => Math.abs(x - d.x) < d.hx - m && Math.abs(z - d.z) < d.hz - m;
 export interface Cycle {
+  fallen?:FallenRider;
   id: number; isPlayer: boolean; model: string; alive: boolean; /** seconds of flight left after a ramp */ airT: number;
   /** flight shape: total time, start and end height */ airDur: number; airFrom: number; airTo: number;
   /** 0 on the grid, 1 on a raised deck; trailLvl holds the level each trail vertex was laid on */ lvl: number; trailLvl: number[]; discCd: number;
@@ -171,12 +173,29 @@ export class CombatSim {
     this.updateFields();
     for (const c of this.cycles) {
       if (!c.alive) { if (!c.trailGone && this.time - c.deathT > 1.3) { c.trailGone = true; for (let i = 0; i < this.grid.length; i++) if (this.grid[i] === c.id) this.grid[i] = 0; this.events.push({ type: 'trailGone', id: c.id }); } continue; }
+      if (c.fallen) {
+        c.px=c.x; c.pz=c.z;
+        const f=c.fallen,[dx,dz]=DIRS[c.dir];
+        const mounted=recover(f,dt,intent,f.limit);
+        f.x=c.x-dz*f.offset; f.z=c.z+dx*f.offset;
+        if (mounted) {
+          c.fallen=undefined;
+          c.speed=this.cfg.speed*.6;
+          this.events.push({type:'remount',id:c.id,x:c.x,z:c.z});
+        }
+        continue;
+      }
       this.stepCycle(c, c.isPlayer ? intent : aiDrive(this, c, dt), dt);
     }
     if (this.discsOn) this.stepGridDiscs(dt);
     for (let i=0;i<this.cycles.length;i++) for (let j=i+1;j<this.cycles.length;j++) {
       const a=this.cycles[i], b=this.cycles[j];
       if (!a.alive || !b.alive || a.phaseT>0 || b.phaseT>0 || a.airT>0 || b.airT>0 || a.lvl!==b.lvl) continue;
+      if (a.fallen || b.fallen) {
+        const [foot,bike]=a.fallen ? [a,b] : [b,a];
+        if (riderHit(foot.fallen!,bike,airHeight(bike))) this.crash(foot,'rider',bike.id);
+        continue;
+      }
       if (Math.abs(a.x-b.x)<.9 && Math.abs(a.z-b.z)<.9) {
         this.crash(a,'head',b.id); this.crash(b,'head',a.id);
       } else if ((a.isPlayer || b.isPlayer) && a.dir===b.dir && this.time>=this.nextBump) {
@@ -201,6 +220,16 @@ export class CombatSim {
   }
 
   /** Every trail vertex goes through here, so the level it was laid on is always recorded beside it. */
+  private runLimit(c:Cycle,side:number) {
+    const [dx,dz]=DIRS[c.dir];
+    let distance=4.5;
+    for (;distance>0;distance-=.25) {
+      const x=c.x-dz*side*distance,z=c.z+dx*side*distance;
+      if (c.lvl && !this.decks.some(d=>onDeck(d,x,z))) continue;
+      if (!this.sweep(c,c.x,c.z,x,z)) break;
+    }
+    return distance;
+  }
   private kick(c:Cycle, side:number, boosted:boolean) {
     const [dx,dz]=DIRS[c.dir], n=side*(boosted?1.5:.75);
     const x=c.x+n*dz,z=c.z-n*dx;
@@ -312,12 +341,12 @@ export class CombatSim {
   // ---------------------------------------------------------------- discs along the grid
   /** A rival throws when the player is in front of it, within 45 m, close to its line, and its turn has come round. */
   private rivalWantsDisc(c: Cycle) {
-    const P = this.player; if (c.discCd > 0 || this.rivalDiscT > 0 || !P.alive || P.lvl !== c.lvl || this.time < 5) return false;
+    const P = this.player; if (c.discCd > 0 || this.rivalDiscT > 0 || P.fallen || !P.alive || P.lvl !== c.lvl || this.time < 5) return false;
     const [dx, dz] = DIRS[c.dir], rx = P.x - c.x, rz = P.z - c.z, along = rx * dx + rz * dz, across = Math.abs(rx * dz - rz * dx);
     return along > 6 && along < 45 && across < 3 + along * 0.08;
   }
   throwGridDisc(c: Cycle) {
-    if (c.discCd > 0 || !c.alive || c.airT > 0) return; c.discCd = c.isPlayer ? CDISC_COOLDOWN : 9; if (!c.isPlayer) this.rivalDiscT = 5 / Math.max(0.7, this.cfg.hazardMul);
+    if (c.fallen || c.discCd > 0 || !c.alive || c.airT > 0) return; c.discCd = c.isPlayer ? CDISC_COOLDOWN : 9; if (!c.isPlayer) this.rivalDiscT = 5 / Math.max(0.7, this.cfg.hazardMul);
     const [dx, dz] = DIRS[c.dir]; const d: GridDisc = { id: this.discId++, owner: c.id, x: c.x + dx * 1.6, z: c.z + dz * 1.6, px: c.x, pz: c.z, dx, dz, lvl: c.lvl, life: 2.2 };
     this.discs.push(d); this.events.push({ type: 'cdiscThrow', id: c.id, disc: d.id, x: d.x, z: d.z, player: c.isPlayer, atPlayer: !c.isPlayer });
   }
@@ -330,7 +359,7 @@ export class CombatSim {
       // not the wall just behind it
       let victim: Cycle | null = null;
       for (const o of this.cycles) {
-        if (!o.alive || o.id === d.owner || o.airT > 0 || o.lvl !== d.lvl || o.phaseT > 0) continue;
+        if (!o.alive || o.fallen || o.id === d.owner || o.airT > 0 || o.lvl !== d.lvl || o.phaseT > 0) continue;
         const along = (o.x - d.x) * d.dx + (o.z - d.z) * d.dz, across = Math.abs((o.x - d.x) * d.dz - (o.z - d.z) * d.dx);
         if (along > -1.1 && along < CDISC_SPEED * dt + 1.1 && across < 1.1) { victim = o; break; }
       }
@@ -340,7 +369,15 @@ export class CombatSim {
         this.events.push({type:'guard',x:victim.x,y:1+victim.lvl*DECK_H,z:victim.z});
         continue;
       }
-      if (victim) { d.life = 0; d.x = victim.x; d.z = victim.z; this.events.push({ type: 'cdiscHit', id: victim.id, by: d.owner, disc: d.id, x: victim.x, y: 1 + victim.lvl * DECK_H, z: victim.z, dx: d.dx, dz: d.dz, player: victim.isPlayer }); this.crash(victim, 'disc', d.owner); continue; }
+      if (victim) { d.life = 0; d.x = victim.x; d.z = victim.z; this.events.push({ type: 'cdiscHit', id: victim.id, by: d.owner, disc: d.id, x: victim.x, y: 1 + victim.lvl * DECK_H, z: victim.z, dx: d.dx, dz: d.dz, player: victim.isPlayer }); if (victim.isPlayer) {
+          const right=this.runLimit(victim,1), left=this.runLimit(victim,-1);
+          const side=right>=left ? 1 : -1;
+          victim.fallen=eject(side,victim.x,airHeight(victim),victim.z);
+          victim.fallen.limit=Math.max(right,left);
+          victim.speed=0; victim.boosting=false; victim.queue.length=0;
+        } else this.crash(victim, 'disc', d.owner);
+        continue;
+      }
       const boundary = Math.abs(nx)>this.half-.4 || Math.abs(nz)>this.half-.4;
       const block = boundary || this.segBlocked(d.x,d.z,nx,nz,d.lvl);
       if (block) {
@@ -422,7 +459,9 @@ export class CombatSim {
 
   private crash(c: Cycle, kind: string, by: number) {
     if (!c.alive) return; c.alive = false; c.deathT = this.time; if (c.airT <= 0) this.vtx(c, c.x, c.z); c.boosting = false;
-    this.events.push({ type: 'crash', id: c.id, kind, by, x: c.x, z: c.z, dir: c.dir, player: c.isPlayer, speed: c.speed });
+    const hit=c.fallen ?? c;
+    c.fallen=undefined;
+    this.events.push({ type: 'crash', id: c.id, kind, by, x: hit.x, z: hit.z, dir: c.dir, player: c.isPlayer, speed: c.speed });
     if (!c.isPlayer) {
       this.stats.rivalsDown++;
       if (by === this.player.id && kind === 'trail') { this.stats.trapKills++; this.stats.score += CYCLE_POINTS.trapKill; this.events.push({ type: 'trap', id: c.id }); }

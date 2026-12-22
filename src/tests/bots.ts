@@ -69,6 +69,7 @@ export function runRaceBot(sim: RaceSim, maxSeconds: number, skill = 1) {
     // disc tiers: a player throws whenever a disc is ready (the scripted line is not taught to dodge: a hard swerve at
     // sprint speed costs more than the occasional stall, which is a fair test that a stall never decides a race alone)
     if (sim.discsOn) P.intent.disc = true;
+    P.intent.flip = !!P.fallen && P.fallen.age<.1;
     sim.step(DT, P.intent); sim.events.length = 0;
   }
   return sim.state;

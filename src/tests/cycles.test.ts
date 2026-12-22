@@ -199,7 +199,7 @@ describe('race discs', () => {
   function eject(player:boolean) {
     const {sim,P,R}=setup(player?-25:25,0);
     const victim=player?P:R, attacker=player?R:P;
-    victim.boosting=true; victim.graceT=0; victim.model='azure';
+    victim.boosting=!player; victim.speed=12; victim.graceT=0; victim.model='azure';
     (sim as any).rivalDiscT=0; attacker.discCd=0;
     sim.throwDisc(attacker);
     for(let i=0;i<120 && sim.flying.length;i++) (sim as any).stepDiscs(DT);
@@ -208,6 +208,23 @@ describe('race discs', () => {
     (sim as any).recoverRider(victim,1.3);
     return {sim,victim,attacker};
   }
+  it('a slow player can run away and then sprint back using movement input',()=>{
+    const {sim,victim}=eject(true);
+    const f=victim.fallen!, start=Math.abs(f.offset);
+    for(let i=0;i<20;i++) (sim as any).recoverRider(victim,DT,{runX:f.side});
+    expect(Math.abs(f.offset)).toBeGreaterThan(start);
+    for(let i=0;i<130 && victim.fallen;i++) (sim as any).recoverRider(victim,DT,{runY:1});
+    expect(victim.fallen).toBeUndefined();
+  });
+  it.each([.05,.36,.68])('a crossing bike only misses during the airborne part of a flip at %s seconds',seconds=>{
+    const {sim,victim,attacker}=eject(true);
+    const f=victim.fallen!;
+    for(let i=0;i<seconds/DT;i++) (sim as any).recoverRider(victim,DT,{flip:i===0});
+    attacker.px=f.x-2; attacker.x=f.x+2; attacker.pz=attacker.z=f.z;
+    attacker.py=attacker.y=f.y;
+    (sim as any).checkRider(victim);
+    expect(victim.downT>0).toBe(seconds!==.36);
+  });
   it('an ejected rider walks back to the parked bike and recovers',()=>{
     const {sim,victim}=eject(true);
     const distance=()=>Math.hypot(victim.x-victim.fallen!.x,victim.z-victim.fallen!.z);
@@ -320,6 +337,19 @@ describe('combat arrows, decks and discs', () => {
     const R = sim.cycles[1]; R.trail = [d.x + 4, d.z - 10]; R.trailLvl = [0]; R.x = R.px = d.x + 4; R.z = R.pz = d.z + 10; R.alive = false; R.trailGone = false; R.deathT = 1e9;
     let onDeck = false; for (let i = 0; i < 2.2 / DT && P.alive; i++) { sim.step(DT, idle); if (P.lvl === 1) onDeck = true; }
     expect(onDeck).toBe(true); expect(P.alive).toBe(true);
+  });
+  it('an unguarded arena disc throws the player and a buffered flip returns them to the bike',()=>{
+    const sim=new CombatSim(base(['discs'])); park(sim);
+    const p=sim.player;
+    sim.discs.push({id:23,owner:2,x:p.x-.5,z:p.z,px:p.x-.5,pz:p.z,dx:1,dz:0,lvl:0,life:1});
+    (sim as any).stepGridDiscs(DT);
+    expect(p.fallen).toBeDefined();
+    expect(p.alive).toBe(true);
+    for(let i=0;i<190;i++) sim.step(DT,{...idle,flip:i===80});
+    expect(p.fallen!.flip).toBeGreaterThan(.2);
+    for(let i=0;i<100;i++) sim.step(DT,idle);
+    expect(p.fallen).toBeUndefined();
+    expect(p.speed).toBeGreaterThan(0);
   });
   it('a disc from the player crashes a rival in its line, and is stopped by a wall', () => {
     const sim = new CombatSim(base(['discs'])); park(sim); const P = sim.player, R = sim.cycles[1];

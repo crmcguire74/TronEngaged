@@ -1,3 +1,4 @@
+import { recoveryHint } from './view';
 import { district, raceSpans } from '../../engine/architecture';
 import { fitInterceptor, InterceptorFlight } from './interceptorView';
 import { JET_WALL, raceWallColor, raceWallMarkers } from './raceWalls';
@@ -219,6 +220,8 @@ export class RaceSession extends BaseSession {
     const it = this.intent, P = this.sim.player; it.steer = a.steer; it.accel = a.accel; it.brake = a.brake; it.ability = first && a.ability; it.disc = first && a.disc;
     if (first) { if (a.boost && !this.boostPrev) this.surgeT = 1.15; this.boostPrev = a.boost; } this.surgeT -= dt; it.boost = a.boost || this.surgeT > 0;
     if (this.ctx.settings.steerAssist) { const hw = this.sim.track.width / 2, k = Math.abs(P.d) / hw; if (k > 0.68) it.steer = clamp(it.steer - Math.sign(P.d) * (k - 0.68) * 2.2, -1, 1); }
+    it.runX=a.moveX; it.runY=a.moveY; it.flip=first && a.jump;
+    if (this.sim.player.fallen) this.surgeT=0;
     this.sim.step(dt, it); for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
   }
   protected ended() { return this.sim.state !== 'active'; }
@@ -318,7 +321,7 @@ export class RaceSession extends BaseSession {
           if (mine) this.onFootDeath=true;
           const bike=this.sim.racers[e.by-1];
           vfx.derez(e.x,e.y,e.z,col,{height:1.8,count:220,power:7,dir:{x:Math.sin(bike.h),z:Math.cos(bike.h)}});
-          if (ownCockpit && this.xr) { v.breakSeat(); engine.pulseDerez(); }
+          if (ownCockpit) engine.pulseDerez();
         } else breakCycle(mineKill || mine);
         if (mine) {
           engine.hurt(1);
@@ -367,7 +370,7 @@ export class RaceSession extends BaseSession {
         vfx.discStrike(e.x,e.y,e.z,e.player ? 0xff2a14 : col,Math.sin(hit.h),Math.cos(hit.h));
         audio.sfx('ram', e.player ? undefined : e);
         audio.sfx('hit', e.player ? undefined : e);
-        if (e.player) { hud.toast(e.thrown?'THROWN OFF · RETURNING TO CYCLE':'DISC HIT — ENGINE STALLED', 'danger'); hud.flash('hurt'); engine.hurt(0.9, e); audio.sfx('grunt'); xr.pulse('both', 1, 220); input.rumble(1, 0.8, 240); }
+        if (e.player) { if (!this.xr) hud.toast('THROWN OFF · RETURN TO CYCLE','danger'); hud.flash('hurt'); engine.hurt(0.9, e); audio.sfx('grunt'); xr.pulse('both', 1, 220); input.rumble(1, 0.8, 240); }
         else if (e.by === this.sim.player.id) { hud.toast(e.thrown?'RIDER DOWN · INTERCEPT BEFORE REMOUNT':'DISC HIT — RIVAL STALLED', 'score'); audio.cheer(0.7); this.slowmo(0.35, 0.7); xr.pulse('both', 0.6, 100); }
         break;
       }
@@ -459,13 +462,14 @@ export class RaceSession extends BaseSession {
     const dev = a.device, pi = sim.racers.indexOf(P); hud.menuHint = ctl(dev, 'ESC — MENU   ·   C — VIEW', 'START — MENU   ·   RB — VIEW', `HOLD ${xr.labels.menu} — MENU   ·   ${xr.labels.view} — VIEW   ·   ${xr.labels.turn} ↕ — SEAT`);
     if (!this.xr) hud.vrSeat = null;
     this.start?.tick(dt); const seated = !this.start || this.start.seated;
-    if (a.camera && this.xr && seated && this.phase !== 'intro') { this.vrFirst = !this.vrFirst; this.ctx.settings.vr.cycleView = this.vrFirst ? 'cockpit' : 'chase'; hud.toast(this.vrFirst ? 'COCKPIT VIEW' : 'CHASE VIEW', 'info'); }
+    if (!P.fallen && a.camera && this.xr && seated && this.phase !== 'intro') { this.vrFirst = !this.vrFirst; this.ctx.settings.vr.cycleView = this.vrFirst ? 'cockpit' : 'chase'; hud.toast(this.vrFirst ? 'COCKPIT VIEW' : 'CHASE VIEW', 'info'); }
     const down = P.downT > 0;
     if (this.phase === 'play' && down && P.downT <= .24 && !this.reformFade) {
       this.reformFade = true;
       engine.fadeTo(1, 7);
     }
-    const first = this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro' && !this.onFootDeath && (!P.fallen || engine.reducedMotion);
+    // A fixed chase frame shows the throw and dodge without rolling the headset.
+    const first = !P.fallen && !this.onFootDeath && (this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro');
     if (down) this.cv[pi].root.visible = first;
     const me = this.cv[pi]; me.firstPerson(first); me.setPower(this.phase === 'intro' ? smooth(clamp(this.t / this.introDur * 1.4 - 0.2, 0, 1)) : 1);
     // cockpit: the yoke and hands follow the controls, and the lamps beside the display show the light wall's state
@@ -481,7 +485,7 @@ export class RaceSession extends BaseSession {
       const rig = engine.rig;
       // the view frame follows a lightly filtered heading, so small steering corrections do not shake the whole world
       this.vrYaw = angleLerp(this.vrYaw, yaw, 1 - Math.exp(-(first ? 12 : 6) * dt)); if (first) me.seatCockpit(this.vrYaw, eyeFloor);
-      rig.rotation.set(0, this.vrYaw + Math.PI, 0); const off = this.v.copy(this.offset).applyQuaternion(rig.quaternion), back = first ? -EYE.z : 5.6, up = first ? EYE.y : 2.9;
+      rig.rotation.set(0, this.vrYaw + Math.PI, 0); const off = this.v.copy(this.offset).applyQuaternion(rig.quaternion), back = first ? -EYE.z : P.fallen ? 7 : 5.6, up = first ? EYE.y : 2.9;
       const vs = this.ctx.settings.vr; if (first && xr.dashAdjust && this.phase !== 'intro') { vs.seat = clamp((vs.seat ?? 0) + xr.dashAdjust * 0.3 * dt, -0.35, 0.35); this.seatDirty = true; }
       rig.position.set(px - Math.sin(this.vrYaw) * back - off.x, eyeFloor + up + (first ? vs.seat ?? 0 : vs.height) - this.offset.y, pz - Math.cos(this.vrYaw) * back - off.z);
       hud.vrSeat = this.offset; xr.showHands = !first || !!this.start?.handsFree;
@@ -490,7 +494,7 @@ export class RaceSession extends BaseSession {
       this.cameraSpeed = damp(this.cameraSpeed, sp01, 5, dt);
       this.camYaw = angleLerp(this.camYaw, yaw, 1 - Math.exp(-(first ? 16 : 6) * dt)); const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
       if (first) me.seatDesktop(cam, this.camYaw, eyeFloor);
-      else { const d = 5.6 + this.cameraSpeed * 2.1; this.v.set(px - fx * d, eyeFloor + 2.3 + this.cameraSpeed * .65, pz - fz * d); this.camPos.x = this.v.x; this.camPos.z = this.v.z; this.camPos.y = damp(this.camPos.y, this.v.y, 8, dt); cam.position.copy(this.camPos); cam.lookAt(px + fx * 10, eyeFloor + 1.1, pz + fz * 10); }
+      else { const d = P.fallen ? 7 : 5.6 + this.cameraSpeed * 2.1; this.v.set(px - fx * d, eyeFloor + 2.3 + this.cameraSpeed * .65, pz - fz * d); this.camPos.x = this.v.x; this.camPos.z = this.v.z; this.camPos.y = P.fallen ? this.v.y : damp(this.camPos.y, this.v.y, 8, dt); cam.position.copy(this.camPos); cam.lookAt(px + fx * 10, eyeFloor + 1.1, pz + fz * 10); }
       const tf = engine.reducedMotion ? 66 : 62 + this.cameraSpeed * 18 + (P.boosting ? 7 : 0); if (!first && Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 4, dt); cam.updateProjectionMatrix(); }
     }
     me.updateImpact(dt);
@@ -546,7 +550,7 @@ export class RaceSession extends BaseSession {
           }
         }
       }
-      hud.coach(P.fallen ? 'EXPOSED · REMOUNT IN '+P.stun.toFixed(1)+'s' : tip);
+      hud.coach(P.fallen ? recoveryHint(P.fallen,this.ctx,dev) : tip);
     }
     if (sim.discsOn && this.xr) {
       const ready = !P.fallen && P.discCd <= 0 && P.downT <= 0 && P.stun <= .3 && !P.finished;

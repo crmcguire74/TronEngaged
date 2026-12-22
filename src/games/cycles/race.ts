@@ -1,7 +1,8 @@
+import { eject, recover, riderHit, REMOUNT_TIME, type FallenRider, type RecoveryInput } from './recovery';
 import { slalom, SlalomRun, type Apex } from './slalom';
 import { Shutter } from './shutter';
 import { FluxField } from './flux';
-import { Rng, approach, clamp, lerp, smooth, wrapAngle } from '../../engine/math';
+import { Rng, approach, clamp, lerp, wrapAngle } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import type { RaceStats } from '../../progression/scoring';
 import { lateral, nearestIdx, trackPoint, wrapIdx, type Track } from './track';
@@ -24,15 +25,13 @@ export const VEHICLES: Record<string, VehicleStats & { label: string; blurb: str
   monolith: { label: 'Monolith', blurb: 'Enclosed shell: planted in the corners, strong down a straight', top: 63.5, accel: 25.5, handling: 0.98 },
   flynn: { label: "Flynn's", blurb: 'Big top end, heavy steering and a slow build', top: 64.5, accel: 23.5, handling: 0.88 },
 };
-export interface RaceIntent { steer: number; accel: number; brake: number; boost: boolean; ability: boolean; /** rivals only: fire a stun pulse */ pulse?: boolean; /** disc tiers: hurl a disc at the rider ahead */ disc?: boolean }
+export interface RaceIntent extends RecoveryInput { steer: number; accel: number; brake: number; boost: boolean; ability: boolean; /** rivals only: fire a stun pulse */ pulse?: boolean; /** disc tiers: hurl a disc at the rider ahead */ disc?: boolean }
 /**
  * A disc thrown from the saddle ('discs' tiers). It flies in track space - `p` along the road in sample units, `d`
  * across it in metres - so it follows the road through bends and over crests, homing gently on its target's lane.
  * A hit stalls the rider it strikes. The homing rate is below what a rider can steer, so a disc is always dodgeable.
  */
 export interface RaceDisc { id: number; owner: number; target: number; p: number; d: number; v: number; life: number; x: number; y: number; z: number }
-export const REMOUNT_TIME = 2.85;
-export interface FallenRider { age:number; side:number; x:number; y:number; z:number }
 export const DISC_COOLDOWN = 4, DISC_RANGE = 70;
 export interface RaceRival { skill: number; model: string }
 export interface RaceConfig {
@@ -198,7 +197,7 @@ export class RaceSim {
     this.time += dt; this.stats.time = this.time;
     this.updateHazards(); while (this.walls.length && this.walls[0].until < this.time) this.walls.shift();
     for (const g of this.gates) g.flash = Math.max(0, g.flash - dt);
-    for (const r of this.racers) { r.bumpCd = Math.max(0, r.bumpCd - dt); if (r.out) continue; if (r.downT > 0) { this.reform(r, dt); continue; } if (r.fallen) { this.recoverRider(r,dt); continue; } if (!r.isPlayer) this.drive(r, dt); this.stepRacer(r, r.isPlayer ? intent : r.intent, dt); }
+    for (const r of this.racers) { r.bumpCd = Math.max(0, r.bumpCd - dt); if (r.out) continue; if (r.downT > 0) { this.reform(r, dt); continue; } if (r.fallen) { this.recoverRider(r,dt,r.isPlayer ? intent : undefined); continue; } if (!r.isPlayer) this.drive(r, dt); this.stepRacer(r, r.isPlayer ? intent : r.intent, dt); }
     if (this.jet) this.stepJet(dt);
     if (this.discsOn) this.stepDiscs(dt);
     for (const r of this.racers) if (r.fallen && !r.out) this.checkRider(r);
@@ -214,22 +213,20 @@ export class RaceSim {
   }
 
   /** Freeze the bike and move the rider across the banking until they remount. */
-  private recoverRider(r:Racer, dt:number) {
+  private recoverRider(r:Racer, dt:number, input?:RecoveryInput) {
     const f=r.fallen!, t=this.track, i=r.idx;
     r.px=r.x; r.py=r.y; r.pz=r.z; r.ph=r.h;
-    f.age+=dt;
-    r.stun=Math.max(0,REMOUNT_TIME-f.age);
-    const launch=1-Math.pow(1-clamp(f.age/.62,0,1),2);
-    const walk=clamp((f.age-1.26)/1.25,0,1);
-    const mount=smooth((f.age-2.51)/.34);
-    const offset=f.side*launch*(2.95-2.35*walk)*(1-mount);
+    const limit=Math.max(.7,t.width/2-.55-r.d*f.side);
+    const mounted=recover(f,dt,input,limit), offset=f.offset;
+    r.stun=mounted ? 0 : Math.max(.1,REMOUNT_TIME-f.age);
     f.x=r.x-t.tz[i]*offset;
     f.z=r.z+t.tx[i]*offset;
     f.y=r.y+t.bank[i]*offset;
-    if (f.age<REMOUNT_TIME) return;
+    if (!mounted) return;
     r.fallen=undefined;
-    r.graceT=1.5;
-    r.speed=r.veh.top*.32;
+    r.graceT=r.isPlayer && this.cfg.hazardMul<1 ? 3 : 1.5;
+    if (r.isPlayer && this.cfg.hazardMul<1) this.discGuard=true;
+    r.speed=r.veh.top*(r.isPlayer ? (this.cfg.hazardMul<1 ? .9 : .55) : .32);
     r.vx=Math.sin(r.h)*r.speed; r.vz=Math.cos(r.h)*r.speed;
     this.events.push({type:'remount',id:r.id,x:r.x,y:r.y,z:r.z});
   }
@@ -238,11 +235,7 @@ export class RaceSim {
     const f=r.fallen!;
     for (const bike of this.racers) {
       if (bike===r || bike.out || bike.finished || bike.downT>0 || bike.fallen || bike.vaultTime>0) continue;
-      // Sweep the front wheel's path so a fast pass can't skip across a walking rider.
-      const dx=bike.x-bike.px,dz=bike.z-bike.pz;
-      const u=clamp(((f.x-bike.px)*dx+(f.z-bike.pz)*dz)/(dx*dx+dz*dz || 1),0,1);
-      if (Math.abs(lerp(bike.py,bike.y,u)-f.y)>1.25) continue;
-      if (Math.hypot(bike.px+dx*u-f.x,bike.pz+dz*u-f.z)>.95) continue;
+      if (!riderHit(f,bike,bike.y,bike.py)) continue;
       this.takedown(r,'rider',bike.id);
       break;
     }
@@ -460,7 +453,7 @@ export class RaceSim {
       d.z=lerp(d.z,pt.z,u);
       if (!t.closed && d.p >= t.n - 1) d.life = 0;
       for (const o of this.racers) {
-        if (o.id === d.owner || o.out || o.fallen || o.downT > 0 || o.finished) continue;
+        if (o.id === d.owner || o.vaultTime>0 || o.out || o.fallen || o.downT > 0 || o.finished) continue;
         if (Math.abs((o.progress - d.p) * t.step) < 1.5 && Math.abs(o.d - d.d) < 1.05) {
           if (o.isPlayer && this.discGuard) {
             this.discGuard = false;
@@ -471,11 +464,11 @@ export class RaceSim {
           // The disc bites into the drive and kicks the bike away from the hit.
           // Keep this separate from ramming so a disc cannot earn a ram kill.
           d.life = 0;
-          // Space out overlapping air and disc attacks on Apprentice.
-          if (o.isPlayer && this.cfg.hazardMul<1 && this.jet) this.rivalDiscT=Math.max(this.rivalDiscT,10);
+          // Allow a long recovery between knock-offs on Apprentice.
+          if (o.isPlayer && this.cfg.hazardMul<1) this.rivalDiscT=Math.max(this.rivalDiscT,45);
           const strength = o.isPlayer ? clamp(this.cfg.hazardMul, .65, 1.15) : 1;
-          const thrown = o.model!=='bulwark' && o.vaultTime<=0 && o.graceT<=0 &&
-            (o.boosting || ((!o.isPlayer || this.cfg.hazardMul>=1) && o.speed>=o.veh.top*.85));
+          const thrown = o.isPlayer || (o.model!=='bulwark' && o.vaultTime<=0 && o.graceT<=0 &&
+            (o.boosting || o.speed>=o.veh.top*.85));
           const retain = 1 - .7 * strength;
           o.vx *= retain; o.vz *= retain;
           o.speed = Math.hypot(o.vx, o.vz);
@@ -487,7 +480,7 @@ export class RaceSim {
           o.discKick = side * 10 * strength;
           if (thrown) {
             const safeSide=Math.abs(o.d+side*3.2)<hw ? side : -side;
-            o.fallen={age:0,side:safeSide,x:o.x,y:o.y,z:o.z};
+            o.fallen=eject(safeSide,o.x,o.y,o.z);
             o.stun=REMOUNT_TIME;
             o.speed=o.vx=o.vz=o.wallT=o.shoveT=o.discKick=o.steer=o.slip=0;
           }
@@ -726,7 +719,9 @@ export class RaceSim {
     const far = clamp((gap - 80) / 200, 0, 1) * (band > 0 ? 0.25 : 0);
     const catchUp = this.cfg.aiSkill < 0 && this.cfg.modifiers.includes('elite') ? 0.4 : 1;
     const wantPace = r.isPlayer || P.finished || this.cfg.format === 'pursuit' ? 1 : gap > 0 ? 1 + catchUp * (clamp((gap - 6) / 30, 0, 1) * band + far) : 1 - clamp((-gap - 45) / 220, 0, 1) * 0.07;
-    r.pace = approach(r.pace, wantPace, 0.35 * dt);
+    // On Apprentice, leave room to catch the pack after a forced stop.
+    const recoveryGap = this.discsOn && this.cfg.hazardMul<1 && !r.isPlayer ? clamp((-gap-50)/100,0,1)*.2 : 0;
+    r.pace = approach(r.pace, wantPace-recoveryGap, 0.35 * dt);
     // extra pace never takes a rider past what the tyres can hold: corner speed is capped at the full-skill limit
     // pace grows with skill: a top rival runs at the full limit of its machine (it was 0.84-1.0, which a clean player
     // out-paced on every straight and corner)
