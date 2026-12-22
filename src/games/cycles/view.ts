@@ -398,7 +398,12 @@ export class CycleView {
   /** End of the event: the canopy lifts. */
   unseal() { if (this.canopyTarget !== 0) { this.canopyTarget = 0; if (this.inst.actions.CanopyOpen) { this.inst.play('CanopyOpen', 0.1, true); this.lod?.play('CanopyOpen', 0.1, true); this.fireT = this.inst.actions.CanopyOpen.getClip().duration; this.parked = true; } } }
   /** Start sequence, step 1: the canopy closes over the rider (models that have one). */
-  seal() { if (this.canopyTarget !== 1) { this.canopyTarget = 1; this.sealAt = this.ctx.engine.elapsed; } if (this.inst.actions.CanopyClose) { this.inst.play('CanopyClose', 0.1, true); this.lod?.play('CanopyClose', 0.1, true); this.fireT = this.inst.actions.CanopyClose.getClip().duration; } }
+  seal() {
+    if (this.canopyTarget === 1) return;
+    this.canopyTarget = 1;
+    this.sealAt = this.ctx.engine.elapsed;
+    if (this.inst.actions.CanopyClose) { this.inst.play('CanopyClose', 0.1, true); this.lod?.play('CanopyClose', 0.1, true); this.fireT = this.inst.actions.CanopyClose.getClip().duration; }
+  }
   /** Start sequence, step 2: the drive fires and the machine is released. */
   launch() { this.parked = false; if (this.inst.actions.Fire) { this.inst.play('Fire', 0.05, true); this.lod?.play('Fire', 0.05, true); this.fireT = Math.min(0.6, this.inst.actions.Fire.getClip().duration); } }
   /** First-person cockpit lighting level, 0..1: the instruments power up during the start sequence. */
@@ -434,14 +439,18 @@ export class CycleView {
     }
     this.fireT -= dt;
     if (this.canopy && this.canopyK !== this.canopyTarget) { if (!this.canopyMoving && this.fp) this.ctx.audio.sfx('canopy'); this.canopyMoving = true; this.canopyK = this.canopyTarget > this.canopyK ? Math.min(this.canopyTarget, this.canopyK + dt / 0.9) : Math.max(this.canopyTarget, this.canopyK - dt / 0.9); this.poseCanopy(); } else this.canopyMoving = false;
-    if (this.fireT <= 0) { const a = this.parked ? (this.inst.actions.CanopyOpenIdle ? 'CanopyOpenIdle' : 'Idle') : this.inst.actions.DriveFast && speed01 > 0.75 ? 'DriveFast' : 'Drive'; this.inst.play(a, 0.3); this.lod?.play(a, 0.3); if (!this.parked && this.inst.actions[a]) this.inst.actions[a].timeScale = 0.4 + speed01 * 1.6; }
+    if (this.fireT <= 0) { const a = this.parked ? (!this.canopyTarget && this.inst.actions.CanopyOpenIdle ? 'CanopyOpenIdle' : 'Idle') : this.inst.actions.DriveFast && speed01 > 0.75 ? 'DriveFast' : 'Drive'; this.inst.play(a, 0.3); this.lod?.play(a, 0.3); if (!this.parked && this.inst.actions[a]) this.inst.actions[a].timeScale = 0.4 + speed01 * 1.6; }
     // distance LOD, measured from last frame's eye: the machine swaps to its light copy and the rider drops out
     const eng = this.ctx.engine, vp = eng.viewPos, d = Math.hypot(x - vp.x, y - vp.y, z - vp.z), k = eng.lodScale;
     const far = !!this.lod && !this.fp && d > (this.lodOn ? 26 : 30) * k; if (far !== this.lodOn) { this.lodOn = far; this.inst.root.visible = !far; this.lod!.root.visible = far; }
     this.riderDetail?.(d,k);
     const rf = !!this.riderLo && d > (this.riderFar ? 62 : 68) * Math.max(.6,k);
     const lo = !!this.riderLo && d > (this.riderLoOn ? 37 : 42) * Math.max(.6,k); if (rf !== this.riderFar || lo !== this.riderLoOn) { this.riderFar = rf; this.riderLoOn = lo; this.syncRider(); }
-    (this.lodOn ? this.lod!.mixer : this.inst.mixer)?.update(dt);
+    // Both meshes must complete the hinge motion even if the viewing distance changes.
+    if (this.inst.actions.CanopyClose && (this.parked || this.fireT > 0)) {
+      this.inst.mixer?.update(dt);
+      this.lod?.mixer?.update(dt);
+    } else (this.lodOn ? this.lod!.mixer : this.inst.mixer)?.update(dt);
   }
 }
 /**

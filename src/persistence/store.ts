@@ -1,3 +1,4 @@
+import { DEFAULT_UNLOCKS } from '../progression/rewards';
 import { SCORING_VERSION } from '../progression/scoring';
 import type { DifficultyId, GameMode } from '../progression/types';
 
@@ -33,7 +34,7 @@ export function defaultSettings(): Settings {
   };
 }
 export function defaultSave(): SaveData {
-  return { version: 2, settings: defaultSettings(), completed: {}, endless: {}, unlocks: ['skin:azure', 'cycle:blade', 'cycle:azure', 'trail:ion'], achievements: [], seenSplash: false, last: null, totals: { parries: 0, ricochets: 0, traps: 0, raceWins: 0, shattered: 0, playSeconds: 0 }, scores: [] };
+  return { version: 2, settings: defaultSettings(), completed: {}, endless: {}, unlocks: [...DEFAULT_UNLOCKS], achievements: [], seenSplash: false, last: null, totals: { parries: 0, ricochets: 0, traps: 0, raceWins: 0, shattered: 0, playSeconds: 0 }, scores: [] };
 }
 /** Merges a stored blob over current defaults so new settings appear after updates without wiping progress. */
 export function migrate(raw: any): SaveData {

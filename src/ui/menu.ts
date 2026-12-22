@@ -131,7 +131,7 @@ export class MenuDom {
     }
     r.innerHTML = `<header class="m-brand">${this.logo()}<div class="m-top">${this.topRight()}</div></header>
       <section class="m-panel"><div class="m-head"><span class="m-kicker">${esc(s.kicker)}</span>${s.head ? `<div class="result-head ${s.head.cls}">${esc(s.head.text)}</div>` : ''}<h1>${esc(s.title)}</h1>${s.text ? `<p>${esc(s.text)}</p>` : ''}${(s.unlocks ?? []).map((u) => `<span class="unlock">◈ ${esc(u)}</span>`).join('')}</div>
-      <div class="m-items">${items}${tiles}</div></section>${side}
+      <div class="m-items">${items}${tiles}</div></section>${side}${s.id === 'loadout' ? '<div class="showroom" aria-hidden="true"></div>' : ''}
       <footer class="m-foot">${s.foot ?? '<span><kbd>↑↓</kbd> Navigate</span><span><kbd>←→</kbd> Adjust</span><span><kbd>Enter</kbd> Select</span>' + (s.noBack || m.stack.length < 2 && !s.back ? '' : '<span><kbd>Esc</kbd> Back</span>')}</footer>`;
     const list = r.querySelector<HTMLElement>('.m-items'); if (list && sameScreen) list.scrollTop = scroll;
     const grid = r.querySelector<HTMLElement>('.m-items.grid'); if (grid) m.gridCols = Math.max(1, Math.round(grid.clientWidth / 126));

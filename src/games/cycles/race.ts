@@ -9,6 +9,7 @@ import { lateral, nearestIdx, trackPoint, wrapIdx, type Track } from './track';
 export type RaceFormat = 'circuit' | 'sprint' | 'elimination' | 'timetrial' | 'pursuit' | 'gauntlet';
 export interface VehicleStats { top: number; accel: number; handling: number }
 export const VEHICLES: Record<string, VehicleStats & { label: string; blurb: string }> = {
+  blade: { label: 'Blade', blurb: 'Quick off the line, responsive in bends', top: 60, accel: 28, handling: 1.05 },
   azure: { label: 'Azure Mk I', blurb: 'Balanced all-rounder', top: 62, accel: 26, handling: 1 },
   jade: { label: 'Jade Lancer', blurb: 'Sharper handling, lower top end', top: 59.5, accel: 25, handling: 1.15 },
   ember: { label: 'Ember Rush', blurb: 'Explosive acceleration', top: 61, accel: 31, handling: 0.97 },

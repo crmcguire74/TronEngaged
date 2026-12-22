@@ -113,13 +113,13 @@ export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefi
 export function loadoutScreen(app: App): Screen {
   const s = app.store.data, st = s.settings, opts = (kind: string) => COSMETICS.filter((c) => c.kind === kind && s.unlocks.includes(c.id)).map((c) => [c.id.split(':')[1], c.label] as [string, string]);
   const veh = VEHICLES[st.cycle] ?? VEHICLES.azure;
-  return { id: 'loadout', kicker: 'Loadout', title: 'Runner & Cycle', text: 'Finishes unlock as you clear tiers. Cycles differ in top speed, acceleration and handling during races.',
+  return { id: 'loadout', kicker: 'Loadout', title: 'Runner & Cycle', text: veh.label + ' · ' + veh.blurb,
     items: [
       { kind: 'choice', label: 'Runner', get: () => st.skin, set: (v) => { st.skin = v; app.applySettings(); }, options: opts('skin') },
       { kind: 'choice', label: 'Cycle', get: () => st.cycle, set: (v) => { st.cycle = v; app.applySettings(); }, options: opts('cycle') },
       { kind: 'choice', label: 'Disc', get: () => st.disc, set: (v) => { st.disc = v; app.applySettings(); }, options: opts('disc') },
       { kind: 'choice', label: 'Trail finish', get: () => st.trail, set: (v) => { st.trail = v; app.applySettings(); }, options: opts('trail') },
-      { kind: 'row', label: 'Top speed', value: Math.round(veh.top * 3.6) + ' km/h' }, { kind: 'row', label: 'Acceleration', value: veh.accel.toFixed(0) }, { kind: 'row', label: 'Handling', value: veh.handling.toFixed(2) },
+      { kind: 'row', label: 'Race top speed', value: Math.round(veh.top * 3.6) + ' km/h' }, { kind: 'row', label: 'Acceleration', value: veh.accel + ' m/s²' }, { kind: 'row', label: 'Handling', value: veh.handling.toFixed(2) },
       { kind: 'title', label: 'Elite abilities · automatic from tier 43' },
       ...abilities.map(a => ({ kind: 'row' as const, label: a.label, value: s.unlocks.includes('ability:' + a.id) ? a.effect : 'Locked' })),
       { kind: 'title', label: `Locked: ${COSMETICS.filter((c) => !s.unlocks.includes(c.id)).map((c) => c.label).join(' · ') || 'nothing — all finishes unlocked'}` },

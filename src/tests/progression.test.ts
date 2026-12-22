@@ -9,7 +9,7 @@ import { buildCombatConfig, buildDiscConfig, buildRaceConfig } from '../progress
 import { validateArena } from '../games/discs/arena';
 import { validateTrack } from '../games/cycles/track';
 import { SCORING_VERSION, cycleFinalScore, discFinalScore, discHitScore, raceFinalScore } from '../progression/scoring';
-import { ACHIEVEMENTS, TRACKS, endlessUnlocked, tierKey, unlockedCount } from '../progression/rewards';
+import { ACHIEVEMENTS, DEFAULT_UNLOCKS, TRACKS, endlessUnlocked, tierKey, unlockedCount } from '../progression/rewards';
 import { SaveStore, defaultSave, migrate } from '../persistence/store';
 import { DiscSim } from '../games/discs/sim';
 import { CombatSim } from '../games/cycles/combat';
@@ -86,7 +86,7 @@ describe('persistence', () => {
   });
   it('keeps the best score and migrates older saves onto current defaults', () => {
     const s = new SaveStore(); s.recordTier('k', 500, 30, 'standard'); s.recordTier('k', 300, 10, 'master'); expect(s.data.completed.k.best).toBe(500); expect(s.data.completed.k.time).toBe(10); expect(s.data.completed.k.clears).toBe(2);
-    const m = migrate({ settings: { volume: { master: 0.1 } }, completed: { x: { best: 1 } } }); expect(m.settings.volume.master).toBe(0.1); expect(m.settings.volume.music).toBeGreaterThan(0); expect(m.settings.vr.snapTurn).toBe(true); expect(m.completed.x.best).toBe(1); expect(migrate(null).unlocks.length).toBe(4);
+    const m = migrate({ settings: { volume: { master: 0.1 } }, completed: { x: { best: 1 } } }); expect(m.settings.volume.master).toBe(0.1); expect(m.settings.volume.music).toBeGreaterThan(0); expect(m.settings.vr.snapTurn).toBe(true); expect(m.completed.x.best).toBe(1); expect(migrate(null).unlocks).toEqual(DEFAULT_UNLOCKS);
   });
 });
 

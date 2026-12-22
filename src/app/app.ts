@@ -86,7 +86,10 @@ export class App {
     if (play) { const [track, id] = play.split(':'); if (this.playTier(track, Number(id))) { s.seenSplash = true; return; } }
     // Go straight to the playable concourse. The classic cinematic stays available in Settings.
     this.enterMenu();
+    if (!this.engine.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      this.arrival=0;
   }
+  private arrival=-1;
   private progress(k: number) {
     const percent = Math.round(k * 100);
     this.loadingEl.querySelector('i')!.style.width = percent + '%';
@@ -224,7 +227,21 @@ export class App {
     const xr = this.xr.presenting; this.input.xr = xr ? this.xr.actions : this.qaActions;
     const a = this.input.update(dt);
     if (this.state === 'splash') this.splash?.update(dt, a);
-    else if (this.state === 'menu') { if (xr || this.menu.screen?.layout !== 'home') this.menuScene?.update(dt); if (xr) this.xr.update(dt, true); this.menu.handle(a); }
+    else if (this.state === 'menu') {
+      const screen=this.menu.screen, home=screen?.layout==='home', loadout=screen?.id==='loadout';
+      const root=this.menuDom.root;
+      if (!home || xr || this.arrival>=3.1) this.arrival=-1;
+      if (this.arrival>=0) {
+        this.arrival+=dt;
+        root.classList.add('arrival');
+        root.style.setProperty('--settle', String(Math.min(1,Math.max(0,(this.arrival-2.1)/.95))));
+      } else root.classList.remove('arrival');
+      if (xr || !home || this.arrival>=0) this.menuScene?.update(dt,loadout,this.arrival);
+      this.menuScene?.showroom.update(dt,loadout ? this.menu.focus : -1,
+        loadout ? root.querySelector('.showroom') : null,this.vr.previewAnchor);
+      if (xr) this.xr.update(dt, true);
+      this.menu.handle(a);
+    }
     else if (this.state === 'loading') { /* keep last frame */ }
     else if (this.state === 'play' && this.session) {
       this.playClock += dt;
@@ -234,7 +251,7 @@ export class App {
     else if (this.state === 'results' && this.session) { this.session.update(dt, a); this.menu.handle(a); }
     this.vr.showInput = this.state === 'paused'; this.vr.update(dt, this.state === 'play');
     // Full-screen desktop artwork covers WebGL. Keep input responsive without drawing a hidden world.
-    if (xr || !(this.state === 'boot' || this.state === 'loading' || this.menu.screen?.layout === 'home')) this.engine.render(dt);
+    if (xr || (this.state==='menu' && this.arrival>=0) || !(this.state === 'boot' || this.state === 'loading' || this.menu.screen?.layout === 'home')) this.engine.render(dt);
   }
   // Keep the user's quality selection while adapting distant models and effects to sustained load.
   private desktopDetail() {

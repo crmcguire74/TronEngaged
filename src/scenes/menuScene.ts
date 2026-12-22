@@ -1,3 +1,4 @@
+import { Showroom } from './showroom';
 import { equipArmor, suitLight, tailKit } from '../engine/regalia';
 import { concourse } from '../engine/concourse';
 import * as THREE from 'three';
@@ -22,7 +23,10 @@ export class MenuScene {
   private disc: THREE.Object3D | null = null; private t = 0; private look = new THREE.Vector3();
   static assets = (skin: string) => ['cycle:azure', 'cycle:ember', 'cycle:violet', 'disc:azure', 'pedestal', 'char:' + skin];
 
+  readonly showroom: Showroom;
   constructor(private ctx: Ctx) {
+    this.showroom = new Showroom(ctx);
+    this.world.add(this.showroom.root);
     const th = theme('classic-grid'), W = this.world;
     // backdrop: the supplied city panorama wraps the horizon; the lattice floor runs out to meet it
     this.sky = suppliedSky(th, ctx.assets, 'menu') ?? skyDome(th, ctx.assets.texture(CITY_PANO.halo), 1500, { lo: -25, hi: 41, gain: 0.95, mix: 1 }); W.add(this.sky); lights(W, th, false);
@@ -48,22 +52,40 @@ export class MenuScene {
     const l1 = new THREE.PointLight(c1, 40, 16, 1.6); l1.position.set(-2.6, 3.2, 2.6); const l2 = new THREE.PointLight(c2, 26, 14, 1.6); l2.position.set(-3.4, 2.2, -4.2); const l3 = new THREE.PointLight(0xffffff, 14, 12, 1.8); l3.position.set(0.5, 4.5, 3.5); H.add(l1, l2, l3);
   }
 
-  update(dt: number) {
+  update(dt: number, preview=false, arrival=-1) {
     this.t += dt; const t = this.t, cam = this.ctx.engine.camera, r = this.reveal, xr = this.ctx.xr.presenting;
     const su = (this.sky.material as THREE.ShaderMaterial).uniforms; su.uTime.value = t; su.uDim.value = Math.min(1, 0.04 + r * 1.4);
     const fu = (this.floor.material as THREE.ShaderMaterial).uniforms; fu.uTime.value = t; fu.uReveal.value = r >= 1 ? 1e6 : smooth(Math.min(1, r * 1.25)) * 900; (fu.uOrigin.value as THREE.Vector2).set(0, 30);
     // foreground vignette: in VR it stands beside the menu panel instead of in front of the desktop camera
-    const hk = smooth(Math.max(0, Math.min(1, (r - 0.55) / 0.4))); this.hero.visible = hk > 0.01; this.hero.scale.setScalar(0.6 + 0.4 * hk);
+    const hk = smooth(Math.max(0, Math.min(1, (r - 0.55) / 0.4))); this.hero.visible = !preview && arrival<0 && hk > 0.01; this.hero.scale.setScalar(0.6 + 0.4 * hk);
     if (xr) { this.hero.position.set(3.1, 0, -5.2); this.hero.rotation.y = -0.2; } else { this.hero.position.set(3.0, 0, 53.0); this.hero.rotation.y = 0; }
     this.runner?.mixer?.update(dt);
     for (const c of this.riders) {
-      const on = this.cycles && !this.calm; c.root.visible = c.ribbon.mesh.visible = on; if (!on) continue;
+      const on = this.cycles && (!this.calm || arrival>=0); c.root.visible = c.ribbon.mesh.visible = on; if (!on) continue;
       c.s += c.speed * dt; const H = c.half, per = H * 8, s = c.s % per, side = Math.floor(s / (H * 2)), u = s - side * H * 2 - H;
       const p = [[u, -H], [H, u], [-u, H], [-H, -u]][side], yaw = [Math.PI / 2, 0, -Math.PI / 2, Math.PI][side];
       c.root.position.set(p[0], 0, p[1] - 40); c.root.rotation.y = yaw; c.ribbon.push(p[0], 0.75, p[1] - 40); c.mixer?.update(dt);
     }
     // cinematic fly-by: a cycle crosses just ahead of the camera, laying its wall
     this.pass.forEach((p, i) => {
+      const light=(p.ribbon.mesh.material as THREE.ShaderMaterial).uniforms;
+      light.uOpacity.value=1;
+      if (arrival>=0) {
+        // Two crossing lines at different depths, accelerating through the lens.
+        const u=(arrival-i*.74)/(i ? 1.63 : 1.95), dir=i ? -1 : 1;
+        light.uOpacity.value=.42*(1-smooth(Math.min(1,Math.max(0,(u-.75)/.36))));
+        p.root.visible=u>=0 && u<1;
+        p.ribbon.mesh.visible=u>=0 && u<1.22;
+        if (p.root.visible) {
+          const x=dir*lerp(-19,24,u*u), z=lerp(30,54,u)+i*3;
+          p.root.position.set(x,0,z);
+          p.root.rotation.set(0,Math.atan2(dir*86*u,24),-dir*.23*Math.sin(u*Math.PI),'YXZ');
+          if (u<.09) p.ribbon.reset(x,.75,z);
+          p.ribbon.push(x-1.25*Math.sin(p.root.rotation.y),.75,z-1.25*Math.cos(p.root.rotation.y));
+          p.mixer?.update(dt);
+        }
+        return;
+      }
       const on = this.passT >= 0 && this.passT < 1 && (i === 0) === (this.passDir > 0); p.root.visible = on; if (!on) { if (this.passT >= 1.6 || this.passT < 0) p.ribbon.mesh.visible = false; return; }
       const x = lerp(-70, 70, this.passT) * this.passDir, z = 44 - i * 5; p.root.position.set(x, 0, z); p.root.rotation.y = this.passDir * Math.PI / 2; if (this.passT < 0.02) p.ribbon.reset(x, 0.75, z); p.ribbon.mesh.visible = true; p.ribbon.push(x - this.passDir * 1.3, 0.75, z); p.mixer?.update(dt);
     });
@@ -71,6 +93,12 @@ export class MenuScene {
     if (this.disc) { this.disc.visible = this.discT >= 0 && this.discT < 1; if (this.disc.visible) { this.discT += dt / 1.1; const k = this.discT; this.disc.position.set(cam.position.x + (0.5 - k) * 7, cam.position.y - 0.3 + Math.sin(k * 3.14) * 0.6, cam.position.z - 16 + k * 16.5); this.disc.rotation.set(0.5, t * 26, 0.2); } }
     if (!xr) {
       // the splash dollies in from high above the lattice; the menu holds a slow drift at rider height
+      if (arrival>=0) {
+        const u=smooth(Math.min(1,arrival/2.9));
+        cam.position.set(lerp(-2.8,1.1,u),lerp(4.8,.92,u),lerp(65,53,u));
+        cam.lookAt(0,lerp(-2,.65,u),lerp(22,42,u));
+        return;
+      }
       const a = t * 0.05, d = smooth(this.dolly);
       cam.position.set(lerp(0, Math.sin(a) * 1.6 - 0.6, d), lerp(46, 2.5 + Math.sin(t * 0.21) * 0.15, d), lerp(170, 58.4 + Math.cos(a) * 0.6, d));
       this.look.set(lerp(0, 1.4, d), lerp(0, 3.4, d), lerp(20, 0, d)); cam.lookAt(this.look);

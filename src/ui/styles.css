@@ -455,3 +455,36 @@ button.chip { color: var(--text); transition: border-color 0.15s, color 0.15s, b
   .hud-banner.on { animation:acquire .35s ease-out; }
 }
 @keyframes acquire { from { clip-path:inset(0 47%); } to { clip-path:inset(0); } }
+
+/* The first pass runs in the game renderer under the interactive home screen. */
+.menu.home.arrival { background: transparent; }
+.menu.home.arrival::before { opacity: var(--settle); }
+.arrival .home-cards { opacity: calc(.32 + .68 * var(--settle)); }
+.arrival .home-cards:hover, .arrival .home-cards:focus-within { opacity: 1; }
+.menu[data-id="loadout"] {
+  grid-template-columns:minmax(340px,min(47vw,520px)) 1fr;
+  gap:14px 20px;
+  background:linear-gradient(90deg,#030509eb,transparent 68%);
+}
+.showroom { grid-column:2; grid-row:2; pointer-events:none; min-height:0; }
+.menu[data-id="loadout"] .m-panel { align-self:stretch; }
+@media(max-width:700px) and (orientation:portrait) {
+  .menu[data-id="loadout"] {
+    grid-template-columns:100%; grid-template-rows:auto 31vh minmax(0,1fr);
+    gap:8px; background:linear-gradient(0deg,#030509eb,transparent 70%);
+  }
+  .showroom { grid-column:1; grid-row:2; }
+  .menu[data-id="loadout"] .m-panel { grid-row:3; }
+  .menu[data-id="loadout"] .m-foot { display:none; }
+  .menu[data-id="loadout"] .m-head h1 { font-size:24px; }
+}
+@media (max-height:720px), (max-width:700px) {
+  .menu[data-id="loadout"] .m-head { margin-bottom:8px; }
+  .menu[data-id="loadout"] .m-item { min-height:44px; padding:5px 8px; gap:6px; }
+  .menu[data-id="loadout"] .m-head h1 { font-size:18px; letter-spacing:.15em; }
+  .menu[data-id="loadout"] .m-row { padding:4px 2px; }
+}
+@media (max-width:900px) {
+  .menu[data-id="loadout"] .m-item.ctl .lbl { font-size:15px; letter-spacing:.06em; }
+  .menu[data-id="loadout"] .m-item.ctl .val { font-size:16px; gap:4px; }
+}

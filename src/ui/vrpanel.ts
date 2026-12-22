@@ -32,6 +32,7 @@ export class VRPanels {
     this.mapMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), new THREE.MeshBasicMaterial({ map: hud.mapTexture, transparent: true, toneMapped: false, opacity: 0.97, side: THREE.DoubleSide })); this.mapMesh.renderOrder = 8998; this.mapMesh.visible = false; this.mapMesh.userData.shared = true; engine.rig.add(this.mapMesh);
     const prev = menu.onChange; menu.onChange = () => { prev(); this.dirty = true; };
   }
+  get previewAnchor() { return this.panel; }
   setActive(on: boolean) { this.active = on; this.dirty = true; this.placedFor = null; if (!on) { this.panel.visible = false; this.hudMesh.visible = false; this.mapMesh.visible = false; this.xr.showRays = false; } }
 
   launch: {sector:string; name:string} | null = null;
