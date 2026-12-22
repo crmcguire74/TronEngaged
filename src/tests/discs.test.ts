@@ -84,8 +84,14 @@ describe('combat rules', () => {
     const { sim, P } = setup(); const it = emptyIntent(); it.mx = 1; it.throwHeld = true; run(sim, it, 0.4); expect(P.winding).toBe(true); expect(P.moving).toBeGreaterThan(1);
     it.dodge = true; sim.step(DT, it); expect(P.invuln).toBeGreaterThan(0);
   });
-  it('walking never leaves the platform; only knockback can', () => {
-    const { sim, P } = setup(); const it = emptyIntent(); it.mx = 1; run(sim, it, 4); const p = sim.platforms[P.platform]; expect(Math.hypot(P.x - p.x, P.z - p.z)).toBeLessThanOrEqual(p.r); expect(P.falling).toBe(false);
+  it('a single dodge from centre leaves room to brake', () => {
+    const { sim, P } = setup();
+    sim.step(DT,{...emptyIntent(),mx:1,dodge:true});
+    run(sim);
+    const p=sim.platforms[P.platform];
+    expect(P.x-p.x).toBeGreaterThan(2);
+    expect(P.x-p.x).toBeLessThan(p.r-1);
+    expect(sim.events.some(e=>e.type==='fall')).toBe(false);
   });
   it('platform hops only select a reachable platform of the same side in the pushed direction', () => {
     // a tier with several hoppable decks a side (the wide open-floor and maze arenas have one)
@@ -134,4 +140,28 @@ describe('amplifier rings', () => {
     const d = sim.discs[0]; d.state = 'flying'; d.team = 0; d.x = d.px = a.x + a.r + 0.5; d.y = d.py = a.y; d.z = d.pz = a.z + 2; d.vx = 0; d.vy = 0; d.vz = -20;
     for (let i = 0; i < 30; i++) (sim as any).stepDiscs(DT); expect(d.amped).toBeFalsy();
   });
+});
+
+it('walking and knockback can both carry a player past a deck edge',()=>{
+  for(const cause of ['edge','knock']){
+    const sim=duel(), p=sim.player, home=sim.platforms[p.platform];
+    p.x=home.x+home.r-.8;
+    if(cause==='knock') sim.damage(p,5,10,0,'disc');
+    run(sim,{...emptyIntent(),mx:cause==='edge'?1:0},.35);
+    expect(p.falling).toBe(true);
+    expect(sim.events).toContainEqual({type:'fall',id:p.id,cause});
+    run(sim,emptyIntent(),1);
+    expect(p.falling).toBe(false);
+    expect(p.hp).toBe(cause==='edge'?70:65);
+    expect(p.x).toBeCloseTo(home.x);
+  }
+});
+
+it('resets rival perception when a held disc starts a fresh flight',()=>{
+  const sim=duel(), enemy=passive(sim), key=sim.discs[0].id*100;
+  enemy.ai!.seen.add(key);
+  enemy.ai!.seen.add(key+2);
+  throwAt(sim,0,0,-1);
+  expect(enemy.ai!.seen.has(key)).toBe(false);
+  expect(enemy.ai!.seen.has(key+2)).toBe(false);
 });

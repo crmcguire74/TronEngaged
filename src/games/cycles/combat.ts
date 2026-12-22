@@ -95,12 +95,12 @@ export class CombatSim {
     }
     this.player = this.cycles[0];
     const pressure = cfg.pressure ?? 0;
-    if (cfg.hazardMul >= 1 && pressure >= 2/83) {
+    if (cfg.hazardMul >= 1 && pressure >= 6/83) {
       const h = this.half;
       this.shutters.push(new Shutter(0,0,0,1,0,0,h*.48,pressure));
       if (pressure > .45) this.shutters.push(new Shutter(-h*.42,0,-h*.44,0,1,0,h*.27,pressure));
     }
-    const count = 3 + Math.floor((cfg.pressure ?? 0)*4);
+    const count = pressure < 6/83 ? 0 : pressure < 10/83 ? 1 : 3 + Math.floor(pressure*4);
     for (let i=0; i<count; i++) this.fields.push(new FluxField(0,0,4.5));
     this.updateFields();
     if (cfg.modifiers.includes('relay')) {

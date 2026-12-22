@@ -77,8 +77,13 @@ export function aiThink(sim: DiscSim, f: Fighter, dt: number): DiscIntent {
     const closing = (d.vx * rx + d.vy * ry + d.vz * rz) / (sp * (dist || 1));
     if (closing > 0.955 && dist / sp < 0.42) {
       ai.seen.add(d.id * 100 + d.bounces);
-      const q = 0.45 + 0.55 * ai.skill; const fromFront = -(d.vx / sp * f.ax + d.vz / sp * f.az) > 0.34;
+      const q = (0.45 + 0.55 * ai.skill) * (sim.cfg.aiSkill < 0 ? .55 : 1); const fromFront = -(d.vx / sp * f.ax + d.vz / sp * f.az) > 0.34;
       if (fromFront && f.shield > 26 && f.shieldLock <= 0 && sim.rng.chance(arch.shieldUse * q)) { ai.shieldHold = 0.55; ai.mode = 'defending'; }
+      else if (sim.roam && f.jumpT<=0 && f.dodgeCd<=0 && !ai.throwHeld && sim.rng.chance(.2+.35*ai.skill)) {
+        // Break laterally across the incoming line. Prefer the open side of the street.
+        const sign = f.x>0 ? -1 : 1;
+        it.mx=sign; it.mz=0; it.dodge=true; ai.mode='dodging';
+      }
       else if (f.dodgeCd <= 0 && sim.rng.chance(arch.dodgeUse * q)) { const side = sim.rng.sign(); it.mx = (-d.vz / sp) * side; it.mz = (d.vx / sp) * side; it.dodge = true; ai.mode = 'dodging'; }
     }
   }

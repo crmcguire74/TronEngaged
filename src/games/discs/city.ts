@@ -49,6 +49,11 @@ export function cityStreet(arena: ArenaDef, seed: number, gates: THREE.Object3D[
     if (b.street === 'tower' && hz === BLOCK / 2) continue;
     const accent = b.street === 'cover' ? amber : cyan;
     box(x, y, z, 2*hx, 2*hy, 2*hz, graphite);
+    if (hy < .5) {
+      box(x,2*hy,z,2*hx+.1,.08,2*hz+.08,cyan,true);
+      for (let n=-3;n<=3;n++) box(x+n*.7,hy,z,.24,.12,2*hz+.04,cyan,true,0,.65);
+      continue;
+    }
     for (const s of [-1, 1]) {
       box(x+s*(hx-.14), y, z, .22, 2*hy, 2*hz+.05, steel);
       box(x+s*(hx-.14), y, z, .042, 2*hy, 2*hz+.08, accent, true);
@@ -85,7 +90,41 @@ export function cityStreet(arena: ArenaDef, seed: number, gates: THREE.Object3D[
   }
 
   for (const [i, district] of districts.entries()) {
-    const { z } = district, accent = [cyan, amber, 0x9d8bff, pearl][i%4];
+    const { z,zone } = district;
+    const accent = zone==='hangar' ? cyan : zone==='market' ? 0xf858ad : amber;
+    // The skyline opens onto a launch apron, a silk-lit bazaar or a ribbed rail tunnel.
+    if (zone==='hangar') {
+      for (const s of [-1,1]) {
+        for(let j=-3;j<=4;j++) {
+          box(7*s,.035,z+j*4,2.8,.025,.13,pearl,true);
+          box(17*s,6,z+j*4,1.8,.24,.32,cyan,true);
+        }
+        box(6*s,.023,z+2,.12,.02,32,cyan,true);
+        box(16*s,15,z+1,6,.65,32,steel,false,0,.28*s);
+        box(13.1*s,14.17,z+1,.09,.11,32,cyan,true);
+      }
+    } else if (zone==='market') {
+      for(let j=0;j<7;j++) {
+        const dz=z-10+j*4.6;
+        for(const s of [-1,1]) {
+          const h=8.8+Math.sin(j*1.7+s);
+          box(11*s,h,dz,16,.18,3.65,j%2?0x60204a:0x342563,false,0,s*.21);
+          box(3.2*s,h-1.6,dz,.1,.13,3.7,accent,true);
+          box(15*s,5.5,dz,1.2,3,.25,glass);
+          box(15*s,5.5,dz+.14,.27,2.55,.04,j%2?amber:accent,true);
+        }
+      }
+    } else {
+      box(0,12,z+3,39,.6,36,glass);
+      for(let j=-3;j<=5;j++) {
+        for(const s of [-1,1]) {
+          box(15*s,8.8,z+j*4,9.6,.6,.54,steel,false,0,-s*.63);
+          box(15*s,8.5,z+j*4,9.6,.08,.55,accent,true,0,-s*.63);
+          box(s*3,.025,z+3+j*4,.11,.015,4,amber,true);
+        }
+        box(0,11.45,z+j*4,23,.16,.34,pearl,true);
+      }
+    }
     // Transit bridge, fascia and station name above the crossing.
     box(0, 8.1, z-15, 40, 2.4, 4, graphite);
     box(0, 7.2, z-15, 40, .09, 4.1, accent, true);

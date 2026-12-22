@@ -138,12 +138,12 @@ describe('moving shutters',()=>{
       const race=new RaceSim(buildRaceConfig(tier,'standard','blade'));
       expect(race.shutters.length).toBe(tier.id<3 ? 0 : 1+Math.floor((tier.id-1)/83*2.99));
     }
-    expect(new CombatSim(buildCombatConfig(COMBAT_TIERS[1],'standard')).shutters).toHaveLength(1);
+    expect(new CombatSim(buildCombatConfig(COMBAT_TIERS[3],'standard')).shutters).toHaveLength(1);
     expect(new CombatSim(buildCombatConfig(COMBAT_TIERS.at(-1)!,'standard')).shutters).toHaveLength(2);
     expect(new CombatSim(buildCombatConfig(COMBAT_TIERS.at(-1)!,'apprentice')).shutters).toHaveLength(0);
   });
   it('checks the swept intersection once, respects the edges and rewards precision',()=>{
-    const sim=new CombatSim(buildCombatConfig(COMBAT_TIERS[1],'standard'));
+    const sim=new CombatSim(buildCombatConfig(COMBAT_TIERS[3],'standard'));
     const gate=sim.shutters[0];
     const center=gate.opening(0);
     const rider={id:1,px:center-8,x:center+8,pz:-1,z:1,discCd:3,boost:.2};

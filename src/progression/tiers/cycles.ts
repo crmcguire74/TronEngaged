@@ -5,7 +5,7 @@ const r = (type: string, count: number, difficulty: number): EnemySpawn => ({ ty
 let n = 0;
 function combat(name: string, brief: string, enemies: EnemySpawn[], modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {
   n++;
-  if ([1, 3, 7, 11, 13, 17, 19, 23, 25, 31, 43, 49, 57, 65, 75].includes(n)
+  if ([7, 11, 13, 17, 19, 23, 25, 31, 43, 49, 57, 65, 75].includes(n)
       && !params.pillars && !modifiers.some(m => ['two-level', 'decks', 'survival', 'pits'].includes(m))) {
     modifiers.push('relay');
     if (n > 1) modifiers.push('relay-four');
@@ -52,14 +52,14 @@ function race(name: string, brief: string, rivals: number, skill: number, modifi
 
 /** 84 Cycle tiers alternating Combat and Racing. Combat and Racing also keep independent unlock progress. */
 export const CYCLE_TIERS: readonly TierDefinition[] = [
-  combat('Relay Rush', 'Turn 90° to steer. Avoid every wall, including your own.', [r('evader', 1, 0.12), r('aggressor', 1, 0.12)], [], { half: 64, speed: 19 }, 'classic-grid'),
+  combat('First Circuit', 'One rival. Turn at right angles to trap it with your trail. Leave room to escape.', [r('evader', 1, 0.06)], [], { half: 72, speed: 15 }, 'classic-grid'),
   race('Skyline Rush', 'Finish in the top two. Boost through the gold hoops to go airborne and recharge your light wall.', 2, 0.3, ['vault', 'charge-gates', 'charge-gates-4', 'launch-gate'], { laps: 2, wobble: 0.22, width: 18, passPlace: 2, lobes: 2, depth: 0.26, hills: 3.5, hillCount: 2, bank: 0.05, canyons: 1 }, 'neon-circuit'),
-  combat('Twin Pursuit', 'Two rivals. Use speed control: slow down to let them overshoot.', [r('aggressor', 1, 0.28), r('evader', 1, 0.28)], [], { half: 70, speed: 22 }, 'classic-grid'),
+  combat('Twin Pursuit', 'Two rivals. Use speed control: slow down to let them overshoot.', [r('aggressor', 1, 0.19), r('evader', 1, 0.16)], [], { half: 72, speed: 18 }, 'classic-grid'),
   race('Skyway Sprint', 'Point-to-point over the skyway: long crests, two suspension spans and boost pads on the descents.', 3, 0.38, [], { format: 'sprint', length: 2000, knots: 11, wobble: 0.55, elevation: 3, hills: 9, hillCount: 4, pads: 5, passPlace: 2, bridges: 2, bank: 0.05 }, 'skyway', ['cycle:jade']),
-  combat('Survival Protocol', 'Three rivals. Riding close to walls charges your boost.', [r('aggressor', 1, 0.35), r('evader', 1, 0.35), r('opportunist', 1, 0.3)], [], { half: 74, speed: 24 }, 'classic-grid', ['trail:amber']),
+  combat('Survival Protocol', 'Two rivals and two solid pillars. Use the pillars to close a trap.', [r('aggressor', 1, 0.3), r('evader', 1, 0.28)], [], { half: 74, speed: 21, pillars: 2 }, 'classic-grid', ['trail:amber']),
 
   race('Neon Circuit', 'Light-wall race. Your ability lays a wall behind you: rivals that ride into it are derezzed and lose places. Theirs will derez you. Gold charge gates recharge your wall the moment you ride through.', 4, 0.46, ['charge-gates', 'lightwalls'], { laps: 3, wobble: 0.34, passPlace: 3, lobes: 3, depth: 0.33, hills: 5, hillCount: 3, bank: 0.09, tunnels: 1, canyons: 1 }, 'neon-circuit'),
-  combat('Confinement', 'A narrower arena and faster rivals.', [r('aggressor', 2, 0.45), r('opportunist', 1, 0.45)], [], { half: 50, speed: 27 }, 'data-tunnel'),
+  combat('Confinement', 'Three riders. Watch the moving gate and boost through pink fields.', [r('aggressor', 2, 0.45), r('opportunist', 1, 0.45)], [], { half: 50, speed: 27 }, 'data-tunnel'),
   race('Digital Metropolis', 'A digital town: a street circuit round the city blocks, right-angle corners at every junction, towers on both sides and sky-bridges overhead. You carry a disc for the first time: hurl it at the rider ahead to stall them. Ramming is live too: ride alongside a rival and lean into it to shove it into a rail.', 4, 0.52, ['discs-lite'], { laps: 3, width: 15, hazards: 5, pads: 4, passPlace: 3, town: 110, hills: 1.5, hillCount: 2, bank: 0.05, canyons: 5 }, 'metropolis'),
   combat('Trap Formation', 'Rivals coordinate to box you in. Break the formation early.', [r('container', 3, 0.5)], [], { half: 66, speed: 26, pillars: 3 }, 'classic-grid'),
   race('Sector Championship', 'Two-stage championship with light walls and discs live. Points decide it.', 5, 0.5, ['lightwalls', 'discs-lite'], { laps: 3, wobble: 0.4, passPlace: 3, stages: 2, hazards: 4, hills: 6, hillCount: 3, bank: 0.08, bridges: 1, tunnels: 1, canyons: 1 }, 'championship', ['cycle:ember', 'arena:metropolis']),

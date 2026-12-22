@@ -36,7 +36,7 @@ export interface Fighter {
   x: number; y: number; z: number; px: number; py: number; pz: number;
   vx: number; vz: number; kx: number; kz: number; yaw: number; ax: number; ay: number; az: number;
   platform: number; hp: number; maxHp: number; shield: number; maxShield: number; shieldUp: boolean; shieldT: number; shieldLock: number; shieldRest: number;
-  stagger: number; dodgeT: number; dodgeCd: number; ddx: number; ddz: number; jumpT: number; invuln: number;
+  vault?: boolean; stagger: number; dodgeT: number; dodgeCd: number; ddx: number; ddz: number; jumpT: number; invuln: number;
   hop: { to: number; t: number; dur: number; sx: number; sy: number; sz: number; ox: number; oz: number } | null;
   alive: boolean; falling: boolean; fallT: number; spawnT: number; /** seconds until the shield can be raised again after a throw */ guardLock: number;
   winding: boolean; wind: number; throwCd: number; lastThrowHeld: boolean;
@@ -92,6 +92,25 @@ export class DiscSim {
   /** Free-roam floor: both sides walk one shared floor (see arena.ts roamArena). */ roam = false;
   get district() { return this.cfg.arena.districts?.[this.wave]; }
   approaching = false;
+  sweepAge = 0;
+  private sweepHit = false;
+  get sweepZ() {
+    const d=this.district;
+    if (!d || this.approaching || d.zone!=='transit' || this.sweepAge<3) return null;
+    return d.z - 13 + Math.max(0,this.sweepAge-4.5)*12;
+  }
+  private stepSweep(dt:number) {
+    if (this.district?.zone!=='transit' || this.approaching) return;
+    this.sweepAge+=dt;
+    if (this.sweepAge>=7) { this.sweepAge=0; this.sweepHit=false; }
+    const z=this.sweepZ;
+    if (z===null || this.sweepAge<4.5 || this.sweepHit) return;
+    const p=this.player;
+    if (Math.abs(p.z-z)<.55 && Math.abs(p.x)<8 && p.y<.58) {
+      this.sweepHit=true;
+      this.damage(p,12,0,5,'sweep');
+    }
+  }
   private nextId = 1; private ambientInterfere = 0;
   player!: Fighter;
 
@@ -193,6 +212,7 @@ export class DiscSim {
     }
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     this.stepArena(dt);
+    this.stepSweep(dt);
     for (const a of this.amps) { a.x = a.bx + Math.sin(this.time * 0.42 + a.phase) * a.sway; a.flash = Math.max(0, a.flash - dt); }
     this.stepNodes(dt); if (this.core) { this.core.rot += this.core.spin * dt; this.core.flash = Math.max(0, this.core.flash - dt); }
     for (const f of this.fighters) {
@@ -218,7 +238,7 @@ export class DiscSim {
     const district = this.district;
     if (district && this.approaching) {
       if (this.player.z <= district.z + CONTACT) {
-        this.approaching = false;
+        this.approaching = false; this.sweepAge=0; this.sweepHit=false;
         this.spawnWave(this.wave);
         for (const a of this.amps) a.z = district.z + 5;
       }
@@ -322,7 +342,7 @@ export class DiscSim {
     const stunned = f.stagger > 0;
     // carried by platform
     f.x += p.dx; f.z += p.dz; f.y = p.y;
-    if (f.jumpT > 0) { f.jumpT -= dt; f.y = p.y + Math.sin(Math.PI * clamp(1 - f.jumpT / 0.55, 0, 1)) * 1.55; }
+    if (f.jumpT > 0) { f.jumpT -= dt; if (f.jumpT<=0) f.vault=false; f.y = p.y + Math.sin(Math.PI * clamp(1 - f.jumpT / 0.55, 0, 1)) * 1.55; }
 
     // jump / hop / dodge
     const ml = Math.hypot(it.mx, it.mz);
@@ -334,24 +354,35 @@ export class DiscSim {
     }
     if (!stunned && it.dodge && f.dodgeCd <= 0 && f.dodgeT <= 0) {
       let dx = it.mx, dz = it.mz; if (ml < 0.3) { dx = -f.ax; dz = -f.az; }
-      const l = Math.hypot(dx, dz) || 1; f.ddx = dx / l; f.ddz = dz / l; f.dodgeT = 0.24; f.dodgeCd = 0.85; f.invuln = Math.max(f.invuln, 0.2);
+      const l = Math.hypot(dx, dz) || 1; f.ddx = dx / l; f.ddz = dz / l; f.dodgeT = 0.24; f.dodgeCd = 0.85;
+      if (this.roam && f.jumpT<=0) { f.jumpT=.55; f.vault=true; }
+      f.invuln = Math.max(f.invuln, 0.2);
       this.events.push({ type: 'dodge', id: f.id });
     }
     // movement: acceleration-smoothed
     let speed = f.arch.speed * (f.shieldUp ? 0.55 : 1) * (f.winding ? 0.8 : 1);
     let tvx = stunned ? 0 : it.mx * speed, tvz = stunned ? 0 : it.mz * speed;
-    if (f.dodgeT > 0) { f.dodgeT -= dt; tvx = f.ddx * 17; tvz = f.ddz * 17; f.vx = tvx; f.vz = tvz; }
+    if (f.dodgeT > 0) {
+      f.dodgeT = Math.max(0, f.dodgeT - dt);
+      // A tap from the centre should leave braking room on a 4.6 m deck.
+      const dash = f.isPlayer && !this.roam ? 12 : 17;
+      const velocity = f.dodgeT > 0 ? dash : dash * .32;
+      tvx = f.vx = f.ddx * velocity;
+      tvz = f.vz = f.ddz * velocity;
+    }
     const acc = 46 * dt;
     f.vx += clamp(tvx - f.vx, -acc, acc); f.vz += clamp(tvz - f.vz, -acc, acc);
     f.moving = Math.hypot(f.vx, f.vz);
     f.x += (f.vx + f.kx) * dt; f.z += (f.vz + f.kz) * dt;
     const kd = Math.exp(-7 * dt); f.kx *= kd; f.kz *= kd;
-    // keep on platform (walking never falls; knockback can)
+    // Exposed decks have no invisible rail. Streets retain their perimeter.
     const ox = f.x - p.x, oz = f.z - p.z, od = Math.hypot(ox, oz), lim = p.r - FIGHTER_R;
     const knocked = Math.hypot(f.kx, f.kz) > 2.2;
-    if (od > lim) {
-      if (knocked && od > p.r + 0.15 && !f.arch.boss) { this.startFall(f, 'knock'); return; }
-      if (!knocked || f.arch.boss) { f.x = p.x + (ox / od) * lim; f.z = p.z + (oz / od) * lim; }
+    if (f.isPlayer && !this.roam) {
+      if (od > p.r) { this.startFall(f, knocked ? 'knock' : 'edge'); return; }
+    } else if (od > lim) {
+      if (!this.roam && knocked && od > p.r + 0.15 && !f.arch.boss) { this.startFall(f, 'knock'); return; }
+      if (this.roam || !knocked || f.arch.boss) { f.x = p.x + (ox / od) * lim; f.z = p.z + (oz / od) * lim; }
     }
     // maze pillars are solid to bodies: push a fighter out of any pillar it walks into (circle against the pillar's box)
     for (const b of this.barriers) {
@@ -467,7 +498,8 @@ export class DiscSim {
   }
 
   private startFall(f: Fighter, cause: string) {
-    if (f.falling) return; f.falling = true; f.fallT = 0; f.hop = null; f.winding = false; f.shieldUp = false;
+    if (f.falling) return;
+    f.vault=false; f.jumpT = f.dodgeT = 0; f.falling = true; f.fallT = 0; f.hop = null; f.winding = false; f.shieldUp = false;
     this.events.push({ type: 'fall', id: f.id, cause });
   }
   private resolveFall(f: Fighter) {
@@ -491,6 +523,9 @@ export class DiscSim {
     if (!d) return;
     const speed = (f.arch.throwSpeed * (0.82 + 0.3 * charge)) * power * (f.isPlayer ? 1 + (this.rally - 1) * 0.6 : this.cfg.discSpeedMul);
     const a = this.cfg.arena;
+    // Discs are reused. A rival who reacted to one flight can read its next throw.
+    if (f.isPlayer) for (const rival of this.fighters) if (rival.ai)
+      for (let b=0;b<=MAX_BOUNCES;b++) rival.ai.seen.delete(d.id*100+b);
     d.state = 'flying'; d.team = f.team; d.parried = false; d.amped = false; d.bounces = 0; d.age = 0; d.hit.clear();
     d.x = f.x + f.ax * 0.75; d.y = clamp(f.y + 1.4 + f.ay * 0.3, a.floor + 0.5, a.ceiling - 0.5); d.z = f.z + f.az * 0.75;
     if (it && it.ox !== undefined) { const rx = it.ox - f.x, ry = it.oy! - (f.y + 1.3), rz = it.oz! - f.z, rl = Math.hypot(rx, ry, rz), k = rl > 1.3 ? 1.3 / rl : 1; d.x = f.x + rx * k; d.y = clamp(f.y + 1.3 + ry * k, a.floor + 0.5, a.ceiling - 0.5); d.z = f.z + rz * k; }
@@ -869,7 +904,8 @@ export class DiscSim {
         this.damage(target,18,0,0,'disc');
       } else this.player.shield=Math.min(this.player.maxShield,this.player.shield+16);
     }
-    this.damage(f, dmg, dx * 6.5, dz * 6.5, 'disc');
+    const impulse = this.roam ? 6.5 : d.amped ? 16 : d.bounces ? 13 : 10;
+    this.damage(f, dmg, dx * impulse, dz * impulse, 'disc');
     if (!d.rail) d.state = 'returning';
   }
 

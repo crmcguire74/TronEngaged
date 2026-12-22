@@ -27,6 +27,7 @@ export interface BarrierDef {
   lift?: { phase: number; speed: number };
 }
 export interface District {
+  zone: 'hangar' | 'market' | 'transit';
   name: string;
   z: number;
   gate: number;
@@ -145,10 +146,18 @@ function roamArena(spec: ArenaSpec, rng: Rng): ArenaDef {
     const z = start - i * BLOCK, side = i % 2 ? -direction : direction;
     const fork = side * rng.range(1, 4);
     const gate = block('gate', 0, z - 15, STREET_HALF, .32, 6);
-    districts.push({ z, gate, name: DISTRICT_NAMES[(i + first) % DISTRICT_NAMES.length], fork });
+    const zone = (['hangar','market','transit'] as const)[(first+i)%3];
+    districts.push({ z, gate, zone, name: DISTRICT_NAMES[(i + first) % DISTRICT_NAMES.length], fork });
     // Offset storefronts leave a sight line through the middle and a flank on each side.
     for (const s of [-1, 1]) {
-      block('cover', s * rng.range(9, 12), z + side * s * 6, 2.1, 1.6, rng.range(2.6, 5));
+      const offset = rng.range(9, 12), height = rng.range(2.6, 5);
+      if (zone==='market') {
+        // Low counters leave enough room to vault across either aisle.
+        block('cover',s*7,z+side*s*5,3,.48,.88);
+        block('cover',s*13,z-side*s*5,1.6,2.8,height);
+      } else if (zone==='transit') {
+        block('cover',s*offset,z,1.05,4.2,3.8);
+      } else block('cover',s*(offset+2),z+side*s*6,2.1,1.6,height);
       block('tower', s * (STREET_HALF + 5), z, 5, BLOCK / 2, 20);
     }
     if (i < count - 1) {

@@ -350,7 +350,9 @@ export class CombatSession extends BaseSession {
     }
     this.lines.update(px, 0, pz, yaw, P.speed, t, this.phase === 'play' && !engine.reducedMotion && !this.xr ? clamp((sp01 - 0.55) * 2.2, 0, 1) : 0);
     // coaching: goal first, then the one control that matters, until the player has used it
-    if (this.phase === 'play' && sim.time < 1.45 && P.alive && !P.boosting && this.early) {
+    if (this.phase === 'play' && this.early && P.alive && !this.turned && sim.time < 5) {
+      hud.coach(ctl(dev,'A / D','LEFT STICK ◄ ►','FLICK STICK ◄ ►') + ' · TURN 90° · AVOID YOUR OWN TRAIL');
+    } else if (this.phase === 'play' && sim.fields.length && sim.time < 1.45 && P.alive && !P.boosting && this.early) {
       hud.coach(ctl(dev,'SHIFT','A',xr.labels.surge) + ' · BOOST THROUGH PINK TO FIRE A PULSE');
     } else if (this.phase === 'play' && sim.relays.length && P.alive) {
       const turn = ctl(dev, 'A / D TURN', 'STICK ◄ ► TURN', 'FLICK STICK ◄ ► TURN');

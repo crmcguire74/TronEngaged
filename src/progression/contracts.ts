@@ -22,7 +22,7 @@ export function contract(t: TierDefinition) {
     return goal('maxCombo', 'Hit streak', 2 + band);
   }
   if (t.mode === 'cycle-combat') {
-    if (t.modifiers.includes('relay') || t.id % 5 === 0) return goal('breaches', 'Boost cuts', 1 + band);
+    if (t.modifiers.includes('relay') || (t.id > 5 && t.id % 5 === 0)) return goal('breaches', 'Boost cuts', 1 + band);
     if (t.id % 3 === 1) return goal('nearMisses', 'Close calls', 1 + band);
     if (t.id % 3 === 0) return goal('trapKills', 'Wall traps', Math.min(1 + band, t.enemies.reduce((n, e) => n + e.count, 0)));
     return goal('grindMeters', 'Wall ride · m', 10 + Math.round(40 * level));

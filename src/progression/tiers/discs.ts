@@ -8,9 +8,9 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
   n++;
   if ([1, 2, 3, 7, 12, 16, 21, 31, 39, 43, 48, 57, 67, 79].includes(n) && !modifiers.includes('amp')) {
     modifiers.push('pulse-ring');
-    brief += ' Thread the moving gold ring for extra damage and 18 shield.';
+    brief += ' Throw through gold for +30% speed, +60% damage and up to 18 shield.';
   }
-  if (modifiers.includes('roam')) brief = 'Follow the cyan street markings. Clear each patrol to open the next district. ' + brief;
+  if (modifiers.includes('roam')) brief = 'Follow cyan arrows. Dodge to vault low counters. Jump red rail sweeps or flank them. ' + brief;
   if ([11,16,19,24,29,33,40,41].includes(n)) {
     const i=enemies.findIndex(e => e.type==='sentinel' || e.type==='striker');
     if(i>=0) {
@@ -102,7 +102,7 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   tier('The Architect', 'It rebuilds the arena around you. Each phase changes the topology.', [e('boss-architect', 1, 0.7)], ['cover'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', maxAttackers: 2, shiftCapable: 1, collapseLater: 1 }, { boss: 'boss-architect', unlocks: ['arena:fractured-lattice', 'trail:jade'] }),
 
   tier('Corrupted Grid', 'Volatile nodes and energy surges. Hazards hurt everyone. Rally is live: every parry and hit makes your throws faster and harder, up to 1.6×. Take a hit and it resets.', [e('striker', 2, 0.72), e('hunter', 1, 0.7)], ['energy-surge', 'volatile', 'rally'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', volatile: 3, maxAttackers: 2 }),
-  tier('Discipline', 'Two discs, less shield. Every throw must count. Three amplifier rings: make each disc count double.', [e('guardian', 1, 0.75), e('striker', 2, 0.72)], ['amp', 'amp-3', 'discipline', 'cover'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', maxAttackers: 2, playerDiscs: 2, shieldMul: 0.7 }),
+  tier('Discipline', 'Two discs, less shield. Every throw must count. Three amplifier rings: throw through gold for +30% speed and +60% damage.', [e('guardian', 1, 0.75), e('striker', 2, 0.72)], ['amp', 'amp-3', 'discipline', 'cover'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', maxAttackers: 2, playerDiscs: 2, shieldMul: 0.7 }),
   tier('Siege', 'Four coordinated opponents led by a Commander. A shielded core hangs behind their line: six hits through the turning gap in its shield derez the whole rival side. A techno maze: solid pillars on both decks, and rivals take cover between throws. Flush them out with bank shots or move to a new angle.', [e('commander', 1, 0.75), e('guardian', 1, 0.72), e('striker', 1, 0.75), e('ricochet', 1, 0.75)], ['crossfire', 'cover', 'core', 'maze'], { playerPlatforms: 3, enemyPlatforms: 5, heights: 'steps', maxAttackers: 3 }),
   tier('Chain Reaction', 'Hit the volatile nodes when rivals pass them to trigger a blast.', [e('sentinel', 2, 0.75), e('striker', 2, 0.75)], ['volatile', 'roam'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'flat', volatile: 4, barriers: 3, maxAttackers: 3 }),
   tier('The Overseer', 'Four phases: escorts, interference, a shifting arena, then a last stand.', [e('boss-overseer', 1, 0.8)], ['cover'], { playerPlatforms: 3, enemyPlatforms: 5, heights: 'steps', maxAttackers: 3, shiftCapable: 1 }, { boss: 'boss-overseer', unlocks: ['arena:corruption-zone', 'skin:crimson'] }),

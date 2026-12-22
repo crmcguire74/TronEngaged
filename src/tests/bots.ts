@@ -15,14 +15,14 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
     let tgt = null as any, bd = 1e9;
     for (const f of sim.fighters) if (f.team === 1 && f.alive && f.spawnT <= 0) { const d = Math.hypot(f.x - P.x, f.z - P.z) + (f.shieldUp ? 15 : 0); if (d < bd) { bd = d; tgt = f; } }
     if (tgt) {
-      const tt = bd / 26; let tx = tgt.x + tgt.vx * tt * 0.8, ty = tgt.y + 1.1, tz = tgt.z + tgt.vz * tt * 0.8;
+      const tt = Math.min(.55, Math.hypot(tgt.x-P.x,tgt.z-P.z) / 32); let tx = tgt.x + tgt.vx * tt * 0.8, ty = tgt.y + 1.1, tz = tgt.z + tgt.vz * tt * 0.8;
       const ox = P.x, oy = P.y + 1.4, oz = P.z;
-      if (sim.blocked(ox, oy, oz, tx, ty, tz) || tgt.arch.shieldUse > 0.8) { const b = planBank(sim, ox, oy, oz, tx, ty, tz); if (b) { tx = b.x; ty = b.y; tz = b.z; } }
+      if (sim.blocked(ox, oy, oz, tx, ty, tz) || tgt.shieldUp) { const b = planBank(sim, ox, oy, oz, tx, ty, tz); if (b) { tx = b.x; ty = b.y; tz = b.z; } }
       const l = Math.hypot(tx - ox, ty - oy, tz - oz) || 1; it.ax = (tx - ox) / l; it.ay = (ty - oy) / l; it.az = (tz - oz) / l;
     }
     // throw cadence
     gap -= DT;
-    if (it.throwHeld) { hold += DT; if (hold > 0.3) { it.throwHeld = false; gap = 0.5 / skill; } }
+    if (it.throwHeld) { hold += DT; if (hold > 0.21) { it.throwHeld = false; gap = 0.36 / skill; } }
     else if (gap <= 0 && tgt && sim.heldDiscs(P) > 0 && P.stagger <= 0) { it.throwHeld = true; hold = 0; }
     // defend
     shieldT -= DT; let threat = false;
@@ -40,6 +40,12 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
       it.ax = 0; it.ay = 0; it.az = -1;
     }
     const p = sim.platforms[P.platform];
+    // Leave braking room and steer back toward the centre on exposed decks.
+    if (p && !sim.roam && !P.hop) {
+      if (Math.abs(P.x-p.x)>p.r*.53) { sd=Math.sign(p.x-P.x); strafe=.6; it.mx=sd; }
+      it.mz=Math.max(-.6,Math.min(.6,p.z-P.z));
+    }
+    if (sim.sweepZ!==null && P.z-sim.sweepZ<3 && P.z>sim.sweepZ && sim.sweepAge>=4.5) it.jump=true;
     if (p && p.surgeArmed && p.surge < 0.25) it.jump = true;
     if (p && p.state === 'warn') { it.jump = true; it.mx = sd; }
     if (sim.heldDiscs(P) === 0 && sim.discs.some((d) => d.owner === P.id && d.state === 'flying' && d.age > 1.4)) it.recall = true;

@@ -71,3 +71,31 @@ test('patrols require travel, keep the route closed until cleared, and never rep
   expect(sim.enemiesAlive()).toBe(1);
   expect(sim.fighters[2].z).toBeLessThan(sim.player.z);
 });
+
+function street(zone:'market'|'transit') {
+  const sim=routes.map(t=>new DiscSim(buildDiscConfig(t,'standard'))).find(s=>s.district?.zone===zone)!;
+  sim.player.z=sim.district!.z+10;
+  sim.step(DT,emptyIntent());
+  return sim;
+}
+
+test('a street dodge clears a market counter and returns to the ground',()=>{
+  const sim=street('market'), p=sim.player;
+  const b=sim.barriers.find(b=>b.def.street==='cover' && b.def.hy<.5)!;
+  p.x=b.x; p.z=b.z+2;
+  for(let i=0;i<80;i++) sim.step(DT,{...emptyIntent(),mz:-1,dodge:i===0});
+  expect(p.z).toBeLessThan(b.z-1);
+  expect(p.y).toBeCloseTo(0);
+  expect(p.vault).toBe(false);
+});
+
+test('rail sweep hits once in the centre and leaves side lanes and aerial dodges safe',()=>{
+  for(const kind of ['centre','flank','jump']){
+    const sim=street('transit'),p=sim.player,hp=p.hp;
+    sim.sweepAge=5.3;
+    p.z=sim.district!.z;
+    p.x=kind==='flank'?8.5:0;
+    for(let i=0;i<60;i++) sim.step(DT,{...emptyIntent(),jump:kind==='jump'&&i===0});
+    expect(hp-p.hp).toBe(kind==='centre'?12:0);
+  }
+});

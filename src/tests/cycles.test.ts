@@ -255,8 +255,15 @@ describe('combat arrows, decks and discs', () => {
   });
 });
 
-it('can win the first relay by riding the route, scoring each beacon only once', () => {
-  const sim = new CombatSim(buildCombatConfig(COMBAT_TIERS[0], 'standard'));
+it('introduces a duel, a pair, then cover before moving hazards',()=>{
+  const rounds=COMBAT_TIERS.slice(0,4).map(t=>new CombatSim(buildCombatConfig(t,'standard')));
+  expect(rounds.map(s=>s.aliveRivals())).toEqual([1,2,2,3]);
+  expect(rounds.slice(0,3).map(s=>s.obstacles.length)).toEqual([0,0,2]);
+  for(const s of rounds.slice(0,3)) expect([...s.fields,...s.shutters,...s.relays]).toHaveLength(0);
+});
+
+it('can win a three-beacon relay by riding the route, scoring each beacon only once', () => {
+  const sim = new CombatSim({...buildCombatConfig(COMBAT_TIERS[1], 'standard'), modifiers:['relay']});
   expect(sim.aliveRivals()).toBe(2);
   expect(sim.relays).toHaveLength(3);
   const p = sim.player;

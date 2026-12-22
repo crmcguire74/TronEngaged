@@ -20,7 +20,7 @@ import { tuneEmissive } from '../../engine/assets';
 import { Crowd, edgeBlock, gridFloor, hardlight, lights, venueFor, arenaSky, theme, type Theme } from '../../engine/env';
 import { Ribbon } from '../../engine/vfx';
 import { Ambient } from '../../engine/ambient';
-import { Drones } from '../../engine/patrol';
+import { Drones, Patrol } from '../../engine/patrol';
 import { angleLerp, clamp, damp, lerp, smooth, wrapAngle } from '../../engine/math';
 import { buildDiscConfig } from '../../progression/build';
 import { discFinalScore } from '../../progression/scoring';
@@ -176,13 +176,18 @@ interface PlatView { sign?: THREE.Sprite; klaxon?: number; root: THREE.Group; ri
 
 export class DiscSession extends BaseSession {
   readonly mode = 'discs' as const; sim: DiscSim; private th: Theme; private intent = emptyIntent();
-  private fv = new Map<number, FighterView>(); private dv = new Map<number, DiscView>(); private pv: PlatView[] = []; private bv: THREE.Object3D[] = []; private av: { g: THREE.Group; fill: THREE.MeshBasicMaterial; mast: THREE.Mesh }[] = []; private ampSeen = false;
+  private fv = new Map<number, FighterView>(); private dv = new Map<number, DiscView>(); private pv: PlatView[] = []; private bv: THREE.Object3D[] = []; private av: { label: THREE.Sprite; g: THREE.Group; fill: THREE.MeshBasicMaterial; mast: THREE.Mesh }[] = []; private ampSeen = false;
   private yaw = Math.PI; private pitch = -0.027; private crowd?: Crowd; private drones?: Drones; private look = new THREE.Vector3(); private sky: THREE.Mesh; private floor: THREE.Mesh; private wallMats: THREE.ShaderMaterial[] = []; private timed: THREE.ShaderMaterial[] = [];
   private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private camPos = new THREE.Vector3(); private camLook = new THREE.Vector3();
   private hopFade = false; private offset = new THREE.Vector3(); private recentred = false; private vrDisc: THREE.Object3D | null = null; private introDone = false; private bossName = ''; private totalEnemies: number; private interfere = false; private lastHp: number; private early: boolean; private threw = false; private shielded = false; private drawT = 9; private called = false; private eye = new THREE.Vector3(); private arrows: THREE.Mesh[] = []; private slowT = 0; private slowDur = 1; private slowMin = 1; private tickAt = 0;
 
+  private hangar?: Patrol;
+  private contactTime = 0;
+  private edgeAlert = false;
+  private sweep?: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
+  private spin = new THREE.Quaternion();
   private drawSiege?: ReturnType<typeof siegeView>;
-  static assets(tier: TierDefinition, skin: string): string[] { return ['char:' + skin, 'char:ivory', 'char:crimson', 'lodchar:ivory', 'lodchar:crimson', 'disc:azure', 'disc:ivory', 'disc:crimson', 'disc:identity', 'sword', 'hands', 'drone']; }
+  static assets(tier: TierDefinition, skin: string): string[] { return ['char:' + skin, 'char:ivory', 'char:crimson', 'lodchar:ivory', 'lodchar:crimson', 'disc:azure', 'disc:ivory', 'disc:crimson', 'disc:identity', 'sword', 'hands', 'drone', ...(tier.modifiers.includes('roam') ? ['craft'] : [])]; }
 
   constructor(ctx: Ctx, tier: TierDefinition, diff: DifficultyId, seedSalt = 0) {
     super(ctx, tier, diff);
@@ -204,6 +209,13 @@ export class DiscSession extends BaseSession {
     if (A.districts) {
       this.floor = gridFloor(A.radius * 2.5, th, 4, { sky: this.sky, fade: 135, glow: .25 });
       W.add(this.floor, cityStreet(A, this.sim.cfg.seed, this.bv, this.timed));
+      if (A.districts.some(d=>d.zone==='hangar') && !eng.reducedMotion && ctx.settings.quality!=='low') {
+        this.hangar=new Patrol(ctx.assets,{cx:0,cz:0,radius:12,height:8,floorY:0,count:1,color:ION,scale:1.25});
+        W.add(this.hangar.group);
+      }
+      this.sweep = new THREE.Mesh(new THREE.BoxGeometry(16,.09,.14), new THREE.MeshBasicMaterial({color:0xff3815}));
+      this.sweep.visible=false;
+      W.add(this.sweep);
       const streetFloor = this.floor.material as THREE.ShaderMaterial;
       streetFloor.uniforms.uMix = { value: .27 };
       this.timed.push(streetFloor);
@@ -333,7 +345,18 @@ export class DiscSession extends BaseSession {
     for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(cg, gold); m.rotation.z = (i / 6) * Math.PI * 2; g.add(m); }
     // a slim mast down to the floor so the ring is anchored in space, not floating trivia
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6), dim);
-    this.world.add(mergeStatic(g), mast); this.av.push({ g, fill: fill.material as THREE.MeshBasicMaterial, mast });
+    const sheet=document.createElement('canvas');
+    sheet.width=512; sheet.height=80;
+    const c=sheet.getContext('2d')!;
+    c.fillStyle='#100e08'; c.fillRect(0,0,512,80);
+    c.fillStyle='#ffc347'; c.fillRect(0,74,512,6);
+    c.font='bold 34px monospace'; c.textAlign='center';
+    c.fillText('THROW THROUGH ×1.6 DMG',256,53);
+    const map=new THREE.CanvasTexture(sheet);
+    map.colorSpace=THREE.SRGBColorSpace;
+    const label=new THREE.Sprite(new THREE.SpriteMaterial({map,depthWrite:false}));
+    label.scale.set(3.25,.51,1);
+    this.world.add(mergeStatic(g), mast,label); this.av.push({ label, g, fill: fill.material as THREE.MeshBasicMaterial, mast });
   }
   private addBarrierView(i: number) {
     const b = this.sim.barriers[i], d = b.def; let obj: THREE.Object3D;
@@ -655,7 +678,7 @@ export class DiscSession extends BaseSession {
       case 'rebound': hud.toast('REBOUND · +10 SHIELD', 'good'); break;
       case 'evade': if (mine) hud.toast('EVADED', 'good'); break;
       case 'fall': audio.sfx('platformDown', pos); audio.sfx('scream', mine ? undefined : pos); if (mine) { hud.toast('FALLING', 'danger'); this.fallCam = 0.001; if (this.xr) engine.fadeTo(1, 1.4); xr.pulse('both', 0.8, 700); input.rumble(0.8, 0.6, 700); } break;
-      case 'respawn': if (mine) { this.fallCam = 0; engine.fadeTo(0, 2.5); } if (f) { vfx.motes(f.x, f.y, f.z, mine ? ION : f.arch.tint, 0.7, 2, 40); audio.sfx('spawn', pos); } if (mine) engine.derezTo(0, 2.2); break;
+      case 'respawn': if (mine) { hud.toast('FALL · −30 HEALTH','danger'); this.fallCam = 0; engine.fadeTo(0, 2.5); } if (f) { vfx.motes(f.x, f.y, f.z, mine ? ION : f.arch.tint, 0.7, 2, 40); audio.sfx('spawn', pos); } if (mine) engine.derezTo(0, 2.2); break;
       case 'shatter': {
         // the blow lands first: a white flash and a held beat. The body overloads and bursts a moment later (see the fighter view).
         vfx.sparks(e.x, e.y + 1.1, e.z, 0xffffff, 40, 13, 0.3); vfx.flash(e.x, e.y + 1.2, e.z, e.player ? ION : e.tint, 36); engine.addShake(e.boss ? 0.9 : e.player ? 0.8 : 0.4);
@@ -709,6 +732,7 @@ export class DiscSession extends BaseSession {
       case 'coreDown': { const cv = this.coreV; if (cv) { vfx.derez(e.x, e.y - 2, e.z, this.th.accent2, { height: 4, count: 500, power: 12, big: true }); this.world.remove(cv.root); this.coreV = null; } hud.banner('CORE BREACHED', 'The rival side is wired to it', 2200); audio.sfx('explosion'); audio.cheer(1.4); engine.addShake(0.8); break; }
       case 'beamCut': vfx.sparks(e.x, e.y, e.z, 0xff2a14, 26, 7, 0.4); audio.sfx('shieldBreak'); hud.toast('CUT BY A BEAM — HOP OR DODGE ACROSS IT', 'danger'); if (!this.seenCut) { this.seenCut = true; audio.say('Beam contact.'); } break;
       case 'contact':
+        this.contactTime=this.sim.time;
         hud.toast(e.name.toUpperCase() + ' · PATROL DETECTED', 'danger');
         xr.pulse('both', .22, 70); break;
       case 'streetOpen':
@@ -734,7 +758,7 @@ export class DiscSession extends BaseSession {
       case 'shift': audio.sfx('shift'); hud.toast('ARENA RECONFIGURING', 'warn'); break;
       case 'barrierBreak': { audio.sfx(e.volatile ? 'explosion' : 'shieldBreak', e); vfx.shatter(e.x, e.y, e.z, e.volatile ? 0xff5533 : 0xffb62e, 40, 0.5); break; }
       case 'barrierAdd': this.addBarrierView(e.index); break;
-      case 'amp': audio.sfx('boost', e, 1.2); vfx.ring(e.x, e.y, e.z, AMP, 0.6, 2.4, 0.35, { x: 0, y: 0, z: 1 }); vfx.sparks(e.x, e.y, e.z, AMP, 26, 9, 0.4); if (e.team === 0) { xr.pulse(xr.dominant, 0.4, 40); if (this.sim.cfg.modifiers.includes('pulse-ring')) hud.toast('AMPLIFIED · SHIELD RECHARGE', 'good'); else if (!this.ampSeen) { this.ampSeen = true; hud.toast('AMPLIFIED — FASTER, HARDER HIT', 'score'); } } else hud.toast('RIVAL DISC AMPLIFIED', 'danger'); break;
+      case 'amp': audio.sfx('boost', e, 1.2); vfx.ring(e.x, e.y, e.z, AMP, 0.6, 2.4, 0.35, { x: 0, y: 0, z: 1 }); vfx.sparks(e.x, e.y, e.z, AMP, 26, 9, 0.4); if (e.team === 0) { xr.pulse(xr.dominant, 0.4, 40); this.ampSeen=true; hud.toast(this.sim.cfg.modifiers.includes('pulse-ring') ? '×1.6 DAMAGE · SHIELD RECHARGE' : '+30% SPEED · +60% DAMAGE','score'); } else hud.toast('RIVAL DISC AMPLIFIED', 'danger'); break;
       case 'explosion': vfx.ring(e.x, e.y, e.z, 0xff8844, 0.5, e.r, 0.5); vfx.sparks(e.x, e.y, e.z, 0xffaa55, 90, 16, 0.9); vfx.flash(e.x, e.y, e.z, 0xff8844, 60); engine.addShake(0.8); break;
     }
   }
@@ -752,6 +776,29 @@ export class DiscSession extends BaseSession {
     for (const m of this.timed) { m.uniforms.uTime.value = t; if (m.uniforms.uFlash) m.uniforms.uFlash.value *= Math.exp(-6 * dt); }
     if (this.slowT > 0) { this.slowT -= dt; const k = clamp(1 - this.slowT / this.slowDur, 0, 1); this.timeScale = this.slowT <= 0 ? 1 : lerp(this.slowMin, 1, smooth(clamp((k - 0.45) / 0.55, 0, 1))); if (this.slowT <= 0) this.slowMin = 1; }
     this.crowd?.update(dt, t); this.drones?.orbit(dt, 0, 4, 0, sim.cfg.arena.radius + 3.5, this.look.set(P.x, P.y + 1.2, P.z)); vfx.update(dt); if (!this.xr && this.vrDisc) this.vrDisc.visible = false;
+    const home=sim.platforms[P.platform];
+    const atEdge=!sim.roam && !P.hop && !P.falling && home.r-Math.hypot(P.x-home.x,P.z-home.z)<2.1;
+    if (this.hangar) {
+      const d=sim.district;
+      this.hangar.group.visible=d?.zone==='hangar';
+      if (d && this.hangar.group.visible) {
+        this.hangar.group.position.z=d.z;
+        this.hangar.update(dt);
+      }
+    }
+    if (atEdge && !this.edgeAlert && this.phase==='play') {
+      xr.pulse('both',.18,70);
+      this.ctx.input.rumble(.14,.14,70);
+    }
+    this.edgeAlert=atEdge;
+    if (this.sweep) {
+      const z=sim.sweepZ;
+      this.sweep.visible=z!==null;
+      if(z!==null) {
+        this.sweep.position.set(0,.43,z);
+        this.sweep.material.color.setHex(sim.sweepAge<4.5 ? 0xffac24 : 0xff230a).multiplyScalar(2.4);
+      }
+    }
     // platforms
     if (!sim.roam) sim.platforms.forEach((p, i) => {
       const v = this.pv[i]; v.sink = damp(v.sink, p.state === 'down' ? 1 : 0, 5, dt);
@@ -765,13 +812,18 @@ export class DiscSession extends BaseSession {
       if (warn && !v.sign) { v.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: hazardSign(), transparent: true, depthWrite: false, depthTest: false })); v.sign.scale.set(2.4, 2.4, 1); v.sign.renderOrder = 30; v.root.add(v.sign); }
       if (v.sign) { v.sign.visible = warn; if (warn) { v.sign.position.y = 3.4 + 0.25 * Math.sin(t * 6); (v.sign.material as THREE.SpriteMaterial).opacity = 0.6 + 0.4 * Math.abs(Math.sin(t * 8)); if (i === P.platform && Math.floor(t * 2.5) !== v.klaxon) { v.klaxon = Math.floor(t * 2.5); this.ctx.audio.sfx('warn'); } } }
       v.ring.scale.setScalar(warn ? 1 + 0.03 * Math.sin(t * 28) : 1); rm.color.setHex(warn ? (Math.sin(t * 28) > 0 ? 0xffffff : 0xff3b30) : p.side === 0 ? (this.interfere ? 0xb77bff : ION) : this.th.accent2 === ION ? 0xff8a3c : this.th.accent2);
+      if (!warn && atEdge && i===P.platform) rm.color.setHex(0xff420e).multiplyScalar(2);
       const sm = v.surge.material as THREE.MeshBasicMaterial, target = i === this.hopTo && !P.hop && !P.falling;
       // deck wash: red and quickening = this platform is about to drop; yellow = a surge is charging; soft blue = your hop target
       if (warn) { sm.color.setHex(0xff2a2a); sm.opacity = 0.2 + 0.3 * Math.abs(Math.sin(t * 9)); } else if (p.surgeArmed) { sm.color.setHex(0xffe14a); sm.opacity = 0.18 + 0.3 * Math.abs(Math.sin(t * (10 + (1.5 - p.surge) * 14))); } else if (target) { sm.color.setHex(ION); sm.opacity = 0.1 + 0.07 * Math.sin(t * 5); } else sm.opacity = 0;
       v.surge.visible = sm.opacity > .001;
       (v.beam.material as THREE.MeshBasicMaterial).opacity = target ? 0.3 : 0.07; if (target) rm.color.setHex(0xffffff);
     });
-    sim.amps.forEach((a, i) => { const v = this.av[i]; if (!v) return; v.g.visible = v.mast.visible = !sim.approaching; v.g.position.set(a.x, a.y, a.z); v.g.rotation.z = t * 0.6 + i; const k = a.flash / 0.5; v.g.scale.setScalar(1 + 0.25 * k); v.fill.opacity = 0.07 + 0.04 * Math.sin(t * 3 + i) + 0.4 * k; const base = sim.cfg.arena.floor, h = a.y - 1.25 - base; v.mast.scale.y = Math.max(0.01, h); v.mast.position.set(a.x, base + h / 2, a.z); });
+    sim.amps.forEach((a, i) => {
+      const v = this.av[i]; if (!v) return;
+      v.label.visible = !sim.approaching && !this.ampSeen && this.phase==='play' && (sim.time<12 || sim.roam) && i===Math.floor(sim.amps.length/2);
+      v.label.position.set(a.x,a.y+1.94,a.z);
+      v.g.visible = v.mast.visible = !sim.approaching; v.g.position.set(a.x, a.y, a.z); v.g.rotation.z = t * 0.6 + i; const k = a.flash / 0.5; v.g.scale.setScalar(1 + 0.25 * k); v.fill.opacity = 0.07 + 0.04 * Math.sin(t * 3 + i) + 0.4 * k; const base = sim.cfg.arena.floor, h = a.y - 1.25 - base; v.mast.scale.y = Math.max(0.01, h); v.mast.position.set(a.x, base + h / 2, a.z); });
     sim.barriers.forEach((b, i) => { const o = this.bv[i]; if (!o) return; o.visible = b.alive; if (!b.alive) return; o.position.set(b.x, b.y, b.z); o.rotation.y = b.yaw; if (b.def.volatile) { o.rotation.x = t * 0.9; o.scale.setScalar(1 + 0.12 * Math.sin(t * 7)); } else if (!b.def.pillar) { const m = (o.children[0] as THREE.Mesh).material as THREE.ShaderMaterial; if (b.def.glass) m.uniforms.uTarget.value = sim.glassTarget(b); m.uniforms.uFlash.value = Math.max(m.uniforms.uFlash.value, b.flash > 0 ? 0.5 : 0); if (b.def.hp > 0) m.uniforms.uOpacity.value = 0.2 + 0.35 * (b.hp / b.def.hp); } });
     // fighters
     for (const f of sim.fighters) {
@@ -821,7 +873,18 @@ export class DiscSession extends BaseSession {
       // to throw or guard (hysteresis keeps a fighter from flicking between the two at walking pace)
       const travel = !f.winding && v.throwT <= 0 && !f.shieldUp && f.dodgeT <= 0 && f.moving > (v.travel ? 1.3 : 2), face = travel ? Math.atan2(f.vx, f.vz) : f.yaw; v.travel = travel;
       v.yaw = angleLerp(v.yaw ?? f.yaw, face, 1 - Math.exp(-(travel ? 10 : 14) * dt)); v.inst.root.rotation.y = v.yaw;
-      v.run = f.moving > (v.run ? 3 : 3.8); v.lean = damp(v.lean ?? 0, v.run && travel ? 0.09 : 0, 6, dt); v.inst.root.rotation.x = v.lean; v.inst.root.visible = !self; v.ring.visible = !self;
+      v.run = f.moving > (v.run ? 3 : 3.8); v.lean = damp(v.lean ?? 0, v.run && travel ? 0.09 : 0, 6, dt); v.inst.root.rotation.set(v.lean,v.yaw,0);
+      // Rotate around the hips in the direction of travel. Keep the camera and aim independent.
+      const body=v.inst.root;
+      body.position.set(0,0,0);
+      if (f.vault && !self && !engine.reducedMotion) {
+        const u=smooth(clamp((.55-f.jumpT)/.55,0,1));
+        this.spin.setFromAxisAngle(this.v.set(f.ddz,0,-f.ddx),2*Math.PI*u);
+        body.quaternion.premultiply(this.spin);
+        const pivot=.48*v.height;
+        body.position.set(0,-pivot,0).applyQuaternion(this.spin).y+=pivot;
+      }
+       v.inst.root.visible = !self; v.ring.visible = !self;
       if (f.spawnT > 0 && this.introDone && v.late) { v.reveal.value = f.y - 0.2 + (1 - f.spawnT / 1.4) * 2.8 * f.arch.scale; if (Math.random() < 0.6) vfx.motes(f.x, f.y, f.z, f.arch.tint, 0.6, 2, 2); } else if (this.introDone) v.reveal.value = 50;
       v.detail?.(engine.viewPos.distanceTo(v.root.position),engine.lodScale);
       // animation state from simulation state
@@ -945,6 +1008,11 @@ export class DiscSession extends BaseSession {
     const danger = sim.drones.length && sim.drones.find(o=>Math.hypot(P.x-o.tx,P.z-o.tz)<o.radius);
     const strike = danger && this.phase==='play' ? (danger.warden ? 'WARDEN · INTERCEPT TO STUN · ' : 'MOVE OR INTERCEPT · ')+(danger.start+danger.duration-sim.time).toFixed(1)+'s' : '';
     if (failing) hud.coach('THIS PLATFORM IS ABOUT TO DROP — ' + ctl(dev, 'MOVE TOWARD ANOTHER AND PRESS SPACE', 'PUSH TOWARD ANOTHER AND PRESS A', 'LOOK AT ANOTHER AND PRESS ' + xr.labels.jump));
+    else if (this.phase==='play' && atEdge) hud.coach('OPEN EDGE · MOVE BACK TOWARD THE CENTRE');
+    else if (this.phase==='play' && sim.sweepZ!==null && sim.sweepZ<P.z+.5 && Math.abs(P.x)<8)
+      hud.coach('RAIL SWEEP · '+ctl(dev,'SPACE','A',xr.labels.jump)+' TO JUMP OR MOVE TO THE SIDE');
+    else if (this.phase==='play' && sim.amps.length && !sim.approaching && !this.ampSeen && sim.time<7)
+      hud.coach('THROW THROUGH GOLD · +30% SPEED · +60% DAMAGE'+(sim.cfg.modifiers.includes('pulse-ring')?' · +18 SHIELD':''));
     else if (this.phase === 'play' && sim.drones.length) {
       hud.coach(strike ? null : 'CLEAR · SHOOT DRONE FOR RAIL');
     }
@@ -971,10 +1039,11 @@ export class DiscSession extends BaseSession {
           const dist = Math.hypot(rival.x - P.x, rival.z - P.z);
           if (dist < range) { nearest = rival; range = dist; }
         }
-        hud.coach(nearest ? `${nearest.arch.label.toUpperCase()} · ${bearing(nearest.x, nearest.z)} · ${Math.ceil(range)} M` : null);
+        if (sim.district.zone==='market' && sim.time-this.contactTime<3.5) hud.coach(ctl(dev,'SHIFT','B',xr.labels.dodge)+' · VAULT CYAN COUNTERS');
+        else hud.coach(nearest ? `${nearest.arch.label.toUpperCase()} · ${bearing(nearest.x, nearest.z)} · ${Math.ceil(range)} M` : null);
       }
     }
-    else if (this.phase === 'play' && sim.time < 4 && sim.cfg.modifiers.includes('pulse-ring')) hud.coach('THROW THROUGH GOLD · EXTRA DAMAGE + SHIELD RECHARGE');
+
     else if (this.phase === 'play' && this.early) hud.coach(sim.time < 4 ? (sim.fighters.some(f=>f.kind==='prism') ? 'PRISM · BANK A SHOT OR HIT TWICE' : 'HIT EVERY RIVAL · BANK SHOTS OFF WALLS') : !this.threw ? 'THROW:  ' + ctl(dev, 'aim with the MOUSE · hold and release LEFT CLICK', 'aim RIGHT STICK · hold and release RT', 'close your hand on the TRIGGER, swing or point at a rival, and let go') : !this.shielded && sim.time > 9 ? 'SHIELD:  ' + ctl(dev, 'hold RIGHT CLICK — raise it late to parry', 'hold LT — raise it late to parry', 'hold the other hand\'s TRIGGER — raise it late to parry') : (this.tier.id === 2 || this.tier.id === 4) && sim.time < 24 ? 'HOP PLATFORMS:  ' + ctl(dev, 'SPACE + a direction (the lit platform is where you will land)', 'A + a direction', 'look at a platform (it lights up) and press ' + xr.labels.jump) : null);
     else if (this.phase === 'play') hud.coach(null);
     // HUD model
