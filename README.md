@@ -32,6 +32,8 @@ The simulation for all of this lives in `src/games/discs/ordnance.ts`, `src/game
 `src/games/cycles/obstacles.ts`. The desktop image has a final colour grade (`src/engine/engine.ts`). That pass must
 not swap the composer's buffers; the comment there says why. VR skips the whole post chain.
 
+Settings, Data, **Reset progress** starts Disc Arena, all Cycles, Combat or Racing again, or clears everything.
+
 ### Launch and combat upgrades
 
 The concourse opens directly to campaign selection. Cyan marks Disc Arena and ember marks Light Cycles. Each card tracks clears across its campaign. Loading shows the event and asset progress on desktop and in WebXR. The browser's reduced motion preference disables the new entrance animations.

@@ -3,7 +3,8 @@ import { CAMPAIGN_SIZE, TRIALS } from '../progression/trials';
 import type { App } from './app';
 import type { Item, Screen } from '../ui/menu';
 import { ACTION_LABELS, keyLabel } from '../input/input';
-import { DEFAULT_BINDINGS, defaultSave } from '../persistence/store';
+import { DEFAULT_BINDINGS, type SaveData } from '../persistence/store';
+import { resetEverything, resetProgress, resetTrack } from '../progression/reset';
 import { DIFFICULTIES, DIFFICULTY_ORDER, type DifficultyId, type GameMode, type TierDefinition } from '../progression/types';
 import { abilities, withAbilities, ACHIEVEMENTS, COSMETICS, TRACKS, endlessUnlocked, isComplete, tierKey, unlockedCount, type TrackId } from '../progression/rewards';
 import { VEHICLES } from '../games/cycles/race';
@@ -195,8 +196,23 @@ export function settingsScreen(app: App, inGame = false): Screen {
     { kind: 'slider', label: 'Movement speed', get: () => st.vr.moveSpeed, set: (v) => { st.vr.moveSpeed = v; ap(); }, min: 0.5, max: 1.5, step: 0.1, fmt: pct },
     { kind: 'slider', label: 'Height offset', get: () => st.vr.height, set: (v) => { st.vr.height = v; ap(); }, min: -0.5, max: 0.5, step: 0.05, fmt: (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + ' m' },
     { kind: 'choice', label: 'VR cycle view', get: () => st.vr.cycleView, set: (v) => { st.vr.cycleView = v as any; ap(); }, options: [['auto', 'Auto (chase in combat)'], ['chase', 'Chase'], ['cockpit', 'Cockpit']] });
-  if (!inGame) items.push({ kind: 'title', label: 'Data' }, { kind: 'button', label: 'Classic intro sequence', action: () => app.replaySplash() }, { kind: 'button', label: 'Reset all progress', sub: 'Clears tiers, scores and unlocks on this device', action: () => app.menu.open(() => ({ id: 'reset', kicker: 'Data', title: 'Reset progress?', text: 'This permanently erases saved tiers, scores, unlocks and settings on this device.', items: [{ kind: 'button', label: 'Cancel', primary: true, action: () => app.menu.back() }, { kind: 'button', label: 'Erase everything', action: () => { app.store.data = defaultSave(); app.store.data.seenSplash = true; app.applySettings(); app.menu.reset(() => mainScreen(app)); } }] })) });
+  if (!inGame) items.push({ kind: 'title', label: 'Data' }, { kind: 'button', label: 'Classic intro sequence', action: () => app.replaySplash() }, { kind: 'button', label: 'Reset progress', sub: 'Start the Disc or Cycle tiers again, or clear everything on this device', action: () => app.menu.open(() => resetScreen(app)) });
   return { id: 'settings', kicker: 'Settings', title: 'System Configuration', items, dim: inGame };
+}
+
+/** 🧹 One choice per ladder, then everything. Each asks once more before it erases anything. */
+function resetScreen(app: App): Screen {
+  const s = app.store.data, cleared = (t: TrackId) => TRACKS[t].tiers.filter((x) => isComplete(s, x)).length;
+  const ask = (title: string, text: string, label: string, next: () => SaveData): (() => void) => () => app.menu.open(() => ({ id: 'reset-confirm', kicker: 'Reset progress', title, text: text + ' This cannot be undone.', items: [
+    { kind: 'button', label: 'Cancel', primary: true, action: () => app.menu.back() },
+    { kind: 'button', label, action: () => { app.store.data = next(); app.applySettings(); void app.store.flush(); app.menu.reset(() => mainScreen(app)); } }] }));
+  const ladder = (track: TrackId, label: string): Item => ({ kind: 'button', label: `Reset ${label}`, sub: `${cleared(track)} of ${TRACKS[track].tiers.length} tiers cleared`,
+    action: ask(`Reset ${label}?`, `${label} goes back to its first tier. Its clears, stars, scores, Endless bests and tier rewards are erased. Everything else stays.`, `Erase ${label} progress`, () => resetTrack(app.store.data, track)) });
+  return { id: 'reset', kicker: 'Data', title: 'Reset progress', text: 'Progress is stored on this device only.', items: [
+    ladder('discs', 'Disc Arena'), ladder('cycles', 'all Cycles'), ladder('combat', 'Cycle Combat'), ladder('race', 'Cycle Racing'),
+    { kind: 'title', label: 'Everything' },
+    { kind: 'button', label: 'Clear all progress', sub: 'Every tier, score, reward and achievement. Settings stay.', action: ask('Clear all progress?', 'Every Disc and Cycle tier, star, score, reward and achievement is erased. Your settings and controls stay.', 'Erase all progress', () => resetProgress(app.store.data)) },
+    { kind: 'button', label: 'Factory reset', sub: 'All progress, plus settings and key bindings', action: ask('Factory reset?', 'All progress, settings and key bindings are erased.', 'Erase everything', resetEverything) }] };
 }
 
 export function controlsScreen(app: App, inGame = false): Screen {
