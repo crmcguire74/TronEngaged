@@ -7,7 +7,7 @@ import { CycleView, cycleAssets, RIVAL_MODELS, CYCLE_COLORS } from '../games/cyc
  * their wheels and riders sit on their machines. Only reached from the `__GAME__.qaLineup()` hook; never in play.
  */
 export async function qaLineup(ctx: Ctx, rivals = true) {
-  const models = ['blade', 'azure', ...RIVAL_MODELS];
+  const models = ['blade', 'azure', ...RIVAL_MODELS, 'halberd', 'solstice'];
   await ctx.assets.load(cycleAssets(models, 'azure'));
   const W = new THREE.Group();
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 40), new THREE.MeshBasicMaterial({ color: 0x223040 })); floor.rotation.x = -Math.PI / 2; W.add(floor);

@@ -29,7 +29,7 @@ const SAMPLES: Record<string, string> = {
 const SFX_SAMPLE: Record<string, { gain: number; layer: boolean }> = { throw: { gain: 0.7, layer: false }, ricochet: { gain: 0.55, layer: true }, shatter: { gain: 0.8, layer: false }, crash: { gain: 0.9, layer: true } };
 
 /** 🔊 Level of effects whose supplied takes need to sit above or below the rest. */
-const TAKE_GAIN: Readonly<Record<string, number>> = { grunt: 1.35, hurt: 0.7, crash: 0.95, quake: 1.1, swing: 0.8, startdiscs: 0.7, startcycles: 0.75, trainhorn: 0.9, trainpass: 1, towerfall: 1, zap: 0.8 };
+const TAKE_GAIN: Readonly<Record<string, number>> = { grunt: 1.35, hurt: 0.7, crash: 0.95, quake: 1.1, swing: 0.8, startdiscs: 0.7, startcycles: 0.75, trainhorn: 0.9, trainpass: 1, towerfall: 1, zap: 0.8, derez: 1, rez: 0.95 };
 
 /** 'Final lap.' -> 'final_lap': how a caption becomes the name of its recording. */
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');

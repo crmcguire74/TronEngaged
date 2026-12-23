@@ -80,6 +80,10 @@ export interface ChargeGate { idx: number; d: number; r: number; flash: number }
 export interface SlowZone { i0: number; i1: number }
 
 const RACER_R = 0.85;
+/** Seconds the player's cycle takes to re-materialise on the road before it is released. */
+export const REBUILD = 1.35;
+/** How often a rival's disc throws the player, when the last one did not. */
+const THROW_ODDS = 0.55;
 const pt = { x: 0, y: 0, z: 0 };
 
 export class RaceSim {
@@ -296,7 +300,8 @@ export class RaceSim {
     this.rules(dt);
   }
 
-  /** Sessions switch this on: the player is thrown clear and runs back, instead of the scripted return. */ freeFoot = false;
+  /** Sessions switch this on: a player thrown by a disc runs back, instead of the scripted return. A light wall never throws: it digitises. */ freeFoot = false;
+  /** The last disc left the player in the saddle, so the next one may throw them. */ private heldOn = true;
   private unseat(r: Racer, cause: string, forward: number, sideways: number) {
     const t = this.track, i = r.idx, lim = t.width / 2 - 1.6, fx = Math.sin(r.h), fz = Math.cos(r.h);
     r.d = clamp(r.d, -lim, lim); trackPoint(t, i, r.d, pt); r.x = r.px = pt.x; r.y = r.py = pt.y; r.z = r.pz = pt.z;
@@ -392,24 +397,32 @@ export class RaceSim {
     // places it takes to re-form. Making takedowns final as well used to empty the field inside the first lap and
     // then cut whoever was left at the back, whatever they had done.
     if (this.arches.length) this.runs[r.id-1].streak=0;
-    if (this.freeFoot && r.isPlayer && !r.fallen && cause === 'wall' && !this.nearGap(r.idx)) { this.linkUntil = this.overdriveUntil = 0; this.unseat(r, cause, 11, (r.d > 0 ? -1 : 1) * 4); return; }
     if (r.isPlayer) this.linkUntil = this.overdriveUntil = 0;
     r.sink = cause === 'void' ? 1 : undefined;
-    r.air = false; r.vaultTime = 0; r.downT = r.isPlayer ? cause === 'void' ? 2.6 : 3 : 2.4; r.vx = r.vz = 0; r.speed = 0; r.wallT = 0; r.discKick = 0; r.shoveT = 0; r.stun = 0; r.boosting = false; r.drifting = false; if (by === this.player.id) this.stats.takedowns = (this.stats.takedowns ?? 0) + 1;
+    r.air = false; r.vaultTime = 0; r.downT = r.isPlayer ? REBUILD + (cause === 'void' ? 1.75 : 1.55) : 2.4; r.vx = r.vz = 0; r.speed = 0; r.wallT = 0; r.discKick = 0; r.shoveT = 0; r.stun = 0; r.boosting = false; r.drifting = false; if (by === this.player.id) this.stats.takedowns = (this.stats.takedowns ?? 0) + 1;
     const hit=r.fallen ?? r;
     r.fallen=undefined;
     this.events.push({ type: 'takedown', id: r.id, x: hit.x, y: hit.y, z: hit.z, by, cause });
   }
+  /**
+   * 🧬 Down to riding again. The player gets two beats: gone (the machine digitises where it hit), then REBUILD seconds
+   * standing on the road while it re-materialises round them. Rivals re-form at speed in one step.
+   */
   private reform(r: Racer, dt: number) {
-    r.px = r.x; r.py = r.y; r.pz = r.z; r.ph = r.h; r.downT -= dt;
-    if (r.downT > 0) { if (r.sink) { r.sink = Math.min(16, r.sink + 11 * dt); r.y -= r.sink * dt; r.x += Math.sin(r.h) * 9 * dt; r.z += Math.cos(r.h) * 9 * dt; } return; }
+    r.px = r.x; r.py = r.y; r.pz = r.z; r.ph = r.h; const was = r.downT, hold = r.isPlayer ? REBUILD : 0; r.downT -= dt;
+    if (r.downT > hold) { if (r.sink) { r.sink = Math.min(16, r.sink + 11 * dt); r.y -= r.sink * dt; r.x += Math.sin(r.h) * 9 * dt; r.z += Math.cos(r.h) * 9 * dt; } return; }
+    if (was > hold) { this.replace(r); if (hold) this.events.push({ type: 'rebuild', id: r.id, x: r.x, y: r.y, z: r.z }); }
+    if (r.downT > 0) return;
+    const v = r.veh.top * (r.isPlayer ? 0.6 : 0.85); r.vx = Math.sin(r.h) * v; r.vz = Math.cos(r.h) * v; r.speed = v; r.graceT = 3; r.downT = 0; r.wallCd = Math.max(r.wallCd, 4);
+    this.events.push({ type: 'reform', id: r.id, x: r.x, y: r.y, z: r.z });
+  }
+  /** Puts a downed rider back on the middle of solid road, facing along it. */
+  private replace(r: Racer) {
     r.sink = undefined; if (this.rout) { r.idx = this.rout.safeIdx(this.track, r.idx, r.isPlayer ? ROUT.reform : 24); r.progress = r.lap * this.track.n + r.idx; }
     const t = this.track; if (this.rout && r.isPlayer) while (r.cp < this.checkpoints.length - 1 && this.checkpoints[r.cp] <= r.idx) { r.cp++; this.stats.sections++; }
     const gap = t.gaps.find((g) => r.idx > g.i0 - 14 && r.idx < g.i1 + 4);
     if (gap) { r.idx = gap.i1 + 5; r.progress = r.lap * t.n + r.idx; } // the far deck: a missed jump costs time, never a loop of misses
     trackPoint(t, r.idx, 0, pt); r.x = r.px = pt.x; r.y = r.py = pt.y; r.z = r.pz = pt.z; r.d = 0; r.h = r.ph = Math.atan2(t.tx[r.idx], t.tz[r.idx]);
-    const v = r.veh.top * (r.isPlayer ? 0.6 : 0.85); r.vx = Math.sin(r.h) * v; r.vz = Math.cos(r.h) * v; r.speed = v; r.graceT = 3; r.downT = 0; r.wallCd = Math.max(r.wallCd, 4);
-    this.events.push({ type: 'reform', id: r.id, x: r.x, y: r.y, z: r.z });
   }
 
   /**
@@ -690,8 +703,10 @@ export class RaceSim {
           // Allow a long recovery between knock-offs on Apprentice.
           if (o.isPlayer && this.cfg.hazardMul<1) this.rivalDiscT=Math.max(this.rivalDiscT,45);
           const strength = o.isPlayer ? clamp(this.cfg.hazardMul, .65, 1.15) : 1;
-          const thrown = o.isPlayer || (o.model!=='bulwark' && o.vaultTime<=0 && o.graceT<=0 &&
+          // 🎲 A disc may or may not unseat the player. It always costs speed; twice in a row it never throws.
+          const thrown = o.isPlayer ? this.heldOn && this.rng.chance(THROW_ODDS) : (o.model!=='bulwark' && o.vaultTime<=0 && o.graceT<=0 &&
             (o.boosting || o.speed>=o.veh.top*.85));
+          if (o.isPlayer) this.heldOn = !thrown;
           const retain = 1 - .7 * strength;
           o.vx *= retain; o.vz *= retain;
           o.speed = Math.hypot(o.vx, o.vz);

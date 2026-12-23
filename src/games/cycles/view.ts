@@ -1,3 +1,4 @@
+import { cockpitKit, hasKit } from './cockpitKit';
 import type { FallenRider } from './recovery';
 import { hatch, fracture } from './cockpitFx';
 import { binnacle, equipArmor, turbine, tailKit, consoleFrame, bracer } from '../../engine/regalia';
@@ -68,7 +69,7 @@ const BLACK_GLASS = () => new THREE.MeshStandardMaterial({ name: 'Body', color: 
 const ARM = 0.44, CANOPY_OPEN = -1.25, UP = new THREE.Vector3(0, 1, 0), LAMP_DIM = new THREE.Color();
 
 /** Shared uniforms for an ignition sweep: world-space origin and the radius the solid machine has reached. */
-export interface BuildUniforms { uBO: { value: THREE.Vector3 }; uBR: { value: number }; uBW: { value: number } }
+export interface BuildUniforms { uBO: { value: THREE.Vector3 }; uBR: { value: number }; uBW: { value: number }; /** Brightness of the sweep. */ uBK: { value: number } }
 /** Ignition timing: light guides draw for GUIDE_DUR, the build front sweeps the machine over BUILD_DUR. */
 const BUILD_DUR = 2.2, GUIDE_DUR = 0.55;
 /** Radius large enough that nothing is ever outside it: the machine is simply whole. */
@@ -89,18 +90,18 @@ export function buildMaterials(root: THREE.Object3D, u: BuildUniforms, color: nu
       if (!m || m.userData.build) continue; m.userData.build = true;
       const prev = m.onBeforeCompile, prevKey = prev && m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
       m.onBeforeCompile = (sh: any, r: any) => {
-        prev?.call(m, sh, r); sh.uniforms.uBO = u.uBO; sh.uniforms.uBR = u.uBR; sh.uniforms.uBW = u.uBW; sh.uniforms.uBG = glow;
+        prev?.call(m, sh, r); sh.uniforms.uBO = u.uBO; sh.uniforms.uBR = u.uBR; sh.uniforms.uBW = u.uBW; sh.uniforms.uBK = u.uBK; sh.uniforms.uBG = glow;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBW;').replace('#include <project_vertex>', '#include <project_vertex>\nvBW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBW; uniform vec3 uBO, uBG; uniform float uBR, uBW;').replace('#include <dithering_fragment>',
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBW; uniform vec3 uBO, uBG; uniform float uBR, uBW, uBK;').replace('#include <dithering_fragment>',
           `float bd = distance(vBW, uBO) - uBR;
           if (bd > 0.05) discard;
-          if (bd > 0.0) gl_FragColor = vec4(uBG * 3.2, 1.0);
+          if (bd > 0.0) gl_FragColor = vec4(uBG * 3.2 * uBK, 1.0);
           else if (bd > -uBW) {
             vec3 q = vBW * 7.0, dd = 0.5 - abs(fract(q) - 0.5), fw = max(fwidth(q), vec3(1e-4));
             vec3 ln = 1.0 - smoothstep(fw * 0.6, fw * 1.7, dd); float l = max(max(ln.x, ln.y), ln.z);
             if (l < 0.3) discard;
-            gl_FragColor = vec4(uBG * (2.6 - 1.4 * (-bd / uBW)) * l, 1.0);
-          } else gl_FragColor.rgb += uBG * smoothstep(0.4, 0.0, -bd - uBW) * 1.8;
+            gl_FragColor = vec4(uBG * uBK * (2.6 - 1.4 * (-bd / uBW)) * l, 1.0);
+          } else gl_FragColor.rgb += uBG * uBK * smoothstep(0.4, 0.0, -bd - uBW) * 1.8;
           #include <dithering_fragment>`);
       };
       m.customProgramCacheKey = () => (prevKey ? prevKey() + '+' : '') + 'build'; m.needsUpdate = true;
@@ -126,13 +127,13 @@ export class CycleView {
   /** Distance LOD: a geometry-only low-detail copy sharing this machine's materials, and the rider dropped when far. */
   private lod: Instance | null = null; private lodOn = false; private riderFar = false; private riderWanted = true; /** a far rival's much lighter rider, swapped in past 42 m at full quality */ private riderLo: Instance | null = null; private riderLoOn = false;
   /** Ignition sweep state (see buildMaterials). `built` turns true when the machine is whole. */
-  readonly buildU: BuildUniforms = { uBO: { value: new THREE.Vector3() }, uBR: { value: BUILT }, uBW: { value: 0.9 } }; private buildT = -1; built = true; private batonObj: THREE.Object3D | null = null;
+  readonly buildU: BuildUniforms = { uBO: { value: new THREE.Vector3() }, uBR: { value: BUILT }, uBW: { value: 0.9 }, uBK: { value: 1 } }; private buildT = -1; built = true; private batonObj: THREE.Object3D | null = null;
   /** The machine's own bounds (root space), for the light guides and for how far the build front must travel. */ private box = new THREE.Box3(); private buildMax = 4;
   private guides: { mesh: THREE.Mesh; count: number; delay: number }[] = []; private guideMat: THREE.MeshBasicMaterial | null = null; private leapT = -1;
   private gloves: { g: GloveHand; pivot: THREE.Group; wrist: THREE.Object3D; arm: THREE.Mesh; axis: THREE.Vector3; elbow: THREE.Vector3; side: number }[] = []; private steerV = 0; private yokeY = 0; private throttleV = 0; private brakeV = 0; private tv = new THREE.Vector3(); private tv2 = new THREE.Vector3();
   /** False while the rider is still on foot during the start sequence. */ mounted = true;
   /** Before the start: engine idling, canopy open where the model has one. */ parked = false;
-  constructor(private ctx: Ctx, model: string, readonly color: number, riderKey?: string) {
+  constructor(private ctx: Ctx, private model: string, readonly color: number, riderKey?: string) {
     this.inst = ctx.assets.instance('cycle:' + model, { cloneMaterials: true }); tuneEmissive(this.inst.root, 1.5);
     // generated cycles: light lines take the rider's colour (unlit, so they read without bloom) and wheels are spun in code
     this.inst.root.traverse((o: any) => {
@@ -319,7 +320,7 @@ export class CycleView {
   firstPerson(on: boolean) {
     // In a headset the dash remains solid through ignition. The world-space
     // build front can pass through the rider's face and clip across both eyes.
-    this.cockpitBuildRadius.value = this.ctx.xr.presenting ? BUILT : this.buildU.uBR.value;
+    if (!this.dz) this.cockpitBuildRadius.value = this.ctx.xr.presenting ? BUILT : this.buildU.uBR.value;
     if (on === this.fp) return;
     this.fp = on;
     if (on) this.prepareCockpit();
@@ -365,7 +366,7 @@ export class CycleView {
   /** Builds the cockpit up front (hidden), so its shaders compile during loading rather than on the first switch. */
   prepareCockpit() {
     const a = this.ctx.assets; if (this.cockpit || !['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].some((k) => a.has(k))) return;
-    this.cockpit = this.buildCockpit(); if (a.has('cockpit5')) this.cockpit.add(binnacle(this.color),consoleFrame(this.color)); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
+    this.cockpit = this.buildCockpit(); if (a.has('cockpit5') && !hasKit(this.model)) this.cockpit.add(binnacle(this.color),consoleFrame(this.color)); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
   }
   private buildCockpit() {
     const assets = this.ctx.assets, key = ['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].find((k) => assets.has(k))!, c = assets.instance(key, { cloneMaterials: true }).root, holo = key === 'cockpit5';
@@ -395,10 +396,16 @@ export class CycleView {
       else if (name === 'Satin') o.material = new THREE.MeshStandardMaterial({ name, color: 0x020203, metalness: 0.4, roughness: 0.7, envMapIntensity: 0.15 });
       else if (name === 'Alloy') m.envMapIntensity = 1.4;
     });
-    if (key === COCKPIT && !c.getObjectByName("Canopy")) c.add(hatch(this.color));
+    // 🏍️ the machine's own bodywork takes the place of the sculpted one, on the same bars, hands and display
+    const kit = key === COCKPIT ? cockpitKit(this.model, this.color) : null;
+    if (kit) {
+      for (const n of ['Body', 'Satin', 'Trim']) { const o = c.getObjectByName(n); if (o) o.visible = false; }
+      const w = c.getObjectByName('WheelF'), r = c.getObjectByName('WheelR'); if (r) r.visible = false; if (w) { w.visible = kit.wheel > 0; w.scale.multiplyScalar(kit.wheel || 1); }
+      c.add(kit.body); if (kit.roof) c.add(kit.roof);
+    } else if (key === COCKPIT && !c.getObjectByName("Canopy")) c.add(hatch(this.color));
     c.updateMatrixWorld(true); this.yoke = c.getObjectByName('Yoke') ?? null; this.yokeY = this.yoke?.position.y ?? 0; this.canopy = c.getObjectByName('Canopy') ?? null; // the dial nodes (left: speed, right: drive) carry the black-glass gauges' holographic graphics; the needles are retired
     this.gauges = (['DialL', 'DialR'] as const).flatMap((n, i) => { const d = c.getObjectByName(n); if (!d) return []; d.visible = false;
-      const g = new HoloGauge(0.05, this.color, i ? 'DRIVE' : 'KM/H'), at = new THREE.Object3D(); at.position.copy(d.position); at.quaternion.copy(d.quaternion); d.parent!.add(at);
+      const g = new HoloGauge(kit?.dial.r ?? 0.05, this.color, i ? 'DRIVE' : 'KM/H', kit?.dial.style), at = new THREE.Object3D(); at.position.copy(d.position); at.quaternion.copy(d.quaternion); d.parent!.add(at);
       // v5 panels are bare quads: aim the gauge straight at the eye. Older dial nodes have local -Z facing the eye, so the
       // disc is turned round to face it, and sunk to just in front of the dial face.
       if (holo) { at.position.x *= 1.13; at.position.y += .046; at.lookAt(new THREE.Vector3(0, EYE.y, EYE.z)); g.mesh.position.z = 0.004; } else { g.mesh.rotation.y = Math.PI; g.mesh.position.z = 0.0045; }
@@ -495,13 +502,56 @@ export class CycleView {
   }
   private glass?: ReturnType<typeof fracture>;
   private impact=-1;
+  /** Machine and rider dissolving into data (dir -1), gone, or printing back into the world (dir 1). */
+  private dz: { t:number; dur:number; dir:-1|1; next:number } | null = null;
+  /** 🧬 A light wall takes the machine apart: nose to tail from outside, and in toward the hands from the seat. */
+  digitise(dur=1.15) { this.impact=-1; this.dz={t:0,dur,dir:-1,next:0}; }
+  /** ...and the same sweep the other way builds it back round the rider. */
+  rematerialise(dur=1.35) {
+    this.impact=-1; if (this.glass) this.glass.visible=false; if (this.cockpit) this.cockpit.visible=this.fp;
+    this.dz={t:0,dur,dir:1,next:0}; this.root.visible=true;
+    if (!this.fp) { this.root.updateMatrixWorld(true); this.makeGuides(this.tv.set(0,.98,.32)); }
+  }
+  get digital() { return !!this.dz; }
+  private stepDigital(dt:number) {
+    const d=this.dz!, { vfx, engine, xr }=this.ctx, calm=engine.reducedMotion || engine.reducedFlashes;
+    d.t+=dt; const k=clamp(d.t/d.dur,0,1), whole=d.dir>0 ? k : 1-k, e=whole*whole*(3-2*whole), p=this.root.position;
+    this.root.visible=d.dir>0 || k<1; this.glow.visible=false;
+    if (calm) { this.buildU.uBR.value=this.cockpitBuildRadius.value=whole>.5 ? BUILT : -1; this.reveal.value=whole>.5 ? 1e4 : p.y-1; this.root.visible=whole>.5; }
+    else if (this.fp && this.cockpit) {
+      // The sweep is centred on the hands, never the eye, and its lattice is narrow: nothing flickers across the face.
+      this.root.updateMatrixWorld(true); this.cockpit.localToWorld(this.buildU.uBO.value.set(0,1,.45));
+      this.buildU.uBW.value=.16; this.buildU.uBK.value=.3; /* dim: it runs right under the rider's eyes */ this.cockpitBuildRadius.value=e*2.15-.12;
+      if (this.glass && d.dir<0) { const g=this.glass; g.visible=d.t<.5; g.geometry.setDrawRange(0,2*Math.floor(g.geometry.attributes.position.count*.5*Math.min(1,d.t/.14))); g.material.opacity=.9*clamp((.5-d.t)*3,0,1); }
+    } else {
+      // From behind the tail, so the nose goes first; the rider follows from the helmet down.
+      const len=this.box.max.z-this.box.min.z; this.root.updateMatrixWorld(true);
+      this.root.localToWorld(this.buildU.uBO.value.set(0,.6,this.box.min.z-.6)); this.buildU.uBW.value=.55; this.buildU.uBK.value=1;
+      this.buildU.uBR.value=e*(len+1.9)-.1; this.reveal.value=p.y-.1+2.5*clamp(whole*1.5,0,1);
+      for (const g of this.guides) g.mesh.geometry.setDrawRange(0,Math.floor(g.count*clamp((d.t-g.delay)/GUIDE_DUR,0,1)/6)*6);
+      if (this.guideMat) this.guideMat.opacity=clamp((1-k)*3,0,1);
+    }
+    // 🧊 Loose data lifts off the edge of the sweep. From the seat it always streams up ahead of the rider.
+    if (!calm && d.t>=d.next && k<.92) {
+      d.next=d.t+.07; const fx=Math.sin(this.yaw), fz=Math.cos(this.yaw), at=this.fp ? 1.5+e*1.4 : this.box.min.z+e*(this.box.max.z-this.box.min.z);
+      const side=(Math.random()-.5)*(this.fp ? 1.5 : .5), x=p.x+fx*at+fz*side, z=p.z+fz*at-fx*side;
+      if (d.dir<0) vfx.derez(x,p.y+.2,z,this.color,{cubesOnly:true,count:xr.presenting ? 10 : 18,power:.7,height:.9,size:this.fp ? .55 : .8});
+      if (this.fp) vfx.motes(p.x+fx*5+fz*side*2,p.y,p.z+fz*5-fx*side*2,this.color,1,1.6,3); else vfx.motes(x,p.y+.1,z,this.color,.55,1.5,14);
+    }
+    if (k<1) return;
+    if (d.dir<0) { if (this.glass) this.glass.visible=false; return; } // gone, and it stays gone until it is rebuilt
+    this.dz=null; this.whole();
+  }
+  private whole() { this.buildU.uBR.value=BUILT; this.cockpitBuildRadius.value=BUILT; this.buildU.uBW.value=.9; this.buildU.uBK.value=1; this.reveal.value=1e4; this.clearGuides(); this.glow.visible=!this.fp; }
   breakSeat() { this.impact=0; }
   restoreSeat() {
+    if (this.dz) { this.dz=null; this.whole(); }
     this.impact=-1;
     if (this.glass) this.glass.visible=false;
     if (this.cockpit) this.cockpit.visible=this.fp;
   }
   updateImpact(dt:number) {
+    if (this.dz) { this.stepDigital(dt); return; }
     if (this.impact<0 || !this.cockpit || !this.fp) return;
     const t=this.impact+=dt, eng=this.ctx.engine;
     this.root.visible=t<.94;

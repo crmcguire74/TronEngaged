@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CombatSim, type CombatConfig, type CycleIntent } from '../games/cycles/combat';
-import { RaceSim, type RaceIntent } from '../games/cycles/race';
+import { RaceSim, REBUILD, type RaceIntent } from '../games/cycles/race';
 import { buildCombatConfig, buildRaceConfig } from '../progression/build';
 import { COMBAT_TIERS, RACE_TIERS } from '../progression/tiers/cycles';
 import { runCombatBot, runRaceBot } from './bots';
@@ -66,11 +66,28 @@ describe('thrown off the bike', () => {
     f.flip = 0; f.walk!.safe = 0; cross(); sim.step(DT, idle); expect(f.walk!.hits).toBe(1); expect(P.alive).toBe(true);
     f.walk!.safe = 0; f.age = 3; cross(); sim.step(DT, idle); expect(P.alive).toBe(false);
   });
-  it('a race wall throws the player and they get back into the race', () => {
+  it('a race wall derezzes the player where they hit, then rebuilds them on the road before letting go', () => {
     const sim = new RaceSim(buildRaceConfig(RACE_TIERS[2], 'standard', 'azure', 0)); sim.freeFoot = true; const P = sim.player;
     for (let i = 0; i < 6 / DT; i++) sim.step(DT, ride);
-    (sim as any).takedown(P, 'wall', 2); expect(P.fallen?.walk).toBeDefined(); expect(P.downT).toBe(0);
-    for (let i = 0; i < 9 / DT && P.fallen; i++) sim.step(DT, ride); expect(P.fallen).toBeUndefined(); expect(P.speed).toBeGreaterThan(10);
+    const at = { x: P.x, z: P.z }; (sim as any).takedown(P, 'wall', 2); expect(P.fallen).toBeUndefined(); expect(P.downT).toBeGreaterThan(REBUILD + 1);
+    const seen: string[] = []; let rebuiltAt = 0, goneAt = 0;
+    for (let i = 0; i < 4 / DT && P.downT > 0; i++) {
+      sim.events.length = 0; sim.step(DT, ride); for (const e of sim.events as any[]) if (e.id === P.id && ['rebuild', 'reform', 'spill'].includes(e.type)) { seen.push(e.type); if (e.type === 'rebuild') rebuiltAt = sim.time; else goneAt = sim.time; }
+      if (!seen.length) expect(Math.hypot(P.x - at.x, P.z - at.z)).toBeLessThan(0.01); // it dissolves where it stands
+      else if (P.downT > 0) { expect(P.speed).toBe(0); expect(P.d).toBe(0); }
+    }
+    expect(seen).toEqual(['rebuild', 'reform']); expect(goneAt - rebuiltAt).toBeCloseTo(REBUILD, 1); expect(P.speed).toBeGreaterThan(10); expect(P.graceT).toBeGreaterThan(2);
+  });
+  it('a disc always costs the player speed, throws them some of the time and never twice running', () => {
+    const sim = new RaceSim(buildRaceConfig(RACE_TIERS.find((t) => t.modifiers.includes('discs'))!, 'standard', 'azure', 0)); sim.freeFoot = true; const P = sim.player; const log: boolean[] = [];
+    for (let i = 0; i < 6 / DT; i++) sim.step(DT, ride);
+    for (let n = 0; n < 40; n++) {
+      P.fallen = undefined; P.downT = P.graceT = P.vaultTime = P.stun = 0; P.air = false; const v = P.veh.top * .8; P.vx = Math.sin(P.h) * v; P.vz = Math.cos(P.h) * v; P.speed = v; (sim as any).discGuard = false;
+      sim.events.length = 0; (sim as any).flying = [{ id: 900 + n, owner: 2, target: P.id, p: P.progress - .2, d: P.d, x: P.x, y: P.y + 1, z: P.z, v: 60, life: 3 }];
+      for (let k = 0; k < 20 && !(sim.events as any[]).some((e) => e.type === 'discHit'); k++) (sim as any).stepDiscs(DT);
+      const hit = (sim.events as any[]).find((e) => e.type === 'discHit'); expect(hit, `disc ${n}`).toBeDefined(); log.push(hit.thrown); expect(P.speed).toBeLessThan(v * .6); expect(!!P.fallen).toBe(hit.thrown);
+    }
+    const thrown = log.filter(Boolean).length; expect(thrown).toBeGreaterThan(5); expect(thrown).toBeLessThan(25); expect(log.some((t, i) => t && log[i + 1])).toBe(false);
   });
 });
 

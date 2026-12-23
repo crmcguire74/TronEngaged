@@ -149,9 +149,14 @@ In VR:
 - Cycles are ridden from the cockpit, with the rider's gloves on the bars and an overhead map hanging to the left. B on
   the right hand switches between cockpit and chase view; right stick up / down trims the seat height (remembered).
 - In every race against other riders, X lays a light wall behind you for about two seconds. Rivals that ride into your
-  wall are destroyed; riding into one of theirs stalls you. From the fourth tier, machines trade real momentum on
+  wall are destroyed; riding into one breaks you up into light, and you are rebuilt on
+  the road behind the pack a few seconds later. From the fourth tier, machines trade real momentum on
   contact: a side-on hit from the faster rider shoves the slower one bodily across the road, and a rival shoved into a
   rail is thrown off it.
+- **Every cycle has its own cockpit** (`src/games/cycles/cockpitKit.ts`): bodywork, screen or canopy, front wheel, dials and
+  console follow the machine you ride. The Blade keeps the sculpted one. Bars, hands and display are shared.
+- A rival's disc in a race always costs you speed and throws you some of the time, never twice running.
+- **Announcer lines** live in `src/app/lines.ts`, in sets by cause, dealt so none repeats until its set has run out.
 - **Thrown off the cycle** you land on foot, in first or third person, and run back to it: look around, sprint, and roll
   over bikes (`src/games/cycles/onFoot.ts`). In Combat only a rival's disc does this: any wall derezzes you at once.
 - **Things fall apart** (`breakup.ts`, `breakupView.ts`, `gridBreakView.ts`). Sprint races (`breakaway`: 4, 26, 48, 62, 88,
@@ -179,7 +184,7 @@ These models are built by Blender scripts (shared helpers in `scripts/blender/ki
 
 | Script | Output in `assets/generated/` |
 |---|---|
-| `build_cockpit_v5.py` | `cockpit-v5.glb` — the cockpit the game uses ("Blade"): a low cowl that narrows to a blade and runs through a hubless front ring, prone grips on struts, swept side fairings, a compact holo display between two gauges, and a rear ring and tail. About 15k triangles, no glass or clear-coat, built for a headset |
+| `build_cockpit_v5.py` | `cockpit-v5.glb` — the Blade's cockpit, and the bars, hands and display every cycle shares: a low cowl that narrows to a blade and runs through a hubless front ring, prone grips on struts, swept side fairings, a compact holo display between two gauges, and a rear ring and tail. About 15k triangles, no glass or clear-coat, built for a headset |
 | `build_cockpit_v4.py` | `cockpit-v4.glb` — the previous cockpit: a wrap-around binnacle swept on an arc about the rider, a four-layer instrument stack, raked A-pillars, hex vents, a floor pan with pedal plates, and a yoke on one swept crossbar |
 | `build_cockpit.py`, `build_cockpit_v2.py`, `build_cockpit_v3.py` | earlier cockpits, kept as fallbacks |
 | `build_hauler.py` | `hauler.glb` — the Overwatch Hauler that stands over the Outlands events |

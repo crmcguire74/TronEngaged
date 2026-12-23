@@ -1,3 +1,4 @@
+import { speak } from '../../app/lines';
 import { district, discRotors } from '../../engine/architecture';
 import { courtFrame, glassDeck, sideGlass } from './glassCourt';
 import { grandstand } from '../../engine/grandstand';
@@ -741,7 +742,7 @@ export class DiscSession extends BaseSession {
   protected finish(): SessionResult {
     const s = this.sim.stats, won = this.sim.state === 'won', fs = discFinalScore(s, won, this.tier.scoreMul, DIFFICULTIES[this.diff].scoreMul);
     this.ctx.audio.intensity = 0.2; this.ctx.input.setPointerLock(false); this.ctx.hud.coach(null);
-    if (won) { this.ctx.audio.sfx('win'); this.ctx.audio.cheer(1.6); this.crowd?.excite(1.6); this.ctx.audio.vo(s.damageTaken < 1 ? 'flawless' : 'you_win', s.damageTaken < 1 ? 'Flawless.' : 'Sector complete.'); } else { this.ctx.audio.sfx('lose'); this.ctx.audio.vo('you_lose', 'Runner offline.'); const e = this.sim.fighters.find((f) => f.team === 1 && f.alive); if (e && this.tier.id > 4) setTimeout(() => this.ctx.audio.vo('jeer_win', '', { x: e.x, y: e.y + 1.6, z: e.z }, 0.9), 1500); }
+    if (won) { this.ctx.audio.sfx('win'); this.ctx.audio.cheer(1.6); this.crowd?.excite(1.6); speak(this.ctx.audio, s.damageTaken < 1 ? 'flawless' : 'discWon', true); } else { this.ctx.audio.sfx('lose'); speak(this.ctx.audio, this.sim.lastCause === 'fall' ? 'lostVoid' : 'discLost', true); const e = this.sim.fighters.find((f) => f.team === 1 && f.alive); if (e && this.tier.id > 4) setTimeout(() => this.ctx.audio.vo('jeer_win', '', { x: e.x, y: e.y + 1.6, z: e.z }, 0.9), 1500); }
     this.contractRun.update(this.sim.stats).bank(fs, won);
     return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? 'SECTOR COMPLETE' : 'RUNNER OFFLINE', detail: won ? this.tier.name : `Taken out by ${CAUSE[this.sim.lastCause]?.[1] ?? 'a rival disc. Move sideways, or shield just before it lands'}.`,
       stats: [['Accuracy', s.throws ? Math.round(Math.min(1,s.hits / s.throws) * 100) + '%' : '—'], ['Ricochet hits', String(s.ricochetHits)], ['Parries', String(s.parries)], ['Best combo', '×' + s.maxCombo], ['Damage taken', String(Math.round(s.damageTaken))], ['Time', s.time.toFixed(1) + ' s']] };
@@ -794,7 +795,7 @@ export class DiscSession extends BaseSession {
         break;
       }
       case 'score': hud.toast(`${e.label}  +${e.points}`, 'score'); break;
-      case 'lastEnemy': audio.say('Final opponent remaining.'); break;
+      case 'lastEnemy': speak(audio, 'lastRival'); break;
       case 'fracture':
         hud.toast('PRISM OPEN · HIT AGAIN','good'); audio.sfx('clash',pos);
         vfx.sparks(e.x,e.y,e.z,0xcb71ff,24,6,.35); break;
@@ -887,7 +888,7 @@ export class DiscSession extends BaseSession {
         audio.sfx('ready'); hud.toast('ROUTE OPEN · ' + e.name.toUpperCase(), 'good');
         vfx.ring(0, .08, e.z, ION, 1, 14, .7); xr.pulse('both', .3, 80);
         if (this.sim.plunge?.ahead) { hud.toast('CRACKED ROAD AHEAD · GET READY TO RUN', 'warn'); audio.sfx('quake', { x: 0, y: 0, z: e.z - 14 }); } break;
-      case 'wave': hud.banner(`WAVE ${e.index + 1} / ${e.total}`, 'Reinforcements materialising', 2000); audio.say('Reinforcements inbound.'); break;
+      case 'wave': hud.banner(`WAVE ${e.index + 1} / ${e.total}`, 'Reinforcements materialising', 2000); speak(audio, 'wave'); break;
       case 'bossIntro': this.bossName = e.title; break;
       case 'bossPhase': if (!e.first) { hud.banner(`PHASE ${e.index + 1} — ${String(e.name).toUpperCase()}`, this.bossName, 2200); audio.sfx('boss'); audio.intensity = 1; if (f) { vfx.ring(f.x, f.y + 1, f.z, f.arch.tint, 0.5, 9, 0.9); vfx.flash(f.x, f.y + 1, f.z, f.arch.tint, 30); } this.crowd?.excite(1.3); audio.cheer(1); } break;
       case 'command': if (f) { vfx.ring(f.x, f.y + 0.2, f.z, 0xffb62e, 0.5, 12, 0.8); audio.sfx('warn', pos); hud.toast('VOLLEY CALLED', 'danger'); } break;

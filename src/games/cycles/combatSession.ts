@@ -25,12 +25,12 @@ import { buildCombatConfig, combatRivalModels } from '../../progression/build';
 import { cycleFinalScore } from '../../progression/scoring';
 import { DIFFICULTIES, type DifficultyId, type TierDefinition } from '../../progression/types';
 import { GridBreak, floorBreak } from './gridBreakView';
+import { lostSet, speak } from '../../app/lines';
 import { DiscAlarm, type DiscThreat } from './discAlarm';
 import { CombatSim, RELAY_RADIUS, DECK_H, DIRS, airHeight, type Cycle, type CycleIntent, CDISC_SPEED } from './combat';
 import { CYCLE_INTRO, introCamera, StartSequence, CYCLE_COLORS, CycleView, EYE, SpeedLines, WallTrail, css, cycleAssets, playerTrail } from './view';
 
 const yawOf = (dir: number) => Math.atan2(DIRS[dir][0], DIRS[dir][1]);
-const TAUNTS = ['Too slow.', 'Flatlined.', 'Loser.', 'Boxed in.', 'Recompile and return.'];
 const ION_LANE = 0xffc23a;
 const POWER_COLOR: Record<string, number> = { phase: 0xb57bff, purge: 0xffffff, shock: 0xffe14a, boost: 0x4fe3ff, leap: 0x8dff6a };
 
@@ -214,14 +214,14 @@ export class CombatSession extends BaseSession {
   protected finish(): SessionResult {
     const s = this.sim.stats, won = this.sim.state === 'won', fs = cycleFinalScore(s, won, this.tier.scoreMul, DIFFICULTIES[this.diff].scoreMul), { audio } = this.ctx;
     audio.engine(false); audio.intensity = 0.2;
-    if (won) { audio.sfx('win'); audio.cheer(1.5); this.crowd?.excite(1.6); audio.vo('winner', 'Arena cleared.'); } else { audio.sfx('lose'); audio.vo('game_over', this.tier.id > 4 ? TAUNTS[Math.floor(this.sim.time * 7) % TAUNTS.length] : 'Ribbon severed. Try again.'); }
+    if (won) { audio.sfx('win'); audio.cheer(1.5); this.crowd?.excite(1.6); speak(audio, 'arenaWon', true); } else { audio.sfx('lose'); speak(audio, lostSet(this.lastCrash, this.ownLine), true); }
     this.ctx.hud.coach(null);
     this.contractRun.update(this.sim.stats).bank(fs, won);
     return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? (this.sim.relays.length && this.sim.relayCount === this.sim.relays.length ? 'RELAY COMPLETE' : this.sim.aliveRivals() ? 'SURVIVED' : 'ARENA CLEARED') : 'RIBBON SEVERED', detail: won ? this.tier.name : this.crashCause(),
       stats: [['Traps', String(s.trapKills)], ['Rivals down', String(s.rivalsDown)], ['Wall riding', Math.round(s.grindMeters) + ' m'], ['Close calls', String(s.nearMisses)], ['Survived', s.time.toFixed(1) + ' s']] };
   }
 
-  private lastCrash = ''; private crashCause() { return this.lastCrash === 'train' ? 'The freight train hit you. When the horn sounds, get off the rails.' : this.lastCrash === 'rider' ? 'A cycle struck you on foot. Time your flip to clear it.' : this.lastCrash === 'wall' ? 'You hit the arena boundary. Turn before the lattice wall.' : this.lastCrash === 'trail' ? 'You hit a light wall. Every cycle leaves one, including yours.' : this.lastCrash === 'disc' ? 'A rival disc hit your cycle. Turn across its path or use a light wall for cover.' : this.lastCrash === 'head' ? 'Head-on collision with a rival.' : 'You hit an obstacle.'; }
+  private lastCrash = ''; private ownLine = false; private crashCause() { return this.lastCrash === 'train' ? 'The freight train hit you. When the horn sounds, get off the rails.' : this.lastCrash === 'rider' ? 'A cycle struck you on foot. Time your flip to clear it.' : this.lastCrash === 'wall' ? 'You hit the arena boundary. Turn before the lattice wall.' : this.lastCrash === 'trail' ? 'You hit a light wall. Every cycle leaves one, including yours.' : this.lastCrash === 'disc' ? 'A rival disc hit your cycle. Turn across its path or use a light wall for cover.' : this.lastCrash === 'head' ? 'Head-on collision with a rival.' : 'You hit an obstacle.'; }
   private onEvent(e: any) {
     const { vfx, audio, hud, engine, xr, input } = this.ctx, c = e.id ? this.sim.cycles[e.id - 1] : undefined, pos = c ? { x: c.x, y: 0.8, z: c.z } : undefined, mine = c?.isPlayer, col = e.id ? this.colors[e.id - 1] : 0xffffff;
     if (footEvent(this.ctx, this.foot, e, col, yawOf(this.sim.player.dir))) return;
@@ -244,10 +244,10 @@ export class CombatSession extends BaseSession {
         // a rival you trapped: a short, light slow-down while play goes on, with the camera left on the player. Only the
         // last rival, when the round is already won and nothing is left to steer round, gets the camera swing.
         if (!e.player && e.by === this.sim.player.id) { const last = this.sim.aliveRivals() === 0; if (last) { this.slowmo(this.xr ? 0.7 : 1.6, this.xr ? 0.5 : 0.18); this.killCam(e.x, 0, e.z, 1.7); } else this.slowmo(0.5, 0.6); xr.pulse('both', 0.8, 180); }
-        if (e.player) { this.lastCrash = e.kind; hud.flash('hurt'); engine.hurt(1); audio.sfx('grunt'); xr.pulse('both', 1, 400); input.rumble(1, 1, 500); } else { this.crowd?.excite(1.2); audio.cheer(e.by === 1 ? 1 : 0.5); hud.toast(e.by === 1 && e.kind === 'trail' ? 'TRAPPED  +400' : 'RIVAL DOWN  +150', 'score'); }
+        if (e.player) { this.lastCrash = e.kind; this.ownLine = e.by === e.id; hud.flash('hurt'); engine.hurt(1); audio.sfx('grunt'); xr.pulse('both', 1, 400); input.rumble(1, 1, 500); } else { this.crowd?.excite(1.2); audio.cheer(e.by === 1 ? 1 : 0.5); hud.toast(e.by === 1 && e.kind === 'trail' ? 'TRAPPED  +400' : 'RIVAL DOWN  +150', 'score'); }
         break;
       }
-      case 'trap': audio.say('Trap confirmed.', { quiet: true }); break;
+      case 'trap': speak(audio, 'wallKill'); break;
       case 'arrow': audio.sfx('pad', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); if (mine) { hud.toast('BOOST ARROWS — SURGE SPEED', 'good'); xr.pulse('both', 0.5, 70); } break;
       case 'drop': audio.sfx('platformDown', mine ? undefined : { x: e.x, y: 3, z: e.z }); if (mine) hud.toast('OFF THE DECK', 'info'); break;
       case 'breach':

@@ -1,0 +1,253 @@
+import * as THREE from 'three';
+import { fairing } from '../../engine/fairing';
+import { mergeStatic } from '../../engine/merge';
+
+/**
+ * 🏍️ One cockpit per cycle. The yoke, grips, gloves and display are shared, so the hands always land on the bars; the
+ * bodywork, screen or canopy, front wheel, paint, light lines and dials around them come from the machine being ridden.
+ *
+ * Cockpit space: metres, +z forward, eye at (0, 1.27, -0.2). Bodywork stays under a line that falls about 8 degrees
+ * ahead of the eye, so the road is always in view, and anything taller is a thin frame out at the sides or overhead.
+ */
+type P3 = readonly [number, number, number];
+type Mat = 'shell' | 'dark' | 'light' | 'accent' | 'metal';
+export type DialStyle = 'arc' | 'needle' | 'bars' | 'rays';
+interface Kit {
+  /** Body paint, and the machine's own second light colour. The main light colour is always the rider's. */
+  paint: number; accent: number; metalness?: number; roughness?: number;
+  /** Dial bezels: number of sides (round when high), radius, and how the reading is drawn. */
+  dial: { sides: number; r: number; style: DialStyle };
+  /** Scale of the turning front wheel seen over the nose; 0 hides it. */ wheel: number;
+  build: (b: Bench) => void;
+  /** Overhead structure, hinged behind the rider: it closes over them at the start. */ roof?: (b: Bench) => void;
+}
+
+/** The tools every design is made with. All parts of one finish are merged into a single draw afterwards. */
+function bench(color: number, kit: Kit) {
+  const root = new THREE.Group(), glassy: THREE.Mesh[] = [];
+  const mats: Record<Mat, THREE.Material> = {
+    shell: new THREE.MeshStandardMaterial({ color: kit.paint, metalness: kit.metalness ?? .55, roughness: kit.roughness ?? .34, envMapIntensity: 1.1, emissive: kit.paint, emissiveIntensity: .22 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x05080d, metalness: .6, roughness: .42, envMapIntensity: .8 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0x8b98a6, metalness: 1, roughness: .26, envMapIntensity: 1.1 }),
+    light: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.25) }),
+    accent: new THREE.MeshBasicMaterial({ color: new THREE.Color(kit.accent).multiplyScalar(1.05) }),
+  };
+  const add = (mat: Mat, g: THREE.BufferGeometry, at: P3 = [0, 0, 0], turn: P3 = [0, 0, 0]) => { const m = new THREE.Mesh(g, mats[mat]); m.position.set(...at); m.rotation.set(...turn); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; root.add(m); return m; };
+  const curve = (pts: readonly P3[], closed = false) => new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), closed, 'catmullrom', .4);
+  return {
+    color, add,
+    /** Runs a design step for each side: s is +1 and -1. */ both: (f: (s: 1 | -1) => void) => { f(1); f(-1); },
+    /** Lofted shell through [z, x, y, half width, half height] sections. */ loft: (mat: Mat, ...s: Parameters<typeof fairing>) => add(mat, fairing(...s)),
+    tube: (mat: Mat, pts: readonly P3[], w = .006, sides = 6) => add(mat, new THREE.TubeGeometry(curve(pts), Math.max(8, (pts.length - 1) * 8), w, sides)),
+    /** Straight-edged run, for faceted machines. */ rod: (mat: Mat, a: P3, b: P3, w: number, h = w) => {
+      const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), m = add(mat, new THREE.BoxGeometry(w, h, A.distanceTo(B))); m.position.copy(A).lerp(B, .5); m.lookAt(B); return m;
+    },
+    ring: (mat: Mat, at: P3, r: number, w: number, turn: P3 = [0, 0, 0], span = 1, seg = 48, sides = 6) => add(mat, new THREE.TorusGeometry(r, w, sides, Math.max(3, Math.round(seg * span)), Math.PI * 2 * span), at, turn),
+    /** Flat plate from an outline in the x/y plane, extruded along z. */ plate: (mat: Mat, pts: readonly (readonly [number, number])[], depth: number, at: P3, turn: P3 = [0, 0, 0]) => {
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth, bevelEnabled: true, bevelSize: .006, bevelThickness: .006, bevelSegments: 1 });
+      return add(mat, g, at, turn);
+    },
+    /** Curved windscreen: a clear sheet swept round the nose, with a lit rim along its top edge. */
+    screen: (o: { w0: number; w1: number; y0: number; y1: number; z0: number; z1: number; wrap: number; dip?: number; rim?: Mat; rimW?: number }) => {
+      const N = 18, at = (u: number, v: number): P3 => { const x = u * (o.w0 + (o.w1 - o.w0) * v); return [x, o.y0 + (o.y1 - o.y0 - (o.dip ?? 0) * u * u) * v, o.z0 + (o.z1 - o.z0) * v - o.wrap * u * u]; };
+      const pos: number[] = [], idx: number[] = [];
+      for (let j = 0; j <= 4; j++) for (let i = 0; i <= N; i++) { pos.push(...at((i / N) * 2 - 1, j / 4)); if (i < N && j < 4) { const k = j * (N + 1) + i; idx.push(k, k + 1, k + N + 1, k + 1, k + N + 2, k + N + 1); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), .6), metalness: 0, roughness: .06, transparent: true, opacity: .07, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 2.4 }));
+      m.renderOrder = 6; m.frustumCulled = false; m.name = 'Screenglass'; glassy.push(m);
+      add(o.rim ?? 'light', new THREE.TubeGeometry(curve(Array.from({ length: 13 }, (_, i) => at((i / 12) * 2 - 1, 1))), 40, o.rimW ?? .0035, 5));
+    },
+    finish: () => { mergeStatic(root); for (const g of glassy) root.add(g); return root; },
+  };
+}
+type Bench = ReturnType<typeof bench>;
+
+type Console = 'spine' | 'keys' | 'vents' | 'stripe' | 'chevrons';
+/** What every design needs under the display: a tank between the knees, side shells, and the painted console the screen rises from. */
+function core(b: Bench, deck: Console, o: { tank?: Mat; wide?: number; knees?: Mat | null } = {}) {
+  const { tank = 'shell', wide = 1, knees = 'shell' } = o, w = .15 * wide, top = (z: number) => .915 + (z - .1) * .16;
+  b.loft(tank, [-.62, 0, .6, .15 * wide, .12], [-.3, 0, .68, .2 * wide, .16], [.02, 0, .74, .185 * wide, .15], [.2, 0, .76, .13 * wide, .12]);
+  b.loft(tank, [.06, 0, .82, w * .8, .07], [.12, 0, .85, w, .075], [.4, 0, .89, w * 1.15, .08], [.62, 0, .92, w * 1.1, .08], [.8, 0, .88, w * .7, .06]);
+  b.loft('dark', [.1, 0, .853, w * .62, .076], [.4, 0, .895, w * .74, .08], [.6, 0, .92, w * .7, .08]); // the inset instrument deck
+  b.both((s) => { b.rod('light', [s * w * .66, top(.12) + .012, .12], [s * w * .8, top(.4) + .012, .4], .0035); if (knees) b.loft(knees, [-.5, s * .33, .5, .09, .1], [0, s * .34, .72, .11, .1], [.34, s * .33, .82, .12, .09], [.62, s * .3, .87, .1, .07]); });
+  b.both((s) => b.loft('dark', [-.6, s * .4, .3, .12, .06], [.2, s * .4, .34, .14, .07], [.7, s * .3, .5, .08, .07]));
+  const y = (z: number) => top(z) + .016, bar = (m: Mat, x: number, z: number, sx: number, sz: number, turn = 0) => b.add(m, new THREE.BoxGeometry(sx, .005, sz), [x, y(z), z], [-.16, turn, 0]);
+  if (deck === 'spine') { bar('accent', 0, .25, .008, .26); for (let i = 0; i < 5; i++) b.both((s) => bar('light', s * .035, .16 + i * .045, .03, .006)); }
+  if (deck === 'keys') for (let r = 0; r < 4; r++) for (let c = -1; c <= 1; c++) bar((r + c) % 3 === 0 ? 'accent' : 'light', c * .046, .16 + r * .05, .032, .024);
+  if (deck === 'vents') for (let i = 0; i < 7; i++) bar(i === 6 ? 'accent' : 'metal', 0, .14 + i * .034, .13 - i * .008, .011);
+  if (deck === 'stripe') { bar('accent', 0, .25, .06, .3); b.both((s) => bar('accent', s * .048, .25, .008, .3)); }
+  if (deck === 'chevrons') for (let i = 0; i < 4; i++) b.both((s) => bar(i === 3 ? 'accent' : 'light', s * .026, .16 + i * .055, .062, .011, s * .62));
+}
+const vents = (b: Bench, mat: Mat, at: P3, n: number, step: P3, size: P3, turn: P3 = [0, 0, 0]) => { for (let i = 0; i < n; i++) b.add(mat, new THREE.BoxGeometry(...size), [at[0] + step[0] * i, at[1] + step[1] * i, at[2] + step[2] * i], turn); };
+
+const KITS: Readonly<Record<string, Kit>> = {
+  // 💧 azure: the first light cycle's rounded shell, one unbroken sweep with a low wrap screen and a spine light
+  azure: { paint: 0x0b4a5c, accent: 0xd8fbff, metalness: .35, roughness: .22, dial: { sides: 48, r: .05, style: 'arc' }, wheel: 1, build: (b) => {
+    core(b, 'spine');
+    b.loft('shell', [.42, 0, .92, .46, .09], [.62, 0, .97, .43, .1], [.95, 0, .93, .34, .11], [1.35, 0, .82, .22, .1], [1.62, 0, .7, .1, .06]);
+    b.both((s) => {
+      b.loft('shell', [-.2, s * .5, .62, .07, .13], [.2, s * .53, .76, .09, .16], [.55, s * .47, .86, .1, .13], [.95, s * .34, .8, .08, .1]);
+      b.tube('light', [[s * .52, .8, -.2], [s * .56, .95, .2], [s * .5, 1.02, .55], [s * .36, 1.04, .95], [s * .14, .92, 1.45]], .006);
+    });
+    b.tube('light', [[0, 1.075, .6], [0, 1.055, .95], [0, .935, 1.35], [0, .77, 1.62]], .009); b.screen({ w0: .42, w1: .36, y0: 1.0, y1: 1.19, z0: .74, z1: .6, wrap: .22, dip: .05 });
+  } },
+  // 🗡️ jade: a lancer. Everything runs to one long point, with a pair of rails to aim it by
+  jade: { paint: 0x06391d, accent: 0xe4ffd0, metalness: .5, roughness: .25, dial: { sides: 6, r: .054, style: 'bars' }, wheel: .8, build: (b) => {
+    core(b, 'chevrons', { wide: .85, knees: null });
+    b.loft('shell', [.44, 0, .92, .3, .09], [.8, 0, .95, .2, .09], [1.5, 0, .9, .1, .06], [2.3, 0, .84, .03, .025], [2.75, 0, .81, .006, .008]);
+    b.both((s) => {
+      b.tube('light', [[s * .21, 1.02, .46], [s * .14, 1.04, .85], [s * .07, .965, 1.55], [s * .015, .865, 2.5]], .006);
+      b.loft('shell', [-.1, s * .47, .74, .05, .09], [.35, s * .5, .9, .04, .1], [.8, s * .43, .95, .03, .06], [1.25, s * .33, .9, .008, .015]);
+      b.rod('light', [s * .5, .99, .05], [s * .35, .93, 1.2], .007); b.rod('metal', [s * .47, 1.0, .42], [s * .61, 1.17, .4], .014); // mirror stalks
+      b.plate('dark', [[-.07, -.035], [.06, -.045], [.075, .03], [-.05, .045]], .012, [s * .64, 1.19, .39], [0, s * -.35, 0]); b.rod('light', [s * .59, 1.225, .38], [s * .7, 1.222, .345], .004);
+    });
+  } },
+  // 🔥 ember: a red superbike. Two scooped cheeks split by a V, with a short smoked screen
+  ember: { paint: 0x5a0a06, accent: 0xffc27a, metalness: .45, roughness: .28, dial: { sides: 4, r: .058, style: 'needle' }, wheel: 1, build: (b) => {
+    core(b, 'chevrons', { wide: 1.1 });
+    b.both((s) => {
+      b.loft('shell', [.46, s * .37, .9, .13, .06], [.66, s * .31, .98, .15, .08], [1.0, s * .22, .94, .11, .09], [1.5, s * .1, .8, .05, .06]);
+      b.loft('dark', [.98, s * .27, .9, .07, .045], [1.06, s * .25, .89, .07, .04], [1.12, s * .24, .88, .05, .03]);
+      b.rod('light', [s * .03, 1.0, .58], [s * .16, 1.045, 1.0], .009, .006); b.rod('light', [s * .16, 1.045, 1.0], [s * .07, .87, 1.5], .009, .006);
+      for (let i = 0; i < 3; i++) { b.rod('accent', [s * (.34 + i * .035), 1.055 - i * .012, .5 + i * .07], [s * (.45 + i * .02), 1.02 - i * .02, .4 + i * .07], .012, .006); }
+      b.loft('shell', [-.3, s * .47, .6, .06, .1], [.1, s * .52, .74, .07, .12], [.4, s * .49, .86, .05, .07]); b.rod('light', [s * .57, .72, -.25], [s * .535, .92, .38], .008);
+    });
+    b.screen({ w0: .3, w1: .24, y0: 1.04, y1: 1.2, z0: .78, z1: .62, wrap: .16, dip: .09, rim: 'accent' });
+  } },
+  // 🔮 violet: rides under a glass dome, ribbed like a lens
+  violet: { paint: 0x240a48, accent: 0xff9cf2, metalness: .4, roughness: .24, dial: { sides: 48, r: .054, style: 'rays' }, wheel: 1, build: (b) => {
+    core(b, 'spine');
+    b.loft('shell', [.42, 0, .92, .44, .08], [.7, 0, .97, .4, .1], [1.1, 0, .9, .3, .12], [1.5, 0, .76, .16, .1]);
+    b.both((s) => {
+      b.loft('shell', [-.5, s * .56, .72, .06, .14], [.1, s * .62, .86, .06, .14], [.6, s * .5, .92, .08, .1], [1.05, s * .3, .88, .06, .08]);
+      b.tube('light', [[s * .62, .95, -.5], [s * .67, 1.02, .05], [s * .56, 1.045, .58], [s * .32, 1.0, 1.05]], .007); b.ring('accent', [s * .3, .995, .8], .07, .005, [-1.35, 0, 0]);
+    });
+    b.tube('accent', [[0, 1.075, .72], [0, 1.03, 1.1], [0, .87, 1.5]], .006);
+  }, roof: (b) => {
+    const rib = (r: number, z: number, w: number, m: Mat) => b.tube(m, Array.from({ length: 11 }, (_, i): P3 => { const a = Math.PI * i / 10; return [Math.cos(a) * r, -.58 + Math.sin(a) * r * 1.25, z - Math.sin(a) * .12]; }), w);
+    rib(.67, .62, .02, 'dark'); rib(.655, .605, .0045, 'light'); rib(.72, .2, .012, 'dark'); rib(.71, .19, .003, 'accent');
+    b.both((s) => b.tube('dark', [[s * .3, .17, .53], [s * .32, .24, .15], [s * .28, .2, -.3]], .009));
+  } },
+  // 🧱 monolith: a slab with a flat black desk, a bar light and its two great wheel hoops standing either side
+  monolith: { paint: 0x2a2013, accent: 0xffd23c, metalness: .7, roughness: .4, dial: { sides: 4, r: .05, style: 'bars' }, wheel: 0, build: (b) => {
+    core(b, 'keys', { wide: 1.25 });
+    b.loft('shell', [.42, 0, .9, .6, .08], [.6, 0, .97, .6, .07], [1.05, 0, .95, .56, .08], [1.2, 0, .84, .5, .04]);
+    b.rod('light', [-.5, 1.03, .66], [.5, 1.03, .66], .012, .005); b.rod('accent', [-.46, .985, 1.13], [.46, .985, 1.13], .02, .03);
+    vents(b, 'light', [-.42, 1.036, .82], 13, [.07, 0, 0], [.03, .004, .09]);
+    b.both((s) => {
+      b.ring('shell', [s * .8, .62, 1.15], .62, .085, [0, Math.PI / 2, 0], 1, 56, 8); b.ring('accent', [s * .72, .62, 1.15], .62, .013, [0, Math.PI / 2, 0]); b.ring('light', [s * .74, .62, 1.15], .44, .007, [0, Math.PI / 2, 0]);
+      b.loft('shell', [-.6, s * .6, .7, .1, .16], [.42, s * .62, .8, .1, .16], [.6, s * .62, .84, .08, .1]); b.rod('light', [s * .515, .87, -.6], [s * .53, .97, .42], .01);
+    });
+  } },
+  // 🕶️ wraith: folded stealth plates under a knife-thin A-frame
+  wraith: { paint: 0x1b1d2a, accent: 0xb9a4ff, metalness: .5, roughness: .5, dial: { sides: 3, r: .062, style: 'needle' }, wheel: .8, build: (b) => {
+    core(b, 'spine', { wide: .9, knees: null });
+    b.both((s) => {
+      b.plate('shell', [[0, 0], [s * .5, -.02], [s * .34, .5], [0, .78]], .012, [0, .985, .5], [Math.PI / 2 + .1, 0, 0]);
+      b.plate('shell', [[0, 0], [s * .22, -.1], [s * .16, .6], [s * -.04, .66]], .012, [s * .43, .95, .3], [Math.PI / 2 - .12, s * -.45, 0]);
+      b.rod('light', [s * .5, 1.0, .52], [s * .34, 1.045, 1.0], .005); b.rod('light', [s * .34, 1.045, 1.0], [0, 1.06, 1.28], .005); b.rod('accent', [s * .02, 1.012, .56], [s * .02, 1.06, 1.18], .005);
+      b.rod('dark', [s * .55, .72, -.5], [s * .6, .96, .35], .05, .12); b.rod('light', [s * .575, .86, -.3], [s * .605, 1.03, .35], .005);
+    });
+  }, roof: (b) => { b.both((s) => {
+    b.rod('dark', [s * .6, -.55, .42], [s * .5, .1, .7], .03, .05); b.rod('dark', [s * .5, .1, .7], [0, .42, .55], .03, .05); b.rod('light', [s * .58, -.53, .4], [s * .48, .09, .67], .005); b.rod('light', [s * .48, .09, .67], [0, .4, .52], .005);
+    b.rod('dark', [0, .42, .55], [s * .4, .26, -.4], .022, .03); b.rod('accent', [s * .3, -.24, .77 - .16], [s * .5, -.2, .55], .004);
+  }); } },
+  // 🛡️ bulwark: the rider sits inside the wheel. The hoop runs right round the seat, with ram plates ahead
+  bulwark: { paint: 0x2a0d22, accent: 0xffd0ee, metalness: .6, roughness: .36, dial: { sides: 8, r: .054, style: 'bars' }, wheel: 0, build: (b) => {
+    core(b, 'keys', { wide: 1.15 });
+    b.plate('shell', [[-.62, -.12], [-.5, .1], [-.16, .16], [.16, .16], [.5, .1], [.62, -.12], [.3, -.26], [-.3, -.26]], .05, [0, .9, .86], [-.5, 0, 0]);
+    b.both((s) => {
+      b.loft('shell', [.9, s * .3, .86, .2, .05], [1.5, s * .34, .74, .16, .05], [2.2, s * .38, .6, .1, .035], [2.6, s * .4, .52, .03, .012]); // ram blades
+      b.rod('light', [s * .16, .925, .95], [s * .3, .655, 2.2], .009); b.rod('accent', [s * .46, .925, .98], [s * .46, .645, 2.2], .007);
+      for (let i = 0; i < 4; i++) b.rod('light', [s * (.12 + i * .1), 1.035 - i * .014, .8], [s * (.19 + i * .1), 1.025 - i * .014, .8], .012, .01);
+    });
+  }, roof: (b) => { b.both((s) => {
+    const hoop = (x: number, r: number, w: number, m: Mat, sides = 8) => b.ring(m, [s * x, -.52, .1], r, w, [0, Math.PI / 2, 0], 1, 64, sides);
+    hoop(.74, 1.02, .075, 'shell'); hoop(.655, 1.0, .008, 'light', 5); hoop(.665, .9, .005, 'accent', 5);
+    for (let i = 0; i < 7; i++) { const a = .35 + i * .3; b.rod('light', [s * .655, -.52 + Math.sin(a) * .93, .1 + Math.cos(a) * .93], [s * .655, -.52 + Math.sin(a) * .985, .1 + Math.cos(a) * .985], .03, .006); }
+  });
+    for (const a of [1.15, 1.75]) b.rod('dark', [-.72, -.52 + Math.sin(a) * 1.02, .1 + Math.cos(a) * 1.02], [.72, -.52 + Math.sin(a) * 1.02, .1 + Math.cos(a) * 1.02], .03, .02);
+  } },
+  // 🥇 argon: a sports runner on gold forks, with the gold front wheel standing clear of the nose
+  argon: { paint: 0x07403a, accent: 0xffb648, metalness: .5, roughness: .3, dial: { sides: 48, r: .06, style: 'needle' }, wheel: 1.1, build: (b) => {
+    core(b, 'vents', { knees: null });
+    b.loft('shell', [.42, 0, .92, .32, .08], [.66, 0, .98, .29, .08], [.95, 0, .93, .2, .08], [1.12, 0, .87, .1, .05]);
+    b.both((s) => {
+      b.tube('metal', [[s * .3, .93, .46], [s * .27, .9, .8], [s * .24, .7, 1.45]], .032, 8); b.tube('accent', [[s * .3, .966, .46], [s * .27, .936, .8], [s * .24, .74, 1.42]], .006);
+      b.ring('accent', [s * .19, .6, 1.6], .56, .022, [0, Math.PI / 2, 0]); b.ring('dark', [s * .17, .6, 1.6], .5, .05, [0, Math.PI / 2, 0]);
+      b.loft('shell', [-.4, s * .42, .55, .08, .1], [.05, s * .48, .7, .08, .14], [.5, s * .42, .84, .05, .06]); b.tube('light', [[s * .5, .62, -.4], [s * .56, .8, .05], [s * .46, .91, .5], [s * .27, 1.03, .7], [s * .1, .94, 1.05]], .006);
+    });
+    b.screen({ w0: .28, w1: .27, y0: 1.03, y1: 1.21, z0: .82, z1: .58, wrap: .2, dip: .04 });
+  } },
+  // 🚜 moto: all tyre. A fat drum of rubber ahead under a yellow-lit guard, and blocks where others have blades
+  moto: { paint: 0x4a1c06, accent: 0xffe04a, metalness: .4, roughness: .45, dial: { sides: 8, r: .056, style: 'arc' }, wheel: 0, build: (b) => {
+    core(b, 'vents', { wide: 1.35 });
+    b.add('dark', new THREE.CylinderGeometry(.6, .6, .74, 40, 1), [0, .42, 1.5], [0, 0, Math.PI / 2]);
+    for (const x of [-.36, -.13, .13, .36]) b.ring('accent', [x, .42, 1.5], .605, .012, [0, Math.PI / 2, 0]);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; b.add('dark', new THREE.BoxGeometry(.7, .05, .09), [0, .42 + Math.sin(a) * .61, 1.5 + Math.cos(a) * .61], [-a + Math.PI / 2, 0, 0]); }
+    b.loft('shell', [.42, 0, .92, .5, .08], [.7, 0, .98, .48, .07], [.95, 0, .96, .44, .05]); b.rod('light', [-.4, 1.03, .92], [.4, 1.03, .92], .014, .01);
+    b.both((s) => {
+      b.loft('shell', [-.3, s * .5, .66, .12, .16], [.2, s * .56, .8, .12, .18], [.6, s * .52, .86, .1, .14], [1.0, s * .5, .8, .07, .1]); b.tube('dark', [[s * .3, 1.0, .54], [s * .52, 1.09, .52], [s * .62, 1.0, .3], [s * .6, .85, .1]], .026, 8);
+      for (let i = 0; i < 4; i++) b.add('accent', new THREE.BoxGeometry(.05, .01, .055), [s * .55, .985 + i * .006, .24 + i * .1]); b.tube('light', [[s * .3, 1.03, .49], [s * .52, 1.12, .51], [s * .62, 1.03, .29]], .005);
+    });
+  } },
+  // 🪶 agile: white composite and lilac pinstripes, thin and open, nothing it does not need
+  agile: { paint: 0xaab2bd, accent: 0xd49bff, metalness: .15, roughness: .4, dial: { sides: 48, r: .046, style: 'rays' }, wheel: .9, build: (b) => {
+    core(b, 'spine', { wide: .8, knees: null });
+    b.both((s) => {
+      b.loft('shell', [.4, s * .19, .9, .1, .05], [.7, s * .17, .97, .1, .055], [1.15, s * .1, .92, .07, .05], [1.6, s * .05, .8, .02, .02]);
+      b.tube('accent', [[s * .24, .955, .4], [s * .23, 1.03, .7], [s * .14, .975, 1.15], [s * .055, .825, 1.58]], .006); b.tube('light', [[s * .085, .955, .42], [s * .07, 1.02, .7], [s * .035, .965, 1.15]], .005);
+      b.loft('shell', [-.45, s * .3, .62, .035, .08], [.0, s * .4, .74, .03, .1], [.42, s * .5, .9, .02, .06], [.6, s * .56, 1.0, .006, .02]); b.tube('light', [[s * .33, .71, -.42], [s * .425, .85, 0], [s * .515, .97, .42]], .005);
+      b.plate('shell', [[0, 0], [.16, .03], [.2, .1], [.02, .05]].map(([x, y]): [number, number] => [s * x, y]), .008, [s * .32, 1.03, .8], [.2, s * .5, 0]); // winglets
+    });
+  } },
+  // 🏁 flynn: white tank, red band and a clear round screen, with analogue dials in chrome cups
+  flynn: { paint: 0xb7bcc2, accent: 0xff2a20, metalness: .1, roughness: .32, dial: { sides: 48, r: .062, style: 'needle' }, wheel: 1, build: (b) => {
+    core(b, 'stripe', { wide: 1.15 });
+    b.loft('shell', [.42, 0, .91, .4, .07], [.68, 0, .97, .36, .08], [1.05, 0, .9, .24, .1], [1.38, 0, .78, .12, .07]);
+    b.tube('accent', [[0, .9, -.3], [0, .892, 0], [0, .87, .16]], .03, 6); b.tube('accent', [[0, 1.035, .62], [0, .99, 1.0], [0, .84, 1.36]], .024, 6);
+    b.both((s) => {
+      b.loft('shell', [-.4, s * .44, .52, .07, .12], [.05, s * .5, .68, .08, .15], [.5, s * .45, .84, .06, .08]); b.plate('dark', [[-.12, -.05], [.13, -.03], [.1, .06], [-.08, .06]], .01, [s * .575, .74, .04], [0, s * Math.PI / 2, 0]);
+      b.tube('light', [[s * .4, .985, .44], [s * .36, 1.05, .68], [s * .23, 1.0, 1.05], [s * .1, .85, 1.38]], .005);
+      b.tube('metal', [[s * .33, .93, .5], [s * .28, .86, .85], [s * .22, .68, 1.4]], .022, 8);
+    });
+    b.screen({ w0: .33, w1: .3, y0: 1.03, y1: 1.215, z0: .8, z1: .56, wrap: .24, dip: .12, rimW: .0045 });
+  } },
+  // ⚔️ halberd: the nose is split into two axe heads that arch up and over the front wheel
+  halberd: { paint: 0x4a2009, accent: 0xff7a1c, metalness: .65, roughness: .3, dial: { sides: 6, r: .056, style: 'needle' }, wheel: 1, build: (b) => {
+    core(b, 'chevrons', { knees: null });
+    b.loft('dark', [.42, 0, .9, .2, .07], [.8, 0, .94, .12, .06], [1.2, 0, .84, .05, .05]);
+    b.both((s) => {
+      b.loft('shell', [.2, s * .5, .82, .06, .1], [.6, s * .43, .97, .05, .12], [1.1, s * .36, 1.0, .035, .14], [1.7, s * .31, .92, .03, .17], [2.25, s * .28, .66, .022, .19], [2.6, s * .27, .3, .006, .12]);
+      b.tube('light', [[s * .52, .93, .2], [s * .44, 1.095, .6], [s * .365, 1.145, 1.1], [s * .31, 1.095, 1.7], [s * .28, .86, 2.25], [s * .27, .42, 2.6]], .0075);
+      b.tube('accent', [[s * .43, .84, .5], [s * .34, .86, 1.1], [s * .29, .76, 1.7]], .006); vents(b, 'accent', [s * .385, .95, .7], 4, [s * -.013, .003, .1], [.006, .07, .018], [.35, 0, 0]);
+      b.loft('shell', [-.5, s * .5, .62, .05, .1], [-.1, s * .56, .78, .045, .12], [.25, s * .52, .86, .04, .06]); b.tube('light', [[s * .53, .73, -.5], [s * .6, .9, -.1], [s * .555, .92, .25]], .006);
+    });
+  } },
+  // ☀️ solstice: a sun crescent. Two gold horns sweep forward and a corona stands behind the seat
+  solstice: { paint: 0x4d3f16, accent: 0xffe9ae, metalness: .8, roughness: .26, dial: { sides: 48, r: .058, style: 'rays' }, wheel: .8, build: (b) => {
+    core(b, 'spine');
+    b.loft('shell', [.42, 0, .91, .3, .07], [.7, 0, .97, .26, .07], [1.0, 0, .92, .14, .06], [1.25, 0, .84, .04, .02]);
+    b.both((s) => {
+      b.loft('shell', [-.5, s * .46, .66, .06, .08], [.1, s * .6, .8, .07, .08], [.8, s * .66, .87, .06, .06], [1.6, s * .5, .82, .045, .045], [2.3, s * .2, .72, .012, .015]);
+      b.tube('light', [[s * .48, .755, -.5], [s * .62, .89, .1], [s * .68, .94, .8], [s * .51, .875, 1.6], [s * .21, .745, 2.3]], .007); b.tube('accent', [[s * .53, .82, .15], [s * .59, .885, .8], [s * .45, .825, 1.58]], .005);
+    });
+    for (let i = -4; i <= 4; i++) { const a = i * .2; b.rod(i % 2 ? 'accent' : 'light', [Math.sin(a) * .1, 1.047 - Math.abs(i) * .003, .62 + Math.cos(a) * .1], [Math.sin(a) * .24, 1.04 - Math.abs(i) * .008, .62 + Math.cos(a) * .24], .006, .004); }
+  }, roof: (b) => { const arc = (r: number, w: number, m: Mat, z: number) => b.ring(m, [0, -.35, z], r, w, [-.18, 0, .32], .4, 60); arc(.98, .03, 'shell', .28); arc(.945, .006, 'light', .26); arc(1.02, .005, 'accent', .27); } },
+};
+
+export const hasKit = (model: string) => model in KITS;
+export const KIT_MODELS = Object.keys(KITS);
+
+/** The bodywork, dials and roof for a model, or null for the blade, whose sculpted cockpit is already its own. */
+export function cockpitKit(model: string, color: number) {
+  const kit = KITS[model]; if (!kit) return null;
+  const b = bench(color, kit); kit.build(b);
+  // dial cups, in the machine's own shape
+  const { sides, r } = kit.dial, turn = sides === 4 ? Math.PI / 4 : sides === 3 ? Math.PI / 2 : sides === 8 ? Math.PI / 8 : 0;
+  b.both((s) => { const face = b.add('dark', new THREE.CircleGeometry(r + .012, Math.max(sides, 3), turn), [s * .209, 1.058, .31]); face.lookAt(0, 1.27, -.2); face.translateZ(-.012);
+    for (const [m, rr, w, out] of [['dark', r + .012, .011, 0], ['light', r + .003, .0022, .008]] as const) { const o = b.ring(m, [s * .209, 1.058, .31], rr, w, [0, 0, 0], 1, sides, 5); o.lookAt(0, 1.27, -.2); o.translateZ(out); o.rotateZ(turn); } });
+  let roof: THREE.Group | null = null;
+  if (kit.roof) { const t = bench(color, kit); kit.roof(t); roof = t.finish(); roof.name = 'Canopy'; roof.position.set(0, 1.57, 0); }
+  return { body: b.finish(), roof, dial: kit.dial, wheel: kit.wheel };
+}

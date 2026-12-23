@@ -29,7 +29,8 @@ import { buildRaceConfig, raceRivalModels } from '../../progression/build';
 import { raceFinalScore } from '../../progression/scoring';
 import { DIFFICULTIES, type DifficultyId, type TierDefinition } from '../../progression/types';
 import { DiscAlarm, type DiscThreat } from './discAlarm';
-import { RaceSim, WALL_COOLDOWN, WALL_LAY, type RaceIntent } from './race';
+import { speak } from '../../app/lines';
+import { RaceSim, REBUILD, WALL_COOLDOWN, WALL_LAY, type RaceIntent } from './race';
 import { inFeature, wrapIdx, type Track } from './track';
 import { CrumbleSlab } from './breakup';
 import { BREAK_VERT, BreakRoad, slabMarks } from './breakupView';
@@ -259,7 +260,7 @@ export class RaceSession extends BaseSession {
       this.ctx.engine.fadeTo(0, 3.5);
     }
     const sim = this.sim, s = sim.stats, won = sim.state === 'won', fs = raceFinalScore(s, won, this.tier.scoreMul, DIFFICULTIES[this.diff].scoreMul), { audio } = this.ctx, f = this.format;
-    audio.engine(false); audio.intensity = 0.25; this.ctx.hud.coach(null); if (won) { audio.sfx('win'); audio.cheer(1.4); audio.vo(s.place === 1 ? 'winner' : 'you_win', s.place === 1 ? 'First across the line.' : 'Event complete.'); } else { audio.sfx('lose'); audio.vo('you_lose', 'Event failed.'); }
+    audio.engine(false); audio.intensity = 0.25; this.ctx.hud.coach(null); if (won) { audio.sfx('win'); audio.cheer(1.4); speak(audio, s.place === 1 ? 'raceWon' : 'racePlaced', true); } else { audio.sfx('lose'); speak(audio, 'raceLost', true); }
     const detail = f === 'timetrial' ? `${fmtTime(s.time)} against ${fmtTime(sim.parTime)}` : f === 'pursuit' ? (won ? 'Runner intercepted' : 'The runner escaped') : f === 'gauntlet' ? (won ? 'Integrity held' : 'Integrity lost') : f === 'elimination' ? (won ? 'Last rider running' : 'Cut from the field') : `P${s.place} of ${s.field}${won ? '' : ` — top ${sim.cfg.passPlace} required`}`;
     this.contractRun.update(this.sim.stats).bank(fs, won);
     return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? 'EVENT WON' : 'EVENT LOST', detail,
@@ -356,22 +357,26 @@ export class RaceSession extends BaseSession {
           const bike=this.sim.racers[e.by-1];
           vfx.derez(e.x,e.y,e.z,col,{height:1.8,count:220,power:7,dir:{x:Math.sin(bike.h),z:Math.cos(bike.h)}});
           if (ownCockpit) engine.pulseDerez();
+        } else if (mine && hitWall) {
+          // 🧬 the machine is not blown up, it is unwritten: it dissolves where it stands, then prints back on the road
+          v.digitise(1.15); engine.pulseDerez(); audio.sfx('derez');
+          vfx.ring(e.x, e.y + .6, e.z, 0xffffff, .3, 4, .4);
         } else breakCycle(mineKill || mine);
         if (mine) {
           engine.hurt(1);
           if (!hitWall) audio.sfx('grunt');
-          hud.banner('DEREZZED', e.cause==='rider' ? 'Struck while returning to your cycle' : hitWall ? 'You rode into a light wall — re-forming' : e.cause === 'train' ? 'Hit by the train — re-forming' : e.cause === 'void' ? 'Lost to the void — re-forming on the far side' : 'Re-forming', 1500);
+          hud.banner('DEREZZED', e.cause==='rider' ? 'Struck while returning to your cycle' : hitWall ? 'You hit a light wall — rebuilding' : e.cause === 'train' ? 'Hit by the train — re-forming' : e.cause === 'void' ? 'Lost to the void — re-forming on the far side' : 'Re-forming', 1500);
+          speak(audio, hitWall ? 'derezWall' : e.cause === 'void' ? 'derezVoid' : e.cause === 'train' ? 'derezTrain' : 'derez');
           xr.pulse('both', 1, 400);
           input.rumble(1, 1, 450);
         } else if (hitWall && !mineKill && this.sim.racers[e.id - 1].progress > this.sim.player.progress - 3) {
           hud.toast('RIVAL DEREZZED', 'info');
         }
-        audio.sfx('shatter', e);
-        if (!ownCockpit) audio.sfx('explosion', e);
+        if (!(mine && hitWall)) { audio.sfx('shatter', e); if (!ownCockpit) audio.sfx('explosion', e); }
         // a takedown mid-race never takes the camera: the player is still steering at speed. It gets a short, light
         // slow-down (control stays usable) on top of the banner, sound and rumble below.
         if (mineKill) this.slowmo(0.55, 0.6);
-        if (mineKill) { this.kills++; hud.banner('TAKEDOWN', e.cause==='rider' ? 'You intercepted a dismounted rival' : e.cause === 'wall' ? 'A rival derezzed on your light wall' : 'A rival was thrown off the road', 1700); hud.toast('TAKEDOWN  +220', 'score'); audio.say('Trap confirmed.'); audio.cheer(1.2); xr.pulse('both', 0.9, 160); input.rumble(0.8, 0.8, 200); }
+        if (mineKill) { this.kills++; hud.banner('TAKEDOWN', e.cause==='rider' ? 'You intercepted a dismounted rival' : e.cause === 'wall' ? 'A rival derezzed on your light wall' : 'A rival was thrown off the road', 1700); hud.toast('TAKEDOWN  +220', 'score'); speak(audio, e.cause === 'wall' ? 'wallKill' : 'takedown'); audio.cheer(1.2); xr.pulse('both', 0.9, 160); input.rumble(0.8, 0.8, 200); }
         break;
       }
       case 'trainBeat': hud.toast('BEAT THE TRAIN · BOOST FULL', 'score'); audio.sfx('nearMiss'); audio.cheer(1); xr.pulse('both', .7, 160); break;
@@ -385,7 +390,17 @@ export class RaceSession extends BaseSession {
         if (mine) hud.toast('BACK ON THE GRID','good');
         break;
       }
-      case 'reform': { if (mine) { this.onFootDeath=false; this.camPos.y = e.y + 2.6; this.eyeFloor = e.y; this.cv[e.id-1].restoreSeat(); this.reformFade = false; engine.fadeTo(0, 3.5); hud.toast('RE-FORMED — GO', 'good'); audio.sfx('go'); } const v = this.cv[e.id - 1]; v.root.visible = true; this.tails[e.id - 1].mesh.visible = true; this.tails[e.id - 1].reset(e.x, e.y + 0.5, e.z); vfx.motes(e.x, e.y, e.z, col, 1.4, 1.6, 40); vfx.ring(e.x, e.y + 0.1, e.z, col, 0.4, 5, 0.5); audio.sfx('spawn', e); break; }
+      case 'rebuild': {
+        // back on the road, standing still, while the cycle prints itself round the rider
+        const v = this.cv[e.id - 1]; this.onFootDeath = false; this.camPos.y = e.y + 2.6; this.eyeFloor = e.y; this.reformFade = false; engine.fadeTo(0, 5);
+        v.rematerialise(REBUILD - .1); audio.sfx('rez'); if (!(this.xr ? this.vrFirst : this.cockpit)) { vfx.ring(e.x, e.y + .1, e.z, col, 4, .5, .6); vfx.pillar(e.x, e.y, e.z, col, 26, .8, 1); }
+        xr.pulse('both', .3, 500); break;
+      }
+      case 'reform': {
+        const v = this.cv[e.id - 1]; v.root.visible = true; v.restoreSeat(); this.tails[e.id - 1].mesh.visible = true; this.tails[e.id - 1].reset(e.x, e.y + .5, e.z);
+        if (mine) { hud.toast('RE-FORMED — GO', 'good'); audio.sfx('go'); audio.sfx('boost'); speak(audio, 'reform'); xr.pulse('both', .7, 120); } else { vfx.motes(e.x, e.y, e.z, col, 1.4, 1.6, 40); audio.sfx('spawn', e); }
+        vfx.ring(e.x, e.y + .1, e.z, col, .4, 5, .5); break;
+      }
       case 'caught': breakCycle(mine); audio.sfx('shatter'); this.cv[e.id - 1].root.visible = false; break;
       case 'shunt': {
         const f = Math.min(1, (e.force ?? 6) / 16);
@@ -407,7 +422,10 @@ export class RaceSession extends BaseSession {
         vfx.discStrike(e.x,e.y,e.z,e.player ? 0xff2a14 : col,Math.sin(hit.h),Math.cos(hit.h));
         audio.sfx('ram', e.player ? undefined : e);
         audio.sfx('hit', e.player ? undefined : e);
-        if (e.player) { hud.flash('hurt'); engine.hurt(0.9, e); audio.sfx('grunt'); xr.pulse('both', 1, 220); input.rumble(1, 0.8, 240); }
+        if (e.player) {
+          hud.flash('hurt'); engine.hurt(e.thrown ? 0.9 : 0.55, e); audio.sfx('grunt'); xr.pulse('both', 1, 220); input.rumble(1, 0.8, 240);
+          if (!e.thrown) { hud.toast('YOU HELD ON · SPEED LOST', 'warn'); speak(audio, 'held'); } else speak(audio, 'thrown');
+        }
         else if (e.by === this.sim.player.id) { hud.toast(e.thrown?'RIDER DOWN · INTERCEPT BEFORE REMOUNT':'DISC HIT — RIVAL STALLED', 'score'); audio.cheer(0.7); this.slowmo(0.35, 0.7); xr.pulse('both', 0.6, 100); }
         break;
       }
@@ -518,13 +536,13 @@ export class RaceSession extends BaseSession {
     this.start?.tick(dt); const seated = !this.start || this.start.seated;
     if (!P.fallen && a.camera && this.xr && seated && this.phase !== 'intro') { this.vrFirst = !this.vrFirst; this.ctx.settings.vr.cycleView = this.vrFirst ? 'cockpit' : 'chase'; hud.toast(this.vrFirst ? 'COCKPIT VIEW' : 'CHASE VIEW', 'info'); }
     const down = P.downT > 0;
-    if (this.phase === 'play' && down && P.downT <= (P.sink ? .5 : .24) && !this.reformFade) {
+    if (this.phase === 'play' && down && P.downT > REBUILD && P.downT <= REBUILD + (P.sink ? .5 : .24) && !this.reformFade) {
       this.reformFade = true;
       engine.fadeTo(1, 7);
     }
     // A fixed chase frame shows the throw and dodge without rolling the headset.
     const first = !P.fallen && !this.onFootDeath && (this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro');
-    if (down) this.cv[pi].root.visible = first;
+    if (down && !this.cv[pi].digital) this.cv[pi].root.visible = first;
     const me = this.cv[pi]; me.firstPerson(first); me.setPower(this.phase === 'intro' ? smooth(clamp(this.t / this.introDur * 1.4 - 0.2, 0, 1)) : 1);
     // cockpit: the yoke and hands follow the controls, and the lamps beside the display show the light wall's state
     const live = this.phase === 'play' && !P.fallen; me.drive(live ? this.intent.steer : 0, live ? this.intent.accel : 0, live ? this.intent.brake : 0, sp01, P.boosting, dt, P.speed * 3.6);
