@@ -71,7 +71,9 @@ shielded core behind the rival line whose turning gap is a second way to win). S
 **Open Grid** arenas are one floor shared with the rivals and full of solid cover, a hunt to be the last one standing
 (tiers 9, 13, 18, 24 and 37-42). Racing has **digital towns** (street circuits traced round city blocks, right-angle
 junctions, towers both sides) and Combat has **two-level arenas** (a raised deck down each side, ridden on or under,
-reached by ramps). Cycle events open with every rider
+reached by ramps). Plain disc duels rotate through **moving venues** (the roof of an express train, a falling cargo lift),
+decks crack before they drop, falls are ridden down in view, **weapon drops** and **light staffs** change how you fight, and
+street routes run through seven different districts. Cycle events open with every rider
 igniting their machine out of a light baton; in a headset it forms around your own hands when you squeeze.
 
 > Built from `TronPRD.pdf`. This is a personal, non-commercial fan build: it uses the Tron name and the supplied Tron
@@ -142,6 +144,10 @@ In VR:
   wall are destroyed; riding into one of theirs stalls you. From the fourth tier, machines trade real momentum on
   contact: a side-on hit from the faster rider shoves the slower one bodily across the road, and a rival shoved into a
   rail is thrown off it.
+- **Thrown off the cycle** you land on foot, in first or third person, and run back to it: look around, sprint, and roll
+  over bikes (`src/games/cycles/onFoot.ts`). Combat allows 3 / 2 / 1 such crashes by difficulty before one is final.
+- A **gunship** strafes many race and combat tiers (`gunship.ts`, from race tier 4 and combat tier 3). It marks the lanes
+  first; one race lane is always clean, and in combat the burnt strip erases light walls.
 - From tier 32 an **air interceptor** shadows whoever is leading and drops a hardlight barrier across part of the lane
   ahead of it. There is always a way past; the HUD says which side.
 - In Disc Arena, look at another platform (it lights up) and press A to hop to it.

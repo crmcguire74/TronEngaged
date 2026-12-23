@@ -37,7 +37,7 @@ export function cycleFinalScore(s: CycleStats, won: boolean, tierMul: number, di
   return { total: Math.round(base * tierMul * diffMul), lines };
 }
 
-export interface RaceStats { arches?: number; /** breaks cleared and freighters launched off */ jumps?: number; breaches?: number; place: number; field: number; time: number; parTime: number; overtakes: number; cleanSections: number; sections: number; scrapes: number; driftMeters: number; bestLap: number; /** disc tiers: discs that struck a rival */ discHits?: number; takedowns?: number }
+export interface RaceStats { arches?: number; /** breaks cleared and freighters launched off */ jumps?: number; breaches?: number; place: number; field: number; time: number; parTime: number; overtakes: number; cleanSections: number; sections: number; scrapes: number; driftMeters: number; bestLap: number; /** disc tiers: discs that struck a rival */ discHits?: number; takedowns?: number; /** thrown off the bike and ran back */ spills?: number; /** gunship runs dodged clean */ strafes?: number }
 export const RACE_PLACE_POINTS = [1000, 700, 500, 350, 250, 180, 120, 80];
 export function raceFinalScore(s: RaceStats, passed: boolean, tierMul: number, diffMul: number): { total: number; lines: [string, number][] } {
   const lines: [string, number][] = [

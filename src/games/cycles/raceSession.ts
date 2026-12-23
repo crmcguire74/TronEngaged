@@ -1,3 +1,5 @@
+import { FootView, footEvent } from './footView';
+import { GunshipView, strafeEvent } from './gunshipView';
 import { recoveryHint } from './view';
 import { district, raceSpans } from '../../engine/architecture';
 import { fitInterceptor, InterceptorFlight } from './interceptorView';
@@ -56,14 +58,14 @@ function accentTintJet(root: THREE.Object3D, color: number) {
 }
 
 export class RaceSession extends BaseSession {
-  private onFootDeath=false;
+  private onFootDeath=false; private foot!: FootView; private guns?: GunshipView;
   private nextTaunt=3;
   private tauntIndex=0;
   readonly mode = 'cycle-race' as const; sim: RaceSim; private th: Theme; private intent: RaceIntent = { steer: 0, accel: 0, brake: 0, boost: false, ability: false };
   private cv: CycleView[] = []; private tails: Ribbon[] = []; private colors: number[] = []; private drawHazards: () => void; private drawPanels: (time: number) => void; private drawHaulers: (time: number) => void; private cameraSpeed = 0; private eyeFloor?: number; private timed: THREE.ShaderMaterial[] = []; private lines: SpeedLines; private fog: THREE.FogExp2;
   private patrol!: Patrol; private drones!: Drones; private carrier!: Carrier; private look = new THREE.Vector3(); private reformFade = false; private camYaw = 0; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private recentred = false; private radarPts: number[] = []; private ext = { cx: 0, cz: 0, r: 1 }; private storm = false; private padT = 0; private format: string; private yawPrev = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private wallMesh: THREE.InstancedMesh | null = null; private m4 = new THREE.Matrix4(); private q4 = new THREE.Quaternion(); private s4 = new THREE.Vector3(); private col4 = new THREE.Color(); private walled = false; private surgeT = 0; private boostPrev = false; private seatDirty = false; private early: boolean; private moved = false; private kills = 0; private seen = { jump: 0, panel: 0, hauler: 0, hazard: 0, pad: 0, slow: 0, gate: 0 }; private gv: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []; private jet: THREE.Object3D | null = null; private flight?: InterceptorFlight; private jetTrail: Ribbon | null = null; private inTunnel = false; private noteT = 0; private note = ''; /** per-rider damped nose attitude, so rolling ground never judders the frame */ private pitchS: number[] = []; /** start lamps on the gantry: red through the countdown, green on GO */ private lamps: THREE.MeshBasicMaterial | null = null;
 
-  static assets(tier: TierDefinition, cycle: string): string[] { return [...cycleAssets([cycle, ...raceRivalModels(tier, cycle), 'azure'], 'azure'), ...(['metropolis', 'neon-circuit'].includes(tier.environment) ? ['city'] : []), ...(tier.modifiers.includes('interceptor') ? ['jet'] : []), 'craft', 'drone', 'gantry', tier.environment === 'outlands' ? 'hauler' : 'recognizer']; }
+  static assets(tier: TierDefinition, cycle: string): string[] { return [...(tier.modifiers.includes('gunship') ? ['gunship'] : []), ...cycleAssets([cycle, ...raceRivalModels(tier, cycle), 'azure'], 'azure'), ...(['metropolis', 'neon-circuit'].includes(tier.environment) ? ['city'] : []), ...(tier.modifiers.includes('interceptor') ? ['jet'] : []), 'craft', 'drone', 'gantry', tier.environment === 'outlands' ? 'hauler' : 'recognizer']; }
 
   constructor(ctx: Ctx, tier: TierDefinition, diff: DifficultyId, salt = 0, stage = 0) {
     super(ctx, tier, diff);
@@ -203,6 +205,7 @@ export class RaceSession extends BaseSession {
     }
     this.lines = new SpeedLines(th.accent); W.add(this.lines.mesh);
     W.add(ctx.vfx.group); ctx.vfx.clear(); eng.setWorld(W); eng.scene.fog = this.fog;
+    sim.freeFoot = true; this.foot = new FootView(ctx, W, this.colors[sim.racers.indexOf(sim.player)]); if (sim.gunship) this.guns = new GunshipView(ctx, W, 13);
     ctx.hud.show('race'); ctx.audio.playMusic('race'); ctx.audio.ambience(tier.environment); ctx.audio.intensity = 0.3; ctx.audio.setCrowdBed(0);
     const stages = Number(tier.params.stages ?? 1);
     ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}${stages > 1 ? ` · STAGE ${stage + 1}/${stages}` : ''}`, `${FORMAT_LABEL[cfg.format]} — ${this.goal()}`, this.introDur * 1000 - 400);
@@ -225,7 +228,7 @@ export class RaceSession extends BaseSession {
     const it = this.intent, P = this.sim.player; it.steer = a.steer; it.accel = a.accel; it.brake = a.brake; it.ability = first && a.ability; it.disc = first && a.disc;
     if (first) { if (a.boost && !this.boostPrev) this.surgeT = 1.15; this.boostPrev = a.boost; } this.surgeT -= dt; it.boost = a.boost || this.surgeT > 0;
     if (this.ctx.settings.steerAssist) { const hw = this.sim.track.width / 2, k = Math.abs(P.d) / hw; if (k > 0.68) it.steer = clamp(it.steer - Math.sign(P.d) * (k - 0.68) * 2.2, -1, 1); }
-    it.runX=a.moveX; it.runY=a.moveY; it.flip=first && a.jump;
+    it.runX=a.moveX; it.runY=a.moveY; it.flip=first && a.jump; it.look=this.foot.look; it.sprint=a.boost;
     if (this.sim.player.fallen) this.surgeT=0;
     this.sim.step(dt, it); for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
   }
@@ -248,12 +251,14 @@ export class RaceSession extends BaseSession {
 
   private onEvent(e: any) {
     const { vfx, audio, hud, engine, xr, input } = this.ctx, mine = e.id === this.sim.player.id || e.player, col = e.id ? this.colors[e.id - 1] : 0xffffff;
+    const P0 = this.sim.player;
     const breakCycle = (big=false) => {
       const h = this.sim.racers[e.id - 1].h;
       const seated = mine && (this.xr ? this.vrFirst : this.cockpit);
       vfx.cycleBreak(e.x,e.y,e.z,col,Math.sin(h),Math.cos(h),seated,big);
       if (seated) { this.cv[e.id - 1].breakSeat(); engine.pulseDerez(); }
     };
+    if (footEvent(this.ctx, this.foot, e, col, P0.h) || strafeEvent(this.ctx, e, 'TAKE THE DARK LANE')) return;
     switch (e.type) {
       case 'scrape': vfx.sparks(e.x, e.y + 0.4, e.z, 0xffe9c0, e.hard ? 30 : 12, 9, 0.35); if (mine) { audio.sfx('scrape'); xr.pulse('both', e.hard ? 0.9 : 0.4, 80); input.rumble(0.7, 0.4, 120); } else audio.sfx('scrape', e); break;
       case 'hazardHit':
@@ -382,7 +387,7 @@ export class RaceSession extends BaseSession {
         vfx.discStrike(e.x,e.y,e.z,e.player ? 0xff2a14 : col,Math.sin(hit.h),Math.cos(hit.h));
         audio.sfx('ram', e.player ? undefined : e);
         audio.sfx('hit', e.player ? undefined : e);
-        if (e.player) { if (!this.xr) hud.toast('THROWN OFF · RETURN TO CYCLE','danger'); hud.flash('hurt'); engine.hurt(0.9, e); audio.sfx('grunt'); xr.pulse('both', 1, 220); input.rumble(1, 0.8, 240); }
+        if (e.player) { hud.flash('hurt'); engine.hurt(0.9, e); audio.sfx('grunt'); xr.pulse('both', 1, 220); input.rumble(1, 0.8, 240); }
         else if (e.by === this.sim.player.id) { hud.toast(e.thrown?'RIDER DOWN · INTERCEPT BEFORE REMOUNT':'DISC HIT — RIVAL STALLED', 'score'); audio.cheer(0.7); this.slowmo(0.35, 0.7); xr.pulse('both', 0.6, 100); }
         break;
       }
@@ -422,6 +427,7 @@ export class RaceSession extends BaseSession {
     if (a.camera && !this.xr && this.phase !== 'intro') { this.cockpit = !this.cockpit; this.ctx.settings.cycleCamera = this.cockpit ? 'cockpit' : 'chase'; }
     this.fog.density = damp(this.fog.density, this.th.fogDensity * (this.storm ? 7 : 1), 3, dt);
     const hums: { x: number; y: number; z: number; pitch: number; gain: number }[] = [];
+    const footFirst = !!P.fallen?.walk && (this.xr ? this.vrFirst : this.cockpit); this.guns?.update(sim.strafe, dt); if (!P.fallen?.walk) this.foot.end();
     sim.racers.forEach((r, i) => {
       const v = this.cv[i]; if (r.out || (r.downT > 0 && !r.isPlayer)) { v.root.visible = false; this.tails[i].mesh.visible = false; return; }
       const x = lerp(r.px, r.x, alpha), y = lerp(r.py, r.y, alpha), z = lerp(r.pz, r.z, alpha), yaw = r.ph + wrapAngle(r.h - r.ph) * alpha;
@@ -436,7 +442,7 @@ export class RaceSession extends BaseSession {
       const shove = r.shoveT > 0 ? clamp((r.shx * -Math.cos(r.h) + r.shz * Math.sin(r.h)) / 22, -1, 1) * clamp(r.shoveT, 0, 1) * 0.6 : 0;
       v.lean = damp(v.lean, clamp(r.steer * 0.42 * clamp(r.speed / 30, 0, 1) + r.slip * 0.5 - roll - shove, -0.85, 0.85), r.shoveT > 0 ? 14 : 9, dt);
       v.pose(x, y, z, yaw, dt, r.speed / r.veh.top, false, this.pitchS[i]);
-      v.recover(r.fallen,dt);
+      v.hideWalker = r.isPlayer && footFirst; v.recover(r.fallen,dt);
       if (r.fallen) {
         this.tails[i].mesh.visible=false;
         return;
@@ -491,7 +497,8 @@ export class RaceSession extends BaseSession {
       this.recentred = xr.trackedHeadPosition(this.offset);
       this.vrYaw = yaw;
     }
-    if (this.xr && !seated) { this.start.placeBeside(px, py, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
+    if (P.fallen?.walk && this.phase !== 'intro') { this.foot.view(P.fallen, P, footFirst, a, dt, this.offset); hud.vrSeat = null; this.vrYaw = this.camYaw = yaw; }
+    else if (this.xr && !seated) { this.start.placeBeside(px, py, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
     else if (this.xr) {
       // rider-relative frame: follows heading in yaw only (horizon stabilised), with a speed/turn-scaled comfort vignette
       const rig = engine.rig;
@@ -565,7 +572,7 @@ export class RaceSession extends BaseSession {
           }
         }
       }
-      hud.coach(P.fallen ? recoveryHint(P.fallen,this.ctx,dev) : tip);
+      hud.coach(P.fallen?.walk ? this.foot.hint(P.fallen, sim.racers.filter((r) => r !== P && !r.out && r.downT <= 0), dev) : P.fallen ? recoveryHint(P.fallen,this.ctx,dev) : sim.strafe && sim.strafe.t < sim.strafe.warn + sim.strafe.fire ? 'GUNSHIP · GET INTO THE DARK LANE' : tip);
     }
     if (sim.discsOn && this.xr) {
       const ready = !P.fallen && P.discCd <= 0 && P.downT <= 0 && P.stun <= .3 && !P.finished;

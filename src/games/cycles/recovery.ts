@@ -1,4 +1,5 @@
 import { clamp, smooth } from '../../engine/math';
+import type { Walk } from './onFoot';
 
 export interface RecoveryInput {
   runX?: number;
@@ -6,6 +7,7 @@ export interface RecoveryInput {
   flip?: boolean;
 }
 export interface FallenRider {
+  /** Present when the player is free to run about: see onFoot.ts. */ walk?: Walk;
   age:number; side:number; x:number; y:number; z:number;
   limit?:number; away?:boolean; offset:number; mount:number; flip:number; queued:boolean; running:boolean;
 }

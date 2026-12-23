@@ -1,11 +1,13 @@
-import { eject, recover, riderHit, REMOUNT_TIME, type FallenRider, type RecoveryInput } from './recovery';
+import { eject, recover, riderHit, REMOUNT_TIME, type FallenRider } from './recovery';
+import { hitOnFoot, knock, stepWalk, throwRider, type FootInput } from './onFoot';
+import { strafeHits, strafeOver, type Strafe } from './gunship';
 import { slalom, SlalomRun, type Apex } from './slalom';
 import { Shutter } from './shutter';
 import { FluxField } from './flux';
 import { Rng, approach, clamp, lerp, wrapAngle } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import type { RaceStats } from '../../progression/scoring';
-import { gapAt, lateral, nearestIdx, trackPoint, wrapIdx, type Track } from './track';
+import { gapAt, lateral, nearestIdx, surfaceY, trackPoint, wrapIdx, type Track } from './track';
 import { Hauler, HAULER_LENGTH, PhasePanel } from './obstacles';
 
 export type RaceFormat = 'circuit' | 'sprint' | 'elimination' | 'timetrial' | 'pursuit' | 'gauntlet';
@@ -28,7 +30,7 @@ export const VEHICLES: Record<string, VehicleStats & { label: string; blurb: str
   halberd: { label: 'Halberd', blurb: 'Strong launch and a high top end, wide in tight bends', top: 65, accel: 27, handling: 0.89 },
   solstice: { label: 'Solstice', blurb: 'Settled at speed, sharp to turn, gentle off the line', top: 62.5, accel: 23, handling: 1.13 },
 };
-export interface RaceIntent extends RecoveryInput { steer: number; accel: number; brake: number; boost: boolean; ability: boolean; /** rivals only: fire a stun pulse */ pulse?: boolean; /** disc tiers: hurl a disc at the rider ahead */ disc?: boolean }
+export interface RaceIntent extends FootInput { steer: number; accel: number; brake: number; boost: boolean; ability: boolean; /** rivals only: fire a stun pulse */ pulse?: boolean; /** disc tiers: hurl a disc at the rider ahead */ disc?: boolean }
 /**
  * A disc thrown from the saddle ('discs' tiers). It flies in track space - `p` along the road in sample units, `d`
  * across it in metres - so it follows the road through bends and over crests, homing gently on its target's lane.
@@ -84,6 +86,7 @@ export class RaceSim {
   /** Rivals share one throw timer, so the field takes turns: a disc at the player at most every 5 s (shorter on harder settings). */ private rivalDiscT = 8; /** seconds between rival throws at the player before difficulty scaling; longer on the tiers that introduce discs */ private discGap = 5;
   racers: Racer[] = []; hazards: Hazard[] = []; pads: Pad[] = []; gates: ChargeGate[] = []; slows: SlowZone[] = []; events: SimEvent[] = [];
   /** Present on tiers with the 'interceptor' modifier. */ jet: Interceptor | null = null;
+  readonly gunship: boolean;
   time = 0; state: 'active' | 'won' | 'lost' = 'active'; checkpoints: number[] = []; parTime: number;
   readonly arches: Apex[] = [];
   private runs: SlalomRun[] = [];
@@ -102,7 +105,7 @@ export class RaceSim {
   constructor(cfg: RaceConfig) {
     this.cfg = cfg; this.rng = new Rng(cfg.seed); const t = (this.track = cfg.track); // every race against other riders has the light wall; later tiers add ramming
     this.vault = cfg.modifiers.includes('vault');
-    const hasJet = cfg.modifiers.includes('interceptor');
+    const hasJet = cfg.modifiers.includes('interceptor'); this.gunship = cfg.modifiers.includes('gunship'); this.strafeT = 9;
     // the interceptor drops light walls, so wall simulation is on for its events even where no rider carries one.
     // 'no-walls' turns them off for events that are meant to be a clean speed contest.
     this.discsOn = cfg.modifiers.includes('discs') || cfg.modifiers.includes('discs-lite'); this.discGap = cfg.modifiers.includes('discs-lite') ? 11 : 5;
@@ -233,7 +236,7 @@ export class RaceSim {
     this.updateHazards(); while (this.walls.length && this.walls[0].until < this.time) this.walls.shift();
     for (const g of this.gates) g.flash = Math.max(0, g.flash - dt);
     for (const r of this.racers) { r.bumpCd = Math.max(0, r.bumpCd - dt); if (r.out) continue; if (r.downT > 0) { this.reform(r, dt); continue; } if (r.fallen) { this.recoverRider(r,dt,r.isPlayer ? intent : undefined); continue; } if (!r.isPlayer) this.drive(r, dt); this.stepRacer(r, r.isPlayer ? intent : r.intent, dt); }
-    if (this.jet) this.stepJet(dt);
+    if (this.jet) this.stepJet(dt); if (this.gunship) this.stepGunship(dt);
     for (const h of this.haulers) h.step(this.track, this.time, dt);
     if (this.discsOn) this.stepDiscs(dt);
     for (const r of this.racers) if (r.fallen && !r.out) this.checkRider(r);
@@ -248,8 +251,64 @@ export class RaceSim {
     this.rules(dt);
   }
 
+  /** Sessions switch this on: the player is thrown clear and runs back, instead of the scripted return. */ freeFoot = false;
+  private unseat(r: Racer, cause: string, forward: number, sideways: number) {
+    const t = this.track, i = r.idx, lim = t.width / 2 - 1.6, fx = Math.sin(r.h), fz = Math.cos(r.h);
+    r.d = clamp(r.d, -lim, lim); trackPoint(t, i, r.d, pt); r.x = r.px = pt.x; r.y = r.py = pt.y; r.z = r.pz = pt.z;
+    r.speed = r.vx = r.vz = r.wallT = r.shoveT = r.discKick = r.steer = r.slip = 0; r.boosting = r.drifting = r.air = false; r.vaultTime = 0; r.stun = 0.5;
+    r.fallen = throwRider(r.x, r.y, r.z, fx * forward - t.tz[i] * sideways, fz * forward + t.tx[i] * sideways, i);
+    this.stats.spills = (this.stats.spills ?? 0) + 1; this.events.push({ type: 'spill', id: r.id, player: r.isPlayer, cause, x: r.x, y: r.y, z: r.z });
+  }
+  /** A break in the road close by: nowhere to land, so the old re-form applies. */
+  private nearGap(i: number) { return this.track.gaps.some((g) => i > g.i0 - 16 && i < g.i1 + 10); }
+  private walkRider(r: Racer, dt: number, input?: FootInput) {
+    const f = r.fallen!, w = f.walk!, t = this.track, lim = t.width / 2 - 0.6; r.px = r.x; r.py = r.y; r.pz = r.z; r.ph = r.h; r.stun = 0.5;
+    const back = stepWalk(f, w, dt, input, { bike: r, place: (x, z) => {
+      const i = nearestIdx(t, x, z, w.idx), d = clamp(lateral(t, i, x, z), -lim, lim); if (gapAt(t, i)) return null; w.idx = i;
+      const over = lateral(t, i, x, z) - d; return { x: x + t.tz[i] * over, y: surfaceY(t, i, d), z: z - t.tx[i] * over };
+    } });
+    if (!back) return;
+    r.fallen = undefined; r.stun = 0; r.graceT = 2.5; r.wallCd = Math.max(r.wallCd, 3); r.h = r.ph = Math.atan2(t.tx[r.idx], t.tz[r.idx]);
+    r.boost = Math.min(1, r.boost + 0.35); r.speed = r.veh.top * 0.8; r.vx = Math.sin(r.h) * r.speed; r.vz = Math.cos(r.h) * r.speed;
+    this.events.push({ type: 'remount', id: r.id, x: r.x, y: r.y, z: r.z });
+  }
+  strafe: Strafe | null = null; private strafeT = 0; private strafeId = 0;
+  /**
+   * The gunship ('gunship' tiers) holds station up the road and fires back down one or two of three lanes, timed so the
+   * player reaches the lanes as they burn. One lane is always clean.
+   */
+  private stepGunship(dt: number) {
+    const t = this.track, P = this.player, s = this.strafe;
+    if (!s) {
+      this.strafeT -= dt; if (this.strafeT > 0 || P.fallen || P.downT > 0 || P.finished || P.speed < 16 || P.air) return;
+      const v = Math.max(P.speed, 22), near = P.idx + Math.round((v * 1.7) / t.step), far = near + Math.round(58 / t.step);
+      if ((!t.closed && far > t.n - 30) || t.gaps.some((g) => far > g.i0 - 24 && near < g.i1 + 12) || t.features.some((k) => k.kind === 'tunnel' && far > k.i0 - 6 && P.idx < k.i1)) { this.strafeT = 0.6; return; }
+      const lane = t.width / 3, mine = clamp(Math.round(P.d / lane), -1, 1), open = this.rng.pick([-1, 0, 1].filter((l) => l !== mine)), two = this.cfg.hazardMul >= 1 && this.rng.chance(0.55);
+      this.strafe = { id: ++this.strafeId, t: 0, warn: 1.15, fire: 0.5, burn: 1.5, hw: lane / 2 - 0.25, len: (far - near) * t.step, hit: new Set(), close: true,
+        lanes: [-1, 0, 1].filter((l) => two ? l !== open : l === mine).map((l) => l * lane),
+        path: (u, d, out) => trackPoint(t, Math.round(far + (near - far) * u), d, out) };
+      this.strafeSpan = [near, far]; this.events.push({ type: 'strafeWarn', id: 0, lanes: this.strafe.lanes.length }); return;
+    }
+    const was = s.t; s.t += dt; if (was < s.warn && s.t >= s.warn) this.events.push({ type: 'strafeFire' });
+    const [near, far] = this.strafeSpan;
+    for (const r of this.racers) {
+      if (r.out || r.finished || r.downT > 0 || r.vaultTime > 0 || s.hit.has(r.id)) continue;
+      const w = r.fallen?.walk; let k = (w ? w.idx : r.idx) - near; if (t.closed) k = ((k % t.n) + t.n) % t.n; const u = 1 - k / (far - near), d = w ? lateral(t, w.idx, r.fallen!.x, r.fallen!.z) : r.d;
+      if (r.fallen && !w) continue; if (!strafeHits(s, u, d)) continue; s.hit.add(r.id);
+      if (w) { if (w.safe <= 0) knock(r.fallen!, w, t.tx[w.idx], t.tz[w.idx], 99); continue; }
+      r.vx *= 0.45; r.vz *= 0.45; r.speed *= 0.45; r.stun = Math.max(r.stun, r.isPlayer ? 0.45 : 0.8); r.boost = Math.max(0, r.boost - 0.3); r.boosting = false;
+      this.events.push({ type: 'strafeHit', id: r.id, player: r.isPlayer, x: r.x, y: r.y, z: r.z });
+    }
+    if (strafeOver(s)) {
+      if (!s.hit.has(P.id) && !P.fallen && P.downT <= 0) { P.boost = Math.min(1, P.boost + 0.35); this.stats.strafes = (this.stats.strafes ?? 0) + 1; this.events.push({ type: 'strafeClear' }); }
+      this.strafe = null; this.strafeT = this.rng.range(5, 8) / Math.max(0.7, this.cfg.hazardMul);
+    }
+  }
+  private strafeSpan: [number, number] = [0, 0];
+
   /** Freeze the bike and move the rider across the banking until they remount. */
-  private recoverRider(r:Racer, dt:number, input?:RecoveryInput) {
+  private recoverRider(r:Racer, dt:number, input?:FootInput) {
+    if (r.fallen!.walk) return this.walkRider(r, dt, input);
     const f=r.fallen!, t=this.track, i=r.idx;
     r.px=r.x; r.py=r.y; r.pz=r.z; r.ph=r.h;
     const limit=Math.max(.7,t.width/2-.55-r.d*f.side);
@@ -271,7 +330,12 @@ export class RaceSim {
     const f=r.fallen!;
     for (const bike of this.racers) {
       if (bike===r || bike.out || bike.finished || bike.downT>0 || bike.fallen || bike.vaultTime>0) continue;
-      if (!riderHit(f,bike,bike.y,bike.py)) continue;
+      if (f.walk) {
+        const hit = hitOnFoot(f, f.walk, bike, bike.y, bike.py, this.cfg.hazardMul < 1 ? 2 : 1);
+        if (hit === 'none') continue;
+        if (hit === 'dodged') { r.boost = Math.min(1, r.boost + .25); this.events.push({ type: 'footDodge', id: r.id }); continue; }
+        if (hit === 'down') { this.events.push({ type: 'footHit', id: r.id, x: f.x, y: f.y, z: f.z }); break; }
+      } else if (!riderHit(f,bike,bike.y,bike.py)) continue;
       this.takedown(r,'rider',bike.id);
       break;
     }
@@ -282,6 +346,7 @@ export class RaceSim {
     // places it takes to re-form. Making takedowns final as well used to empty the field inside the first lap and
     // then cut whoever was left at the back, whatever they had done.
     if (this.arches.length) this.runs[r.id-1].streak=0;
+    if (this.freeFoot && r.isPlayer && !r.fallen && cause === 'wall' && !this.nearGap(r.idx)) { this.linkUntil = this.overdriveUntil = 0; this.unseat(r, cause, 11, (r.d > 0 ? -1 : 1) * 4); return; }
     if (r.isPlayer) this.linkUntil = this.overdriveUntil = 0;
     r.air = false; r.vaultTime = 0; r.downT = r.isPlayer ? 3 : 2.4; r.vx = r.vz = 0; r.speed = 0; r.wallT = 0; r.discKick = 0; r.shoveT = 0; r.stun = 0; r.boosting = false; r.drifting = false; if (by === this.player.id) this.stats.takedowns = (this.stats.takedowns ?? 0) + 1;
     const hit=r.fallen ?? r;
@@ -567,9 +632,12 @@ export class RaceSim {
           o.discKick = side * 10 * strength;
           if (thrown) {
             const safeSide=Math.abs(o.d+side*3.2)<hw ? side : -side;
+            if (this.freeFoot && o.isPlayer && !o.air && !this.nearGap(o.idx)) { this.unseat(o, 'disc', 7, safeSide * 7); o.graceT = 1; }
+            else {
             o.fallen=eject(safeSide,o.x,o.y,o.z);
             o.stun=REMOUNT_TIME;
             o.speed=o.vx=o.vz=o.wallT=o.shoveT=o.discKick=o.steer=o.slip=0;
+            }
           }
           if (d.owner === this.player.id) this.stats.discHits = (this.stats.discHits ?? 0) + 1;
           this.events.push({ type: 'discHit', thrown, id: o.id, by: d.owner, disc: d.id, player: o.isPlayer, x: o.x, y: o.y + 0.9, z: o.z }); break;

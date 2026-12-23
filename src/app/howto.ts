@@ -15,9 +15,15 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
   if (mode !== 'discs' && tier.id>=3 && app.store.data.settings.difficulty!=='apprentice')
     know.push(['Moving gates','Green restores boost. Cross the gold strip for full boost and, in disc events, a guard against the next disc.']);
   if (has('warden')) know.push(['Warden','Hit the second drone with the gold crown to stun active rivals for 1.6 seconds and steal a rail shot.']);
+  if (mode !== 'discs') {
+    controls.push(['On foot: run / dodge', pick('W A S D / Space, mouse to look', 'Left stick / A, right stick to look', `${L.move} / ${L.jump}, look with your head`)]);
+    know.push(['Thrown off', mode === 'cycle-combat' ? 'A crash throws you clear and takes your wall with it. Run back to the light beam over your cycle. You get three on Apprentice, two on Standard and one above that; after those, a crash is final.' : 'A light wall or a disc throws you clear. Run back to the light beam over your cycle and you are off again.'],
+      ['Bikes while on foot', 'Roll as one reaches you and you vault it, with boost for the trick. The first hit knocks you flat. Get hit again and you derez.']);
+  }
+  if (has('gunship')) know.push(['Gunship', mode === 'cycle-combat' ? 'A red strip marks where it will fire. Leave the strip before the beams walk down it. It erases every wall it crosses, so its burn is also your way out.' : 'Red lanes light up ahead, then the beams come down them. One lane is always dark: be in it for a boost refill.']);
   if (has('slalom')) know.push(['Slalom','Pass between the cyan posts on the road. Three in a row grant four seconds of free boost. Missing or jumping over one resets the chain.']);
   if (has('breach')) know.push(['Breach','A disc breaks an orange pillar and refills your boost. Keep the pillar as cover or break it to open a lane.']);
-  if (has('siege')) know.push(['Siege', 'Step clear of each shrinking red circle or hit the drone before impact. Your next shot cuts through guards, enemies and breakable cover.']);
+  if (has('siege')) know.push(['Siege', 'The drone marks a circle on your deck and counts down. Only the blast at zero hurts: step out of the circle, hold your shield, or shoot the drone first. Your next shot cuts through guards, enemies and breakable cover.']);
   if (has('fins')) know.push(['Fins','The red panels rise and fall in opposite directions. Bank off them or wait for a gap.']);
   if (has('hit-chain')) know.push(['Hit chain', 'Every third combo hit amplifies your next throw for four seconds.']);
   if (has('close-call')) know.push(['Close calls', 'Turn twice within two metres of a wall in ten seconds to earn a phase charge. Use it to pass through trails.']);
@@ -36,7 +42,10 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
       ['Hop to another platform', pick('Space while moving toward it', 'A while pushing toward it', `Look at it and press ${L.jump}`)],
       ['Dodge', pick('Shift', 'B', L.dodge)], ['Recall your discs', pick('R', 'RB', `Close your empty ${L.throwHand} hand`)]);
     know.push(['Shields', 'Nobody can shield while winding up a throw or for a moment after one. That is when to strike.'], ['Discs', 'They bounce off walls, panels and platforms and come back to you.']);
-    if (has('collapsing') || tier.params.collapseLater) know.push(['Flashing red platform', 'It is about to drop away. Hop to another one before the ring closes.']);
+    if (has('collapsing') || tier.params.collapseLater) know.push(['Flashing red platform', 'It cracks and shakes first: that is your chance to hop off. Then it drops, and you go down with it.']);
+    if (has('express')) know.push(['Express', 'You are on the roof of a moving train. A horn means a low gantry is coming: jump as it reaches you.']);
+    if (has('armory')) know.push(['Weapon drops', 'Glowing pods land on your decks. Walk into one for a few throws of a javelin, trident or cleaver.']);
+    if (has('roam')) know.push(['Light staff', `Find one on the street. Up close, ${pick('left click', 'RT', 'swing your hand')} to strike. The duelist at the end of the route carries one too: hit it just after it swings.`]);
     if (has('energy-surge')) know.push(['Yellow pulsing platform', 'A surge is coming. Jump as it fires.']);
     if (has('icehouse') || has('skybridge')) know.push(['Blue targets','Hit a blue circle on your first bounce to guide the disc toward a rival. The path from the circle must be clear.']);
     if (has('homing')) know.push(['Pink discs', 'They track you. Dodge late or put a barrier between you.']);

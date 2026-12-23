@@ -35,7 +35,7 @@ import { fallDepth, DiscSim, emptyIntent, type Fighter } from './sim';
 import type { SimEvent } from '../../engine/events';
 
 const ION = 0x4fe3ff;
-const GLYPH: Record<string, string> = { sentinel: '▲', guardian: '■', striker: '◆', ricochet: '◣', hunter: '◎', disruptor: '✕', commander: '★', bombard: '●', weaver: '∞', hive: '⁂', flicker: '✦', bastion: '⬢' };
+const GLYPH: Record<string, string> = { sentinel: '▲', guardian: '■', striker: '◆', ricochet: '◣', hunter: '◎', disruptor: '✕', commander: '★', bombard: '●', weaver: '∞', hive: '⁂', flicker: '✦', bastion: '⬢', duelist: '⚔' };
 
 /** Injects a world-height reveal into a model's materials: used for materialise / de-materialise sequences. */
 /**

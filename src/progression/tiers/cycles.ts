@@ -27,6 +27,8 @@ function combat(name: string, brief: string, enemies: EnemySpawn[], modifiers: s
     params = {...params,pillars:params.pillars || 3};
     brief = 'Shoot the orange pillars to open a route and refill boost. ' + brief;
   }
+  // the gunship: from the second arena on, every third one
+  if (n > 1 && ((n - 1) / 2) % 3 === 1) { modifiers = [...modifiers, 'gunship']; brief = 'A gunship burns strips across the grid: leave the red lane, and use the gaps it cuts in the walls. ' + brief; }
   return { id: n, mode: 'cycle-combat', name, brief, environment: env, enemies, modifiers, objective: modifiers.includes('survival') ? 'survival' : 'last-rider-standing', unlocks, params: { half: 70, speed: 24, pillars: 0, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 function race(name: string, brief: string, rivals: number, skill: number, modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {
@@ -46,6 +48,7 @@ function race(name: string, brief: string, rivals: number, skill: number, modifi
     modifiers.push('slalom');
     brief = 'Thread three cyan arches in a row for free boost. ' + brief;
   }
+  if (n > 2 && (n / 2) % 3 !== 1 && !['timetrial', 'gauntlet'].includes(String(params.format)) && !modifiers.includes('interceptor')) { modifiers = [...modifiers, 'gunship']; brief = 'A gunship strafes the road: when lanes light up red, get into the dark one. ' + brief; }
   const format = String(params.format ?? 'circuit');
   return { id: n, mode: 'cycle-race', name, brief, environment: env, enemies: [r('racer', rivals, skill)], modifiers, objective: format, unlocks, params: { format: 'circuit', laps: 2, radius: 190, wobble: 0.3, elevation: 0, width: 16, knots: 9, hazards: 0, pads: 3, passPlace: 3, stages: 1, seed: 1000 + n * 37, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }

@@ -50,6 +50,11 @@ Per-file provenance (source file, hashes, modifications) is in `assets/audio/voi
   Nano Banana 2, converted to JPEG.
 - Outer region skies (`public/game-assets/panoramas/city/{foundry,glacier,abyss,helios,dominion,horizon}.webp`):
   AI-generated for this game with Google's Nano Banana, through the owner's ElevenLabs account. The scenes are original.
+- Street furniture, reactor, tram, cargo pod, weapon pod and the rest of `public/game-assets/environments/props/`, the
+  staff, lance, cleaver and launcher in `weapons/`, and the gunship `vehicles/air/gunship.glb`: original designs, modelled
+  in Blender by `scripts/blender/build_props.py`.
+- Shopfront, facade, panel and hologram textures (`shopfronts`, `facade`, `panels`, `holo-ads` `.webp`): AI-generated for
+  this game with Google's Nano Banana, through the owner's ElevenLabs account.
 - Machines `cycle-halberd.glb` and `cycle-solstice.glb`: original designs, modelled in code by
   `scripts/build-machines.mjs`.
 - Effects and music loops (`audio/sfx_*.mp3`, `audio/mus_*.m4a`): generated for the author's earlier project and reused

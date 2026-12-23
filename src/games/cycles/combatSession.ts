@@ -1,4 +1,6 @@
 import { gridHazardView } from './gridHazardView';
+import { FootView, footEvent } from './footView';
+import { GunshipView, strafeEvent } from './gunshipView';
 import { recoveryHint } from './view';
 import { district, arenaFins } from '../../engine/architecture';
 import { breachPylon } from './structures';
@@ -31,7 +33,7 @@ const POWER_COLOR: Record<string, number> = { phase: 0xb57bff, purge: 0xffffff, 
 
 /** Cycle Combat: classic 90° hardlight-wall duels. Presentation over the shared CombatSim. */
 export class CombatSession extends BaseSession {
-  private onFootDeath=false;
+  private onFootDeath=false; private foot!: FootView; private guns?: GunshipView;
   private mineCoached = false;
   private nextTaunt=3;
   private tauntIndex=0;
@@ -41,7 +43,7 @@ export class CombatSession extends BaseSession {
   private timed: THREE.ShaderMaterial[] = []; private floor: THREE.Mesh; private crowd: Crowd | null = null; private patrol: Patrol; private drones: Drones; private carrier: Carrier; private look = new THREE.Vector3(); private yokeYaw = 0; private ionSeen = false; private yokeKick = 0; private lines: SpeedLines;
   private camYaw = Math.PI; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private recentred = false; private shrinking = false; private deadT = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private surgeT = 0; private boostPrev = false; private seatDirty = false; private turned = false; private proxT = 0; private early: boolean;
 
-  static assets(tier: TierDefinition, cycle: string): string[] { return [...cycleAssets([cycle, ...combatRivalModels(tier)], 'azure'), 'craft', 'drone', 'recognizer', ...(tier.environment === 'championship' ? ['stand', 'pylon', 'arena'] : [])]; }
+  static assets(tier: TierDefinition, cycle: string): string[] { return [...cycleAssets([cycle, ...combatRivalModels(tier)], 'azure'), 'craft', 'drone', 'recognizer', ...(tier.modifiers.includes('gunship') ? ['gunship'] : []), ...(tier.environment === 'championship' ? ['stand', 'pylon', 'arena'] : [])]; }
 
   constructor(ctx: Ctx, tier: TierDefinition, diff: DifficultyId, salt = 0) {
     super(ctx, tier, diff); this.introDur = CYCLE_INTRO;
@@ -113,6 +115,7 @@ export class CombatSession extends BaseSession {
     W.add(mergeStatic(sets));
     W.add(ctx.vfx.group); ctx.vfx.clear(); eng.setWorld(W);
     eng.scene.fog = new THREE.FogExp2(th.fog, th.fogDensity * (ctx.xr.presenting ? 1.5 : 1));
+    sim.freeFoot = true; this.foot = new FootView(ctx, W, this.colors[0]); if (sim.gunship) this.guns = new GunshipView(ctx, W, 17);
     ctx.hud.show('combat'); ctx.audio.playMusic('cycles'); ctx.audio.ambience(tier.environment); ctx.audio.intensity = 0.3; ctx.audio.setCrowdBed(this.crowd ? 0.02 : 0);
     ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}`, tier.brief, this.introDur * 1000 - 400);
     this.camYaw = yawOf(sim.player.dir); this.view(0, 1, ctx.input.actions); this.start = new StartSequence(ctx, this.cv, this.colors, 0);
@@ -189,7 +192,7 @@ export class CombatSession extends BaseSession {
     const it = this.intent; it.turn = first ? (a.turnLeft ? -1 : a.turnRight ? 1 : 0) : 0; it.accel = a.accel - a.brake; it.ability = first && a.ability; it.disc = first && a.disc;
     // a press of boost is a timed surge of super speed; holding it keeps it open while the reserve lasts
     if (first) { if (a.boost && !this.boostPrev) this.surgeT = 1.15; this.boostPrev = a.boost; } this.surgeT -= dt; it.boost = a.boost || this.surgeT > 0;
-    it.runX=a.moveX; it.runY=a.moveY; it.flip=first && a.jump;
+    it.runX=a.moveX; it.runY=a.moveY; it.flip=first && a.jump; it.look=this.foot.look; it.sprint=a.boost;
     if (this.sim.player.fallen) this.surgeT=0;
     this.sim.step(dt, it); for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
   }
@@ -211,6 +214,7 @@ export class CombatSession extends BaseSession {
   private lastCrash = ''; private crashCause() { return this.lastCrash === 'rider' ? 'A cycle struck you on foot. Time your flip to clear it.' : this.lastCrash === 'wall' ? 'You hit the arena boundary. Turn before the lattice wall.' : this.lastCrash === 'trail' ? 'You hit a light wall. Every cycle leaves one, including yours.' : this.lastCrash === 'disc' ? 'A rival disc hit your cycle. Turn across its path or use a light wall for cover.' : this.lastCrash === 'head' ? 'Head-on collision with a rival.' : 'You hit an obstacle.'; }
   private onEvent(e: any) {
     const { vfx, audio, hud, engine, xr, input } = this.ctx, c = e.id ? this.sim.cycles[e.id - 1] : undefined, pos = c ? { x: c.x, y: 0.8, z: c.z } : undefined, mine = c?.isPlayer, col = e.id ? this.colors[e.id - 1] : 0xffffff;
+    if (footEvent(this.ctx, this.foot, e, col, yawOf(this.sim.player.dir)) || strafeEvent(this.ctx, e, 'LEAVE THE RED STRIP')) return;
     switch (e.type) {
       case 'turn': if (mine) this.turned = true; audio.sfx('turn', mine ? undefined : pos); this.cv[e.id - 1].lean = e.turn * 0.5; vfx.sparks(e.x, 0.2, e.z, col, 8, 5, 0.25); if (mine) { xr.pulse('both', 0.25, 20); input.rumble(0.15, 0.3, 40); } break;
       case 'sideswipe':
@@ -242,7 +246,7 @@ export class CombatSession extends BaseSession {
         break;
       case 'cdiscThrow': if (mine) xr.pulse(xr.dominant,.9,90); audio.sfx('throw', mine ? undefined : { x: e.x, y: 1, z: e.z }); if (e.atPlayer) { audio.sfx('tellHoming'); hud.flash('warn'); } break;
       case 'remount': hud.toast('BACK ON THE GRID','good'); audio.sfx('boost'); break;
-      case 'cdiscHit': vfx.discStrike(e.x,e.y,e.z,e.player ? 0xff2a14 : col,e.dx,e.dz); audio.sfx("ram",mine ? undefined : e); if (e.by === this.sim.player.id && !e.player) { hud.toast('DISC TAKEDOWN', 'score'); audio.cheer(1); } else if (e.player) { if (!this.xr) hud.toast('THROWN OFF · RETURN TO CYCLE', 'danger'); xr.pulse('both',.85,180); input.rumble(.8,.7,180); } break;
+      case 'cdiscHit': vfx.discStrike(e.x,e.y,e.z,e.player ? 0xff2a14 : col,e.dx,e.dz); audio.sfx("ram",mine ? undefined : e); if (e.by === this.sim.player.id && !e.player) { hud.toast('DISC TAKEDOWN', 'score'); audio.cheer(1); } else if (e.player) { xr.pulse('both',.85,180); input.rumble(.8,.7,180); } break;
       case 'cdiscSpent': vfx.sparks(e.x, 1, e.z, 0xffffff, 14, 5, 0.3); audio.sfx('ricochet', { x: e.x, y: 1, z: e.z }); break;
       case 'jump': audio.sfx('boost', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); vfx.sparks(e.x, 0.3, e.z, col, 24, 6, 0.4, { x: 0, y: 1, z: 0 }); if (mine) { hud.toast('AIRBORNE — NO WALL BEHIND YOU', 'info'); xr.pulse('both', 0.6, 90); input.rumble(0.5, 0.5, 90); } break;
       case 'land': vfx.ring(e.x, 0.05, e.z, col, 0.4, 5, 0.4); vfx.sparks(e.x, 0.1, e.z, 0xffffff, 30, 7, 0.4); audio.sfx('land', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); if (mine) { if (!this.cockpit) engine.addShake(0.45); xr.pulse('both', 0.9, 140); input.rumble(0.9, 0.7, 160); } break;
@@ -310,7 +314,7 @@ export class CombatSession extends BaseSession {
     this.crowd?.update(dt, t); this.patrol.update(dt); vfx.update(dt);
     if (a.camera && !this.xr && this.phase !== 'intro') { this.cockpit = !this.cockpit; this.ctx.settings.cycleCamera = this.cockpit ? 'cockpit' : 'chase'; }
     // live boundary
-    const wall = P.alive ? sim.freeDist(P.x, P.z, P.dir, 60) : 60, [hdx, hdz] = DIRS[P.dir];
+    const wall = P.alive && !P.fallen ? sim.freeDist(P.x, P.z, P.dir, 60) : 60, [hdx, hdz] = DIRS[P.dir];
     // walls: 0 = -z, 1 = +z, 2 = +x, 3 = -x. The one the player is closing on heats up.
     const pulse = this.shrinking && H > sim.half0 * 0.451;
     this.walls.forEach((w, i) => {
@@ -322,13 +326,14 @@ export class CombatSession extends BaseSession {
     // proximity alarm: beeps and haptics accelerate as any wall ahead closes in
     if (this.phase === 'play' && P.alive && wall < 30) { this.proxT -= dt; if (this.proxT <= 0) { const k = 1 - wall / 30; this.proxT = 0.5 - 0.4 * k; audio.sfx('prox', undefined, 1 + k * 0.8); xr.pulse('both', 0.15 + 0.5 * k, 25); this.ctx.input.rumble(0.2 + 0.5 * k, 0.1, 40); } } else this.proxT = 0;
     const hums: { x: number; y: number; z: number; pitch: number; gain: number }[] = [];
+    const footFirst = !!P.fallen?.walk && (this.xr ? this.vrFirst : this.cockpit); this.guns?.update(sim.strafe, dt); if (!P.fallen?.walk) this.foot.end();
     sim.cycles.forEach((c, i) => {
       const v = this.cv[i], tr = this.trails[i]; v.root.visible = c.alive;
       const x = c.alive ? lerp(c.px, c.x, alpha) : c.x, z = c.alive ? lerp(c.pz, c.z, alpha) : c.z, [dx, dz] = DIRS[c.dir];
       // in the air: lifted on the jump arc, nose up on the way up and down on the way in
       const air = airHeight(c), pitch = c.airT > 0 ? -0.5 * (2 * (c.airT / c.airDur) - 1) * (c.airTo < c.airFrom ? 0.3 : 0.55) : 0;
       if (c.alive) { v.pose(x, air, z, yawOf(c.dir), dt, c.speed / (sim.cfg.speed * 1.5), true, pitch); (v.glow.material as THREE.MeshBasicMaterial).opacity = c.boosting ? 0.6 : c.phaseT > 0 ? 0.1 + 0.3 * Math.abs(Math.sin(t * 30)) : 0.28; v.body.visible = c.phaseT <= 0 || Math.sin(t * 40) > 0; if (c.boosting && Math.random() < 0.6) vfx.sparks(x - dx * 1.3, 0.4, z - dz * 1.3, this.colors[i], 2, 4, 0.3, { x: -dx, y: 0.3, z: -dz }, 2, 0.35); if (c.grind && Math.random() < 0.5) vfx.sparks(x, 0.15, z, 0xffffff, 1, 3, 0.2, undefined, 6, 0.3); if (!c.isPlayer) hums.push({ x, y: 0.8, z, pitch: 70 + c.speed * 2.2, gain: 0.06 }); }
-      v.recover(c.fallen,dt);
+      v.hideWalker = c.isPlayer && footFirst; v.recover(c.fallen,dt);
       if (c.alive && !c.isPlayer && P.alive && this.phase==='play' && v.reactToPlayer(P.x,P.z,sim.time,sim.time>=this.nextTaunt)) {
         this.nextTaunt=sim.time+12;
         hud.toast('RIVAL  /  '+['KEEP UP.','TOO SLOW.','TRY TO PASS.'][this.tauntIndex++%3],'info');
@@ -359,7 +364,8 @@ export class CombatSession extends BaseSession {
       this.recentred = xr.trackedHeadPosition(this.offset);
       this.vrYaw = yaw;
     }
-    if (this.xr && !seated) { this.start.placeBeside(px, 0, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
+    if (P.fallen?.walk && this.phase !== 'intro') { this.foot.view(P.fallen, { x: px, y: py, z: pz }, footFirst, a, dt, this.offset); hud.vrSeat = null; this.vrYaw = this.camYaw = yaw; }
+    else if (this.xr && !seated) { this.start.placeBeside(px, 0, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
     else if (this.xr) {
       // head-tracked and never rolled; classic turns are snap turns. Chase view sits above and behind for readability.
       const rig = engine.rig;
@@ -382,7 +388,9 @@ export class CombatSession extends BaseSession {
     this.cv[0].updateImpact(dt);
     this.lines.update(px, 0, pz, yaw, P.speed, t, this.phase === 'play' && !engine.reducedMotion && !this.xr ? clamp((sp01 - 0.55) * 2.2, 0, 1) : 0);
     // coaching: goal first, then the one control that matters, until the player has used it
-    if (P.fallen) hud.coach(recoveryHint(P.fallen,this.ctx,dev));
+    if (P.fallen?.walk) hud.coach(this.foot.hint(P.fallen, sim.cycles.filter((c) => c !== P && c.alive), dev));
+    else if (!P.fallen && sim.strafe && sim.strafe.t < sim.strafe.warn + sim.strafe.fire) hud.coach('GUNSHIP · LEAVE THE RED STRIP');
+    else if (P.fallen) hud.coach(recoveryHint(P.fallen,this.ctx,dev));
     else if (this.phase === 'play' && this.early && P.alive && !this.turned && sim.time < 5) {
       hud.coach(ctl(dev,'A / D','LEFT STICK ◄ ►','FLICK STICK ◄ ►') + ' · TURN 90° · AVOID YOUR OWN TRAIL');
     } else if (this.phase === 'play' && sim.fields.length && sim.time < 1.45 && P.alive && !P.boosting && this.early) {

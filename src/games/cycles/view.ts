@@ -222,7 +222,7 @@ export class CycleView {
   holdBaton(parent: THREE.Object3D, worldScale = 1) { const b = baton(this.color); b.scale.setScalar(1 / worldScale); parent.add(b); this.batonObj = b; return b; }
   setRiderVisible(v: boolean) { this.riderWanted = v; this.syncRider(); }
   private syncRider() { const on = this.riderWanted && !this.fp && this.mounted && !this.riderFar; if (this.rider) this.rider.root.visible = on && !this.riderLoOn; if (this.riderLo) this.riderLo.root.visible = on && this.riderLoOn; }
-  private recovery?: Instance;
+  private recovery?: Instance; /** the player is looking out of the walker's own eyes */ hideWalker = false;
   /** The rig and the swept hit test follow the same simulation position. */
   recover(f:FallenRider|undefined, dt:number) {
     if (!f) {
@@ -247,6 +247,15 @@ export class CycleView {
     this.syncRider();
     const w=this.recovery, t=f.age;
     this.root.worldToLocal(w.root.position.set(f.x,f.y,f.z));
+    if (f.walk) {
+      // free to run: the body goes where the simulation puts it, facing the way it moves, rolling head over heels in a dodge
+      const g = f.walk, u = clamp(t / .62, 0, 1), roll = f.flip > 0 && !this.ctx.engine.reducedMotion ? 2 * Math.PI * smooth(f.flip) : 0, face = g.face - this.root.rotation.y, up = clamp((t - .74) / .52, 0, 1);
+      w.root.visible = !this.hideWalker; w.root.rotation.set(roll, face, 0, 'YXZ'); w.root.position.y += g.lift + .9 * (1 - Math.cos(roll)); w.root.position.x -= .9 * Math.sin(roll) * Math.sin(face); w.root.position.z -= .9 * Math.sin(roll) * Math.cos(face);
+      if (t < 1.26 && w.actions.HitFall) { if (w.current !== 'HitFall') w.play('HitFall', 0, true); const fall = w.actions.HitFall; fall.paused = true; fall.time = fall.getClip().duration * .94 * Math.min(u, 1 - smooth(up)); }
+      else if (f.mount > 0 || f.flip > 0) { if (w.current !== 'Jump') w.play('Jump', .08, true); }
+      else { const gait = g.moving ? w.actions.Run ? 'Run' : 'Walk' : 'Idle'; w.play(gait, .14); const act = w.actions[gait]; if (act) act.timeScale = g.moving ? clamp(Math.hypot(g.vx, g.vz) / 6, .7, 1.7) : 1; }
+      w.mixer?.update(dt); return;
+    }
     // Avoid bringing the returning rider through the headset's eye position.
     w.root.visible=!this.fp || w.root.position.lengthSq()>1;
     const u=clamp(t/.62,0,1), mount=f.mount;
