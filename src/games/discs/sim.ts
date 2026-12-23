@@ -1,4 +1,5 @@
 import { Plunge, Turbulence } from './turbulence';
+import { Monoliths } from './monoliths';
 import { Rng, clamp, lerp, segSegDist2, smooth } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import type { EnemySpawn } from '../../progression/types';
@@ -19,7 +20,7 @@ export interface DiscIntent {
   mx: number; mz: number;
   /** Normalised aim / throw direction in world space. */
   ax: number; ay: number; az: number;
-  throwHeld: boolean; shield: boolean; jump: boolean; dodge: boolean; recall: boolean; /** swing a held staff */ swing?: boolean; /** a charged swing */ wave?: boolean;
+  throwHeld: boolean; shield: boolean; jump: boolean; dodge: boolean; recall: boolean; /** swing a held staff */ swing?: boolean; /** a charged swing */ wave?: boolean; /** the swing is a thrust along the aim */ thrust?: boolean; /** let the staff go */ hurl?: boolean;
   /** Optional throw speed multiplier (VR gesture throws). */
   power?: number;
   /** Optional world-space release point (tracked hand in VR); clamped to arm's reach. */
@@ -109,6 +110,7 @@ export class DiscSim {
   get district() { return this.cfg.arena.districts?.[this.wave]; }
   approaching = false;
   /** Crosswind or falling-tower clock, on the venues that have one. */ turbulence: Turbulence | null = null;
+  /** Towers that can be dropped on either side. */ monoliths: Monoliths | null = null;
   /** The stretch of a route where the road gives way. */ plunge: Plunge | null = null;
   sweepAge = 0;
   private sweepHit = false;
@@ -211,6 +213,7 @@ export class DiscSim {
     this.player.isPlayer = true; this.player.maxShield = this.player.shield = cfg.playerShield; this.player.spawnT = 0;
     this.player.az = -1; this.player.yaw = Math.PI;
     this.turbulence = cfg.modifiers.includes('storm') ? new Turbulence(this, 'storm') : cfg.modifiers.includes('topple') ? new Turbulence(this, 'topple') : null;
+    if (cfg.modifiers.includes('monoliths')) this.monoliths = new Monoliths(this);
     if (cfg.arena.sinkhole) this.plunge = new Plunge(this, cfg.arena.sinkhole);
     if (this.district) this.approaching = true;
     else this.spawnWave(0);
@@ -294,7 +297,7 @@ export class DiscSim {
     this.stepNodes(dt); if (this.core) { this.core.rot += this.core.spin * dt; this.core.flash = Math.max(0, this.core.flash - dt); }
     if (this.ordnance.focusOn) this.ordnance.trigger(playerIntent.recall);
     const slow = dt * this.ordnance.rate;
-    if (playerIntent.swing) this.melee.swing(this.player); if (playerIntent.wave) this.melee.wave(this.player);
+    if (playerIntent.hurl) this.melee.hurl(this.player); if (playerIntent.swing) this.melee.swing(this.player, playerIntent.thrust); if (playerIntent.wave) this.melee.wave(this.player);
     const dropped = this.plunge?.step(dt) ?? false;
     for (const f of this.fighters) {
       if (!f.alive || (dropped && f.isPlayer)) continue;
@@ -308,7 +311,7 @@ export class DiscSim {
       const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), min = FIGHTER_R * 2.2; if (d >= min || d < 1e-4) continue;
       const push = (min - d) / 2, nx = dx / d, nz = dz / d; a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
     }
-    this.turbulence?.step(dt); this.melee.step(dt); if (this.cfg.modifiers.includes('express')) this.stepGantry(dt); if (this.cfg.modifiers.includes('siege')) this.stepSiege();
+    this.turbulence?.step(dt); this.monoliths?.step(dt); this.melee.step(dt); if (this.cfg.modifiers.includes('express')) this.stepGantry(dt); if (this.cfg.modifiers.includes('siege')) this.stepSiege();
     this.stepDiscs(dt); this.ordnance.step(dt); if (this.cutter) this.stepBeams(dt);
     if (this.discs.some((d) => d.dead)) this.discs = this.discs.filter((d) => !d.dead);
     this.stepUpgrades();
@@ -637,7 +640,7 @@ export class DiscSim {
     const pierce = !d.rail && f.isPlayer && this.buff === 'pierce'; if (pierce) this.buff = '';
     const arms = !d.rail && !pierce && f.isPlayer ? f.arms?.kind : undefined;
     if (arms && --f.arms!.ammo <= 0) { f.arms = null; this.events.push({ type: 'armsSpent' }); }
-    d.arms = arms; d.light = arms === 'cleaver' ? 1.7 : arms === 'javelin' ? 1.35 : undefined;
+    d.arms = arms; d.light = arms === 'cleaver' ? 1.7 : arms === 'javelin' ? 1.35 : arms === 'coil' ? 1.15 : undefined;
     const w = (d.weapon = pierce || d.rail || arms === 'javelin' ? 'lance' : arms === 'cleaver' ? 'arc' : f.arch.weapon ?? 'disc');
     const vk = w === 'lance' ? 1.55 : w === 'arc' ? 0.62 : 1;
     d.vx = f.ax * speed * vk; d.vy = f.ay * speed * vk; d.vz = f.az * speed * vk;
@@ -829,6 +832,8 @@ export class DiscSim {
           }
           if (!blocked) { const tc = DiscSim.sphereT(d.x, d.y, d.z, ex, ey, ez, c.x, c.y, c.z, CORE_R + DISC_R); if (tc >= 0 && tc < tHit) { tHit = tc; coreHit = true; bHit = null; } }
         }
+        // a tower over the rival side: the disc knocks it loose and comes home
+        if (d.team === 0 && this.monoliths?.strike(d, d.x + (ex - d.x) * tHit, d.y + (ey - d.y) * tHit, d.z + (ez - d.z) * tHit)) { d.state = 'returning'; break; }
         // Clip the segment against the drone before testing fighters on the near side.
         let droneHit = -1;
         if (d.team === 0) for (let i=0;i<this.drones.length;i++) {
@@ -929,6 +934,7 @@ export class DiscSim {
   }
 
   private hitFighter(d: Disc, f: Fighter) {
+    if (d.arms === 'coil' && d.team === 0 && !d.hit.has(f.id) && f.invuln <= 0) this.melee.arcFrom(f);
     const sp = Math.hypot(d.vx, d.vy, d.vz) || 1, dx = d.vx / sp, dz = d.vz / sp;
     if (f.invuln > 0) {
       d.hit.add(f.id);

@@ -49,25 +49,46 @@ export class Turbulence {
   }
 }
 
-/** 🕳️ Street collapse: the road shakes, gives way, and the player drops out of the sky into the next district. */
-export const PLUNGE = { shake: 1.35, down: 1.75, sky: 1.5, height: 62 } as const;
+/**
+ * 🕳️ Street collapse. The road past an opened gate shakes, then falls away from the gate forward, and the edge chases the
+ * player to a lit safe line at the next district. Outrun it for a bonus, step back through the gate and wait for a
+ * hard-light bridge, or let it take you: you drop out of the sky into the same district, unhurt.
+ */
+export const PLUNGE = { shake: 1.6, chase: 5.5, down: 1.75, sky: 1.5, height: 62, rebuild: 2.4 } as const;
 export class Plunge {
-  phase: 'wait' | 'shake' | 'down' | 'sky' | 'done' = 'wait'; t = 0;
-  constructor(private sim: DiscSim, readonly into: number) {}
+  phase: 'wait' | 'shake' | 'run' | 'gone' | 'down' | 'sky' | 'done' = 'wait'; t = 0;
+  /** The stretch that falls: from `start`, just past the gate, to `safe`. The player walks toward smaller z. */ readonly start: number; readonly safe: number;
+  /** Everything between `start` and here has fallen. */ front: number;
+  /** 0 = open gap, 1 = hard-light bridge in place. */ bridge = 0;
+  constructor(private sim: DiscSim, readonly into: number) { const all = sim.cfg.arena.districts!; this.start = this.front = all[into - 1].z - 15.8; this.safe = all[into].z + 14.6; }
   get active() { return this.phase === 'down' || this.phase === 'sky'; }
+  /** The gate before the bad stretch is open and the player has not crossed it yet. */
+  get ahead() { return this.phase === 'wait' && this.sim.wave === this.into && this.sim.approaching; }
+  /** Metres left to the safe line. */ get left() { return Math.max(0, this.sim.player.z - this.safe); }
+  private over(z: number) { return z < this.start - 0.25 && z > this.front + 0.2; }
   /** True while the drop has the player, so nothing else should move them. */
   step(dt: number): boolean {
     const s = this.sim, P = s.player, all = s.cfg.arena.districts;
-    if (this.phase === 'done' || !all) return false;
+    if (this.phase === 'done' || !all) { this.bridge = Math.min(1, this.bridge + dt / 0.6); return false; }
     if (this.phase === 'wait') {
-      if (s.wave === this.into && s.approaching && P.alive && P.z < all[this.into - 1].z - 16.5) { this.phase = 'shake'; this.t = 0; s.events.push({ type: 'quake' }); }
+      if (this.ahead && P.alive && P.z < this.start - 1) { this.phase = 'shake'; this.t = 0; s.events.push({ type: 'quake' }); }
       return false;
     }
     this.t += dt;
-    if (this.phase === 'shake') {
-      if (this.t < PLUNGE.shake) return false;
-      this.phase = 'down'; this.t = 0; P.falling = true; P.fallT = 0.001; P.hop = null; P.jumpT = P.dodgeT = 0; P.vault = false; P.winding = P.shieldUp = false; P.vx = P.vz = P.kx = P.kz = 0;
-      s.events.push({ type: 'plunge', x: P.x, z: P.z }); return true;
+    if (this.phase === 'shake' || this.phase === 'run' || this.phase === 'gone') {
+      if (this.phase === 'shake') { if (this.t < PLUNGE.shake) return false; this.phase = 'run'; this.t = 0; s.events.push({ type: 'collapse' }); }
+      if (this.phase === 'run') {
+        this.front = Math.max(this.safe, this.front - (PLUNGE.chase + clamp(s.cfg.hazardMul - 1, -0.5, 0.5)) * dt);
+        if (this.front <= this.safe) { this.phase = 'gone'; this.t = 0; s.events.push({ type: 'gap', ahead: P.z <= this.safe }); }
+      }
+      // feet off the ground, there is nothing to fall through yet
+      if (this.over(P.z) && P.alive && P.jumpT <= 0 && !P.hop) {
+        this.phase = 'down'; this.t = 0; P.falling = true; P.fallT = 0.001; P.hop = null; P.jumpT = P.dodgeT = 0; P.vault = false; P.winding = P.shieldUp = false; P.vx = P.vz = P.kx = P.kz = 0;
+        s.events.push({ type: 'plunge', x: P.x, z: P.z }); return true;
+      }
+      if (this.phase !== 'gone' && P.z <= this.safe) { this.phase = 'done'; this.front = this.safe; P.shield = P.maxShield; s.award(400, 'Outran the collapse'); s.events.push({ type: 'outran', x: P.x, z: P.z }); return false; }
+      if (this.phase === 'gone' && this.t > PLUNGE.rebuild) { this.phase = 'done'; s.events.push({ type: 'bridge' }); }
+      return false;
     }
     P.px = P.x; P.py = P.y; P.pz = P.z; P.invuln = Math.max(P.invuln, 0.3);
     if (this.phase === 'down') {

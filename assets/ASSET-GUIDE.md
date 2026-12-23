@@ -177,6 +177,12 @@ Name the file `sfx_<effect>`. For variety, add more takes as `sfx_<effect>_2`, `
 | `sfx_clash` | Two discs collide in the air | Two energy blades striking: bright metallic clang with a burst of sparks | under 0.6 s |
 | `sfx_hit` | Your disc strikes a rival | Punchy impact with a digital crunch and a short bass thump | under 0.6 s |
 | `sfx_hurt` | A disc strikes you | Heavy dull body impact with a distorted electrical jolt, muffled as if heard inside a helmet | under 0.7 s |
+| `sfx_grunt` (+ `_1` to `_8`) | You take a hit | Short pained grunt, one breath, no words | under 0.7 s |
+| `sfx_startdiscs`, `sfx_startcycles` | A match begins | Arena power-up sting: turbines, rising charge, a hard stop | 1.5–3 s |
+| `sfx_quake`, `sfx_towerfall` | A street gives way, a tower topples | Deep structural groan and breaking stone | 1.5–3 s |
+| `sfx_trainhorn`, `sfx_trainpass` | A freight train is called, then passes | Two dissonant horn blasts; heavy cars thundering past | 2–3 s |
+| `sfx_zap` | Storm coil lightning jumps | Bright electric crack with a short sizzle | under 1 s |
+| `sfx_swing`, `sfx_crack` | Staff swung, staff lands | Humming sweep; hard energy crack | under 0.9 s |
 | `sfx_catch` | Disc returns to your hand | Magnetic snap-lock: quick suction, then a solid click | under 0.4 s |
 | `sfx_recall` | You call the disc back | Reverse whoosh rising in pitch, energy being pulled in | 0.4–0.7 s |
 | `sfx_shieldUp` | Shield raised | Energy shield igniting: a quick rising hum that locks into a steady tone | under 0.6 s |

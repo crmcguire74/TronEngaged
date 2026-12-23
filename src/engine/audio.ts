@@ -28,11 +28,23 @@ const SAMPLES: Record<string, string> = {
 /** Effects that have a recording: gain, and whether the synthesised version still plays underneath. */
 const SFX_SAMPLE: Record<string, { gain: number; layer: boolean }> = { throw: { gain: 0.7, layer: false }, ricochet: { gain: 0.55, layer: true }, shatter: { gain: 0.8, layer: false }, crash: { gain: 0.9, layer: true } };
 
+/** 🔊 Level of effects whose supplied takes need to sit above or below the rest. */
+const TAKE_GAIN: Readonly<Record<string, number>> = { grunt: 1.35, hurt: 0.7, crash: 0.95, quake: 1.1, swing: 0.8, startdiscs: 0.7, startcycles: 0.75, trainhorn: 0.9, trainpass: 1, towerfall: 1, zap: 0.8 };
+
 /** 'Final lap.' -> 'final_lap': how a caption becomes the name of its recording. */
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
 export class AudioEngine {
-  private variants: Record<string, string[]> = {};
+  private variants: Record<string, string[]> = {}; private bags = new Map<string, readonly string[]>(); private lastTake = new Map<string, string>();
+  /**
+   * 🎲 A take or a line from a list, dealt from a shuffled bag: every one is heard before any comes round again, and the
+   * first of a new bag is never the last of the old one.
+   */
+  deal(name: string, from: readonly string[]): string {
+    let bag = (this.bags.get(name) ?? []).filter((k) => from.includes(k));
+    if (!bag.length) { bag = from.map((k) => ({ k, o: Math.random() })).sort((a, b) => a.o - b.o).map((e) => e.k); if (bag.length > 1 && bag[0] === this.lastTake.get(name)) bag = [...bag.slice(1), bag[0]]; }
+    const [take, ...rest] = bag; this.bags.set(name, rest); this.lastTake.set(name, take); return take;
+  }
   private buf = new Map<string, AudioBuffer>(); private fetching = false; private voiceBus!: GainNode;
   private mus: { src: AudioBufferSourceNode; g: GainNode; f: BiquadFilterNode; key: string } | null = null;
   private engS: { src: AudioBufferSourceNode; g: GainNode } | null = null; private bedS: { src: AudioBufferSourceNode; g: GainNode } | null = null; private cheerS: { src: AudioBufferSourceNode; g: GainNode } | null = null;
@@ -40,7 +52,7 @@ export class AudioEngine {
   private loadSamples() {
     if (this.fetching || !this.ctx) return; this.fetching = true; const c = this.ctx;
     const load = (k: string, f: string) => fetch(AUDIO_BASE + f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((b) => c.decodeAudioData(b)).then((a) => {
-      this.buf.set(k, a); const m = /^sfx_([a-z]+?)(_\d+)?$/i.exec(k); if (m && !(k in SAMPLES)) (this.variants[m[1].toLowerCase()] ??= []).push(k);
+      this.buf.set(k, a); const m = /^sfx_([a-z]+?)(_\d+)?$/i.exec(k === 'crash' ? 'sfx_crash' : k); if (m && (!(k in SAMPLES) || k === 'crash')) (this.variants[m[1].toLowerCase()] ??= []).push(k);
       if (k.startsWith('mus_')) this.startMusicSample(); if (k === 'crowd_bed') this.setCrowdBed(this.crowdBed); if (k === 'amb_' + this.ambWant) this.ambience(this.ambWant);
     }).catch(() => { /* missing or unreadable: the synthesiser covers it */ });
     // Owner-supplied files (see assets/ASSET-GUIDE.md): the file name without its extension is the key, and a supplied
@@ -178,7 +190,7 @@ export class AudioEngine {
     this.lastPlayed.set(cue, now);
     const { node: d, t } = this.out(pos, 0.9); const r = 0.94 + Math.random() * 0.12;
     // a supplied recording (any of its numbered variants, picked at random) takes the place of the synthesised effect
-    const own = this.variants[name.toLowerCase()], rec = own ? { gain: 0.75, layer: false } : SFX_SAMPLE[name], smp = rec && this.source(own ? own[Math.floor(Math.random() * own.length)] : name);
+    const own = this.variants[name.toLowerCase()], rec = own ? { gain: TAKE_GAIN[name.toLowerCase()] ?? 0.75, layer: false } : SFX_SAMPLE[name], smp = rec && this.source(own ? this.deal('sfx:' + name, own) : name);
     if (rec && smp) { const g = this.ctx.createGain(); g.gain.value = rec.gain * (name === 'ricochet' ? Math.min(1.2, k) : 1); smp.playbackRate.value = r; smp.connect(g); g.connect(d); smp.start(t); if (!rec.layer) return; }
     switch (name) {
       case 'throw': this.burst(d, t, 'bandpass', 500, 3200, 1.2, 0.28, 0.5); this.tone(d, t, 'sine', 320 * r, 980 * r, 0.22, 0.25); break;
@@ -203,6 +215,13 @@ export class AudioEngine {
       case 'land': this.tone(d, t, 'sine', 120, 50, 0.14, 0.4); this.burst(d, t, 'lowpass', 900, 200, 0.7, 0.1, 0.3); break;
       case 'dodge': this.burst(d, t, 'bandpass', 800, 3000, 1, 0.2, 0.4); break;
       case 'scream': this.tone(d, t, 'sawtooth', 660, 140, 1.05, 0.3, 0.03); this.tone(d, t, 'square', 1330, 280, 0.95, 0.1, 0.03); this.burst(d, t, 'bandpass', 2000, 420, 3, 1.05, 0.34); for (let i = 0; i < 9; i++) this.tone(d, t + 0.3 + i * 0.075, 'square', 980 - i * 85, 180, 0.05, 0.1); break;
+      // 🚨 a disc on its way at the rider: a hard two-note chirp that climbs and tightens as k goes 0 → 1
+      case 'discAlarm': { const f = 620 + 900 * k; this.tone(d, t, 'square', f, f * 1.5, 0.055, 0.2 + 0.12 * k); this.tone(d, t + 0.055, 'square', f * 1.5, f * 1.5, 0.05, 0.2 + 0.12 * k); this.tone(d, t, 'sine', f / 2, f / 2, 0.1, 0.3); break; }
+      case 'startdiscs': case 'startcycles': case 'quake': case 'crack': case 'swing': this.burst(d, t, 'bandpass', 600, 2400, 1, 0.35, 0.4); this.tone(d, t, 'sine', 180, 60, 0.4, 0.4); break;
+      case 'trainHorn': for (const at of [0, 0.55]) for (const f of [116, 147, 174]) this.tone(d, t + at, 'sawtooth', f, f * 0.98, 0.42, 0.16); break;
+      case 'trainPass': this.burst(d, t, 'lowpass', 900, 180, 0.7, 0.6, 2.2); this.tone(d, t, 'sawtooth', 70, 48, 2.2, 0.25); break;
+      case 'towerFall': this.burst(d, t, 'bandpass', 260, 900, 0.8, 0.5, 0.9); this.tone(d, t, 'sawtooth', 90, 34, 0.9, 0.3); break;
+      case 'zap': this.burst(d, t, 'highpass', 3000, 1200, 2, 0.4, 0.25); this.tone(d, t, 'square', 1900, 240, 0.18, 0.14); break;
       case 'prox': this.tone(d, t, 'square', 700 * k, 700 * k, 0.07, 0.1); this.tone(d, t, 'sine', 350 * k, 350 * k, 0.09, 0.12); break;
       case 'warn': this.tone(d, t, 'square', 740, 740, 0.12, 0.1); this.tone(d, t + 0.16, 'square', 560, 560, 0.14, 0.1); break;
       case 'surge': { this.burst(d, t, 'bandpass', 1800, 5200, 6, 0.5, 0.6); for (let i = 0; i < 6; i++) this.tone(d, t + i * 0.05, 'sawtooth', 90 + Math.random() * 500, 60, 0.05, 0.25); break; }

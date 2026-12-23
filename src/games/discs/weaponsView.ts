@@ -9,10 +9,14 @@ import { ARMS, STAFF_HITS, type ArmsKind } from './melee';
 const HAND: Readonly<Record<string, string>> = { duelist: 'arm:staff', lancer: 'arm:lance', breaker: 'arm:cleaver', bombard: 'arm:launcher', hive: 'arm:launcher', weaver: 'arm:lance' };
 /** A weapon model with its light in the holder's colour, grip at the origin, blade along +Y. */
 export function weaponModel(assets: Assets, key: string, color: number): THREE.Group {
-  const g = new THREE.Group(), F = kitFinish(color, color, 1.5); placeKit(assets, key, F, g, 0, 0, 0); mergeStatic(g); g.userData.lights = [F.Light, F.Hot].map((m) => ({ m, c: (m as THREE.MeshBasicMaterial).color.clone() })); return g;
+  const g = new THREE.Group(), F = kitFinish(color, color, 1.5);
+  if (key === 'coil') { // a caged spark: core, three hoops, a grip through the middle
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material, y = 0, rx = 0, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.rotation.set(rx, ry, 0); g.add(o); };
+    add(new THREE.CylinderGeometry(0.035, 0.035, 0.5, 8), F.Dark); add(new THREE.IcosahedronGeometry(0.11, 0), F.Hot, 0.38); for (let k = 0; k < 3; k++) { add(new THREE.TorusGeometry(0.26, 0.026, 6, 22), k ? F.Steel : F.Light, 0.38, 0, k * Math.PI / 3); } add(new THREE.TorusGeometry(0.28, 0.022, 6, 24), F.Light, 0.38, Math.PI / 2);
+  } else placeKit(assets, key, F, g, 0, 0, 0); mergeStatic(g); g.userData.lights = [F.Light, F.Hot].map((m) => ({ m, c: (m as THREE.MeshBasicMaterial).color.clone() })); return g;
 }
 export type Tool = 'staff' | ArmsKind;
-const MODEL: Readonly<Record<Tool, string>> = { staff: 'arm:staff', javelin: 'arm:lance', cleaver: 'arm:cleaver', trident: 'arm:trident' };
+const MODEL: Readonly<Record<Tool, string>> = { staff: 'arm:staff', javelin: 'arm:lance', cleaver: 'arm:cleaver', trident: 'arm:trident', coil: 'coil' };
 export const toolModel = (t: Tool) => MODEL[t];
 /** What a found weapon looks like in the air: point first, or spinning flat, or a crescent of light. */
 export function flyingArms(assets: Assets, kind: ArmsKind | 'wave', color: number): THREE.Group {
@@ -51,8 +55,21 @@ class Slash {
 }
 
 /** Staff racks, weapon drops, swings and the player's own staff in hand. */
+/** ⚡ Jagged bolts of light between two points, gone in a quarter of a second. */
+export class Bolts {
+  private live: { m: THREE.Mesh; t: number }[] = [];
+  constructor(private world: THREE.Object3D) {}
+  strike(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: number) {
+    for (const [r, amp] of [[0.05, 0.5], [0.022, 1]] as const) {
+      const pts = Array.from({ length: 9 }, (_, i) => { const u = i / 8, j = (i % 8 ? amp : 0) * (Math.random() - 0.5) * 1.3; return new THREE.Vector3(ax + (bx - ax) * u + j, ay + (by - ay) * u + (i % 8 ? amp * (Math.random() - 0.3) : 0), az + (bz - az) * u + (i % 8 ? amp * (Math.random() - 0.5) : 0)); });
+      const path = new THREE.CurvePath<THREE.Vector3>(); for (let i = 0; i < 8; i++) path.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+      const m = new THREE.Mesh(new THREE.TubeGeometry(path, 32, r, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(r > 0.03 ? 0xffffff : color).multiplyScalar(2.4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.world.add(m); this.live.push({ m, t: 0.28 });
+    }
+  }
+  update(dt: number) { this.live = this.live.filter((b) => { b.t -= dt; (b.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, b.t / 0.28); if (b.t > 0) return true; b.m.removeFromParent(); b.m.geometry.dispose(); (b.m.material as THREE.Material).dispose(); return false; }); }
+}
 export class WeaponsView {
-  private racks: { base: THREE.Group; staff: THREE.Group; glow: THREE.Mesh }[] = []; private slashes = [new Slash(), new Slash(), new Slash()]; private n = 0;
+  private fly: THREE.Group | null = null; private racks: { base: THREE.Group; staff: THREE.Group; glow: THREE.Mesh }[] = []; private slashes = [new Slash(), new Slash(), new Slash()]; private n = 0;
   private pods = new Map<number, THREE.Group>(); /** Handle of the weapon in view, relative to the eye. */ readonly grip = new THREE.Vector3(0.3, -0.34, -0.62); private fp = new Map<Tool, THREE.Group>(); private labels: THREE.Sprite[] = []; private swing = 1; private side = 1; private draw = 0;
   constructor(private assets: Assets, private world: THREE.Object3D, private sim: DiscSim, private color: number) {
     for (const r of sim.melee.racks) {
@@ -82,6 +99,10 @@ export class WeaponsView {
       const p = s.melee.pods.find((q) => q.id === id); if (!p) { g.removeFromParent(); this.pods.delete(id); continue; }
       const fall = clamp(p.age / 0.8, 0, 1); g.position.set(p.x, p.y + 34 * (1 - fall * fall), p.z); const arm = g.getObjectByName('arm')!; arm.visible = g.getObjectByName('label')!.visible = fall >= 1; arm.rotation.y = time * 2; g.visible = p.age < 14 || Math.floor(time * 7) % 2 === 0;
     }
+    const w = s.melee.flight; // 🪃 the staff in the air, spinning flat, with sparks of light off its ends
+    if (w) { if (!this.fly) { this.fly = weaponModel(this.assets, 'arm:staff', this.color); this.fly.rotation.order = 'YXZ'; this.world.add(this.fly); } this.fly.visible = true; this.fly.position.set(w.x, w.y, w.z); this.fly.rotation.set(0, time * 26, Math.PI / 2); if (tool === 'staff') this.draw = 0; }
+    else if (this.fly) this.fly.visible = false;
+    if (w && tool === 'staff') tool = null;
     this.draw = damp(this.draw, tool === 'staff' ? 1 : 0, 14, dt); this.swing = Math.min(1, this.swing + dt / 0.26);
     const show = first || !!palm; for (const [k, g] of this.fp) if (k !== tool || !show) g.visible = false;
     if (!tool || !show) return;

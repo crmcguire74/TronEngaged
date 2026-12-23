@@ -5,7 +5,7 @@ import type { HudApi } from '../app/context';
 import { fmtTime } from '../app/context';
 
 const el = (tag: string, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
-const POWER_ICON: Record<string, string> = { phase: '◇ PHASE', purge: '⌫ PURGE', shock: '⚡ SHOCK', boost: '» BOOST' };
+const POWER_ICON: Record<string, string> = { phase: '◇ PHASE', purge: '⌫ PURGE', shock: '⚡ SHOCK', boost: '» BOOST', leap: '⤴ LEAP' };
 
 /** Gameplay HUD. Reads a plain state object each frame; never owns game rules. Also renders a compact canvas version for VR. */
 export class Hud implements HudApi {
@@ -110,10 +110,22 @@ export class Hud implements HudApi {
       const fx = Math.sin(h), fy = Math.cos(h), rx = fy, ry = -fx; c.beginPath(); c.moveTo(x + fx * size * 1.5, y + fy * size * 1.5); c.lineTo(x - fx * size + rx * size, y - fy * size + ry * size); c.lineTo(x - fx * size * 0.4, y - fy * size * 0.4); c.lineTo(x - fx * size - rx * size, y - fy * size - ry * size); c.closePath();
       c.fillStyle = col; c.fill(); if (ring) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); c.beginPath(); c.arc(x, y, size * 2.6, 0, 6.3); c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1.5; c.stroke(); }
     };
+    // 🚨 an incoming disc takes the map over: red frame, a big ringed marker, and its flight line drawn to the rider
+    const blink = Math.floor(performance.now() / 110) % 2 === 0;
+    const incoming = (k: number, me: { x: number; z: number } | undefined) => {
+      const w = r.threat; if (!w || !me) return; const x = w.x * k, y = w.z * k, hot = w.aiming ? '#ffb62e' : blink ? '#ffffff' : '#ff2a14';
+      c.save(); c.strokeStyle = w.aiming ? '#ffb62e' : '#ff2a14'; c.lineWidth = w.aiming ? 3 : 6; c.setLineDash(w.aiming ? [6, 6] : []); c.beginPath(); c.moveTo(x, y); c.lineTo(me.x * k, me.z * k); c.stroke(); c.setLineDash([]);
+      c.strokeStyle = hot; c.lineWidth = 4; c.beginPath(); c.arc(x, y, blink ? 17 : 13, 0, 6.29); c.stroke(); c.fillStyle = hot; c.translate(x, y); c.rotate(Math.PI / 4); c.fillRect(-7, -7, 14, 14); c.restore();
+    };
+    if (r.threat) { c.strokeStyle = r.threat.aiming ? '#ffb62e' : blink ? '#ff2a14' : '#8a1a12'; c.lineWidth = 12; c.strokeRect(6, 6, S - 12, S - 12); c.fillStyle = '#0a0205'; c.fillRect(12, 10, S - 24, 30); c.fillStyle = r.threat.aiming ? '#ffb62e' : '#ff5a44'; c.font = '700 25px "Saira Condensed", sans-serif'; c.fillText(r.threat.aiming ? 'DISC LOCK' : `DISC INCOMING ${Math.max(0, Math.round(r.threat.dist))} M`, 20, 13); }
     c.save(); c.translate(S / 2, S / 2 + 10);
     if (r.kind === 'grid') {
       const k = (S / 2 - 26) / r.half0; c.fillStyle = 'rgba(79,227,255,0.05)'; c.fillRect(-r.half * k, -r.half * k, r.half * 2 * k, r.half * 2 * k); c.strokeStyle = 'rgba(160,220,255,0.75)'; c.lineWidth = 2; c.strokeRect(-r.half * k, -r.half * k, r.half * 2 * k, r.half * 2 * k);
       if (r.decks) for (const d of r.decks) { c.strokeStyle = 'rgba(255,220,140,0.85)'; c.lineWidth = 2; c.strokeRect((d.x - d.hx) * k, (d.z - d.hz) * k, d.hx * 2 * k, d.hz * 2 * k); }
+      if (r.rail) { // 🚆 the line, then the train itself
+        const q = r.rail, on = q.warn || q.head !== null; c.strokeStyle = on && blink ? '#ff4a18' : on ? '#ffb040' : 'rgba(170,200,220,0.5)'; c.lineWidth = on ? 4 : 2; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(-q.reach * k, q.z * k); c.lineTo(q.reach * k, q.z * k); c.stroke(); c.setLineDash([]);
+        if (q.head !== null) { const cl = (v: number) => Math.max(-q.reach, Math.min(q.reach, v)), a = cl(q.head) * k, b = cl(q.head - q.dir * q.length) * k; c.fillStyle = '#ff7a2a'; c.fillRect(Math.min(a, b), q.z * k - 5, Math.abs(a - b), 10); }
+      }
       if (r.discs) for (const d of r.discs) { const sz = d.atMe ? 7 : 4; c.save(); c.translate(d.x * k, d.z * k); c.rotate(Math.PI / 4); c.fillStyle = d.mine ? '#9ff3ff' : Math.floor(performance.now() / 120) % 2 ? '#ffffff' : '#ff2a14'; c.fillRect(-sz / 2, -sz / 2, sz, sz); c.restore(); }
       c.fillStyle = 'rgba(160,220,255,0.3)'; for (const o of r.obstacles) { if (o.state === 'off') continue; c.globalAlpha = o.state === 'warn' ? 0.4 : 1; c.fillRect((o.x - o.hx) * k, (o.z - o.hz) * k, o.hx * 2 * k, o.hz * 2 * k); } c.globalAlpha = 1;
       for (const cy of r.cycles) { if (cy.gone) continue; c.strokeStyle = cy.color; c.lineWidth = cy.player ? 3 : 2; c.lineJoin = 'round'; c.beginPath(); const t = cy.trail; let pen = false; for (let i = 0; i < t.length; i += 2) { if (t[i] !== t[i]) { pen = false; continue; } if (pen) c.lineTo(t[i] * k, t[i + 1] * k); else { c.moveTo(t[i] * k, t[i + 1] * k); pen = true; } } if (pen && !cy.air) c.lineTo(cy.x * k, cy.z * k); c.stroke(); }
@@ -122,6 +134,7 @@ export class Hud implements HudApi {
       for (const b of r.relays ?? []) if (!b.claimed) {
         c.strokeStyle = '#ffcf40'; c.lineWidth = 3; c.beginPath(); c.arc(b.x * k, b.z * k, 7, 0, 2 * Math.PI); c.stroke();
       }
+      incoming(k, r.cycles.find((q: any) => q.player));
       for (const cy of r.cycles) if (cy.alive && !cy.player) arrow(cy.x * k, cy.z * k, cy.h ?? 0, cy.color, 5, false);
       for (const cy of r.cycles) if (cy.alive && cy.player) arrow(cy.x * k, cy.z * k, cy.h ?? 0, cy.color, 6, true);
     } else {
@@ -134,6 +147,7 @@ export class Hud implements HudApi {
       // discs in flight: a hostile one aimed at the player is a large flashing red diamond, others small
       if (r.discs) for (const d of r.discs) { const s = d.atMe ? 7 : 4; c.save(); c.translate(d.x * k, d.z * k); c.rotate(Math.PI / 4); c.fillStyle = d.mine ? '#9ff3ff' : d.atMe && Math.floor(performance.now() / 120) % 2 ? '#ffffff' : '#ff2a14'; c.fillRect(-s / 2, -s / 2, s, s); c.restore(); }
       if (r.walls) { c.lineWidth = 3; c.lineCap = 'round'; for (const w of r.walls) { c.strokeStyle = w.color; c.beginPath(); c.moveTo(w.x0 * k, w.z0 * k); c.lineTo(w.x1 * k, w.z1 * k); c.stroke(); } }
+      incoming(k, r.racers.find((q: any) => q.player));
       for (const q of r.racers) if (!q.out && !q.player) arrow(q.x * k, q.z * k, q.h ?? 0, q.color, 5, false);
       for (const q of r.racers) if (!q.out && q.player) arrow(q.x * k, q.z * k, q.h ?? 0, q.color, 6, true);
     }

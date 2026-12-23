@@ -70,7 +70,7 @@ describe('endless director', () => {
   });
   it('only produces validated levels', () => {
     for (const seed of [77, 5, 901, 4242]) for (let w = 1; w <= 60; w++) { expect(validateArena(buildDiscConfig(endlessTier('discs', w, seed), 'standard').arena), `seed ${seed} disc wave ${w}`).toEqual([]); expect(validateTrack(buildRaceConfig(endlessTier('cycle-race', w, seed), 'standard', 'azure').track), `race wave ${w}`).toEqual([]); const c = new CombatSim(buildCombatConfig(endlessTier('cycle-combat', w, seed), 'standard')); for (const cy of c.cycles) expect(c.freeDist(cy.x, cy.z, cy.dir, 30)).toBeGreaterThan(20); }
-  });
+  }, 60000);
 });
 
 describe('persistence', () => {

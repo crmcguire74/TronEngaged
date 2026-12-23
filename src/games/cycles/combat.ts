@@ -1,10 +1,12 @@
 import { eject, recover, riderHit, type FallenRider } from './recovery';
 import { hitOnFoot, knock, stepWalk, throwRider, type FootInput, type Walk } from './onFoot';
 import { Shutter } from './shutter';
+import { Freight } from './freight';
 import { FluxField } from './flux';
 import { Rng, clamp, approach } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import { CYCLE_POINTS, type CycleStats } from '../../progression/scoring';
+import { DISC_TELL } from './discAlarm';
 import { GridHazards, GATE_GHOST, GATE_HOP } from './gridHazards';
 import { aiDrive, type CycleAi } from './combatAi';
 
@@ -52,7 +54,7 @@ export interface Cycle {
   /** Seconds after climbing back on in which discs pass by. */ guardT?: number;
   id: number; isPlayer: boolean; model: string; alive: boolean; /** seconds of flight left after a ramp */ airT: number;
   /** flight shape: total time, start and end height */ airDur: number; airFrom: number; airTo: number;
-  /** 0 on the grid, 1 on a raised deck; trailLvl holds the level each trail vertex was laid on */ lvl: number; trailLvl: number[]; discCd: number;
+  /** 0 on the grid, 1 on a raised deck; trailLvl holds the level each trail vertex was laid on */ lvl: number; trailLvl: number[]; discCd: number; /** seconds until a called throw leaves the hand */ aimT?: number;
   x: number; z: number; px: number; pz: number; dir: number; speed: number; boost: number; boosting: boolean;
   queue: number[]; sinceTurn: number; turnT: number;
   /** Flat [x,z,...] trail vertices; the live segment runs from the last vertex to (x,z). */
@@ -60,7 +62,7 @@ export interface Cycle {
   power: PowerKind | null; phaseT: number; shockT: number; grind: boolean; ion?: boolean;
   ai: CycleAi | null;
 }
-export type PowerKind = 'phase' | 'purge' | 'shock' | 'boost';
+export type PowerKind = 'phase' | 'purge' | 'shock' | 'boost' | 'leap';
 /** Ion lane: a long floor strip. Riding along it (not across) speeds you up and charges boost — for anyone. */
 export interface IonLane { x: number; z: number; len: number; hw: number; axis: 0 | 1 }
 export interface Obstacle { breakable?: boolean; x: number; z: number; hx: number; hz: number; state: 'solid' | 'warn' | 'off'; t: number; dyn: boolean; kind: 'pillar' | 'pit'; /** when a pit opened */ since?: number }
@@ -78,7 +80,7 @@ export class CombatSim {
   half: number; readonly half0: number; readonly gw: number; grid: Uint8Array; stamp: Uint32Array; stampId = 0;
   discGuard = false;
   /** Gates, hunting mines and the wall-clearing pulse (tiers 85+). */ readonly hazards: GridHazards;
-  readonly shutters: Shutter[] = [];
+  readonly shutters: Shutter[] = []; /** the train line across the arena ('freight') */ freight: Freight | null = null;
   readonly fields: FluxField[] = [];
   stats: CycleStats = { trapKills: 0, rivalsDown: 0, grindMeters: 0, nearMisses: 0, breaches: 0, time: 0, score: 0, pickups: 0 };
   player!: Cycle;
@@ -139,12 +141,12 @@ export class CombatSim {
       for (const rp of this.ramps.slice(-4)) { const [ddx, ddz] = DIRS[rp.dir]; this.arrows.push({ x: rp.x - ddx * 9, z: rp.z - ddz * 9, dir: rp.dir, hw: 2.2, len: 9 }); } }
     // ion lanes: a cross of fast strips (offset so they do not run down the spawn lanes)
     if (cfg.modifiers.includes('ion-lanes')) { const o = Math.round(H * 0.34); this.lanes.push({ x: 0, z: o, len: H * 0.82, hw: 2.2, axis: 0 }, { x: 0, z: -o, len: H * 0.82, hw: 2.2, axis: 0 }); if (cfg.modifiers.includes('ion-grid')) this.lanes.push({ x: o + 6, z: 0, len: H * 0.6, hw: 2.2, axis: 1 }, { x: -o - 6, z: 0, len: H * 0.6, hw: 2.2, axis: 1 }); }
-    this.hazards = new GridHazards(this);
+    this.hazards = new GridHazards(this); if (cfg.modifiers.includes('freight')) this.freight = new Freight(this);
     // static pillars, kept clear of spawn lanes
     for (let i = 0; i < cfg.pillars; i++) {
       for (let tries = 0; tries < 30; tries++) {
         const x = Math.round(this.rng.range(-H * 0.8, H * 0.8)), z = Math.round(this.rng.range(-H * 0.8, H * 0.8)), hx = this.rng.int(2, 5), hz = this.rng.int(2, 5);
-        if (this.clearOfSpawns(x, z, hx + 8, hz + 8) && !this.hazards.gates.some((g) => Math.abs(g.x - x) < hx + 14 && Math.abs(g.z - z) < hz + 14) && !this.obstacles.some((o) => Math.abs(o.x - x) < o.hx + hx + 6 && Math.abs(o.z - z) < o.hz + hz + 6)) { this.addObstacle({ x, z, hx, hz, state: 'solid', t: 0, dyn: false, kind: 'pillar', breakable: cfg.modifiers.includes('breach') }); break; }
+        if (this.clearOfSpawns(x, z, hx + 8, hz + 8) && !this.freight?.near(z, hz + 5) && !this.hazards.gates.some((g) => Math.abs(g.x - x) < hx + 14 && Math.abs(g.z - z) < hz + 14) && !this.obstacles.some((o) => Math.abs(o.x - x) < o.hx + hx + 6 && Math.abs(o.z - z) < o.hz + hz + 6)) { this.addObstacle({ x, z, hx, hz, state: 'solid', t: 0, dyn: false, kind: 'pillar', breakable: cfg.modifiers.includes('breach') }); break; }
       }
     }
   }
@@ -158,7 +160,7 @@ export class CombatSim {
 
   cell(x: number, z: number) { const gx = Math.floor(x + this.half0), gz = Math.floor(z + this.half0); return gx < 0 || gz < 0 || gx >= this.gw || gz >= this.gw ? -1 : gz * this.gw + gx; }
   /** Occupancy lookup shared by AI and HUD: true when the 1 m cell is blocked or outside the live boundary. */
-  solid(x: number, z: number) { if (Math.abs(x) >= this.half - 0.4 || Math.abs(z) >= this.half - 0.4) return true; const i = this.cell(x, z); return i < 0 || this.grid[i] !== 0; }
+  solid(x: number, z: number) { if (this.freight?.near(z, 1.2) && this.freight.covers(x, 0.9)) return true; if (Math.abs(x) >= this.half - 0.4 || Math.abs(z) >= this.half - 0.4) return true; const i = this.cell(x, z); return i < 0 || this.grid[i] !== 0; }
   freeDist(x: number, z: number, dir: number, max: number) { const [dx, dz] = DIRS[dir]; for (let s = 1; s <= max; s++) if (this.solid(x + dx * s, z + dz * s)) return s - 1; return max; }
   aliveRivals() { let n = 0; for (const c of this.cycles) if (!c.isPlayer && c.alive) n++; return n; }
 
@@ -195,7 +197,7 @@ export class CombatSim {
       }
       this.stepCycle(c, c.isPlayer ? intent : aiDrive(this, c, dt), dt);
     }
-    this.hazards.step(dt);
+    this.hazards.step(dt); this.freight?.step(dt, (x, z, hx, hz) => this.eraseWalls(x, z, hx, hz), (id) => this.crash(this.cycles[id - 1], 'train', 0));
     if (this.discsOn) this.stepGridDiscs(dt);
     for (let i=0;i<this.cycles.length;i++) for (let j=i+1;j<this.cycles.length;j++) {
       const a=this.cycles[i], b=this.cycles[j];
@@ -338,7 +340,7 @@ export class CombatSim {
       if (c.isPlayer) this.events.push({type:'shutter',clean:result!=='drag',perfect:result==='perfect',guard:this.discGuard});
     }
     const ci = this.cell(c.x, c.z); if (ci >= 0 && this.grid[ci] === 0 && c.airT <= 0 && c.lvl === 0) this.grid[ci] = c.id;
-    if (this.discsOn) { c.discCd = Math.max(0, c.discCd - dt); if (c.isPlayer ? it.disc : this.rivalWantsDisc(c)) this.throwGridDisc(c); }
+    if (this.discsOn) { c.discCd = Math.max(0, c.discCd - dt); if (c.isPlayer) { if (it.disc) this.throwGridDisc(c); } else this.rivalAim(c, dt); }
     // wall-riding: hugging a wall within ~2 m charges boost and scores
     const l = (c.dir + 3) % 4, r = (c.dir + 1) % 4; let grind = false;
     for (const sd of [l, r]) { const [sx, sz] = DIRS[sd]; if (this.solid(c.x + sx * 1.2, c.z + sz * 1.2) || this.solid(c.x + sx * 2.2, c.z + sz * 2.2)) grind = true; }
@@ -361,8 +363,17 @@ export class CombatSim {
 
   // ---------------------------------------------------------------- discs along the grid
   /** A rival throws when the player is in front of it, within 45 m, close to its line, and its turn has come round. */
-  private rivalWantsDisc(c: Cycle) {
-    const P = this.player; if (c.discCd > 0 || this.rivalDiscT > 0 || P.fallen || !P.alive || P.lvl !== c.lvl || this.time < 5) return false;
+  /** A rival calls its throw before it makes it. Leave its line while it is lining up and the shot is off. */
+  private rivalAim(c: Cycle, dt: number) {
+    if (c.aimT) {
+      if (!this.onLine(c)) { c.aimT = 0; c.discCd = 2; this.rivalDiscT = 1.5; this.events.push({ type: 'cdiscSpoiled', id: c.id }); return; }
+      c.aimT = Math.max(0, c.aimT - dt); if (!c.aimT) { c.discCd = 0; this.throwGridDisc(c); } return;
+    }
+    if (c.discCd > 0 || this.rivalDiscT > 0 || this.time < 5 || !this.onLine(c) || this.cycles.some((o) => o.aimT && o.alive)) return;
+    c.aimT = DISC_TELL; this.events.push({ type: 'cdiscTell', id: c.id, x: c.x, z: c.z });
+  }
+  private onLine(c: Cycle) {
+    const P = this.player; if (P.fallen || !P.alive || P.lvl !== c.lvl || c.airT > 0) return false;
     const [dx, dz] = DIRS[c.dir], rx = P.x - c.x, rz = P.z - c.z, along = rx * dx + rz * dz, across = Math.abs(rx * dz - rz * dx);
     return along > 6 && along < 45 && across < 3 + along * 0.08;
   }
@@ -568,7 +579,8 @@ export class CombatSim {
   blocksDisc(x0: number, z0: number, x1: number, z1: number) { return !!this.segBlocked(x0, z0, x1, z1, 0); }
 
   private usePower(c: Cycle) {
-    const k = c.power!; c.power = null;
+    const k = c.power!; if (k === 'leap' && (c.airT > 0 || c.fallen)) return; c.power = null;
+    if (k === 'leap') { const h = c.lvl ? DECK_H : 0; this.vtx(c, c.x, c.z); this.vtx(c, NaN, NaN); c.airT = c.airDur = AIR_TIME; c.airFrom = c.airTo = h; c.queue.length = 0; this.events.push({ type: 'jump', id: c.id, x: c.x, z: c.z, player: c.isPlayer }); }
     if (k === 'phase') c.phaseT = 1.3;
     else if (k === 'purge') { c.trail = [c.x, c.z]; c.trailLvl = [c.lvl]; for (let i = 0; i < this.grid.length; i++) if (this.grid[i] === c.id) this.grid[i] = 0; }
     else if (k === 'shock') { this.hazards.burst(c.x, c.z, 45); for (const o of this.cycles) if (o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 45) o.shockT = 3; }
@@ -586,7 +598,7 @@ export class CombatSim {
       this.powerT -= dt;
       if (this.powerT <= 0 && this.pickups.filter((p) => p.alive).length < 4) {
         this.powerT = this.rng.range(5, 8);
-        for (let tries = 0; tries < 20; tries++) { const x = Math.round(this.rng.range(-this.half * 0.8, this.half * 0.8)), z = Math.round(this.rng.range(-this.half * 0.8, this.half * 0.8)); if (!this.solid(x, z) && !this.solid(x + 2, z) && !this.solid(x - 2, z) && !this.solid(x, z + 2) && !this.solid(x, z - 2)) { const p: Pickup = { x, z, kind: this.rng.pick(['phase', 'purge', 'shock', 'boost'] as const), alive: true, id: this.pid++ }; this.pickups.push(p); this.events.push({ type: 'pickupSpawn', pid: p.id, kind: p.kind, x, z }); break; } }
+        for (let tries = 0; tries < 20; tries++) { const x = Math.round(this.rng.range(-this.half * 0.8, this.half * 0.8)), z = Math.round(this.rng.range(-this.half * 0.8, this.half * 0.8)); if (!this.solid(x, z) && !this.solid(x + 2, z) && !this.solid(x - 2, z) && !this.solid(x, z + 2) && !this.solid(x, z - 2)) { const p: Pickup = { x, z, kind: this.rng.pick(['phase', 'purge', 'shock', 'boost', 'leap'] as const), alive: true, id: this.pid++ }; this.pickups.push(p); this.events.push({ type: 'pickupSpawn', pid: p.id, kind: p.kind, x, z }); break; } }
       }
     }
     // telegraphed dynamic geometry (rising pillars / collapsing floor)
@@ -599,7 +611,7 @@ export class CombatSim {
           let hx = this.rng.int(3, 7), hzz = this.rng.int(3, 7), x = Math.round(this.rng.range(-this.half + hx + 4, this.half - hx - 4)), z = Math.round(this.rng.range(-this.half + hzz + 4, this.half - hzz - 4));
           // pits are whole floor tiles, four metres a side
           if (dyn === 'pit') { const snap = (v: number, h: number) => (Math.round((v - h) / 4) * 4) + h; hx = hx > 5 ? 8 : hx > 3 ? 6 : 4; hzz = hzz > 5 ? 8 : hzz > 3 ? 6 : 4; x = snap(x, hx); z = snap(z, hzz); }
-          if (this.cycles.every((c) => !c.alive || Math.abs(c.x - x) > hx + 14 || Math.abs(c.z - z) > hzz + 14) && !(dyn === 'pit' && (this.ramps.some((q) => Math.abs(q.x - x) < hx + 11 && Math.abs(q.z - z) < hzz + 11) || this.hazards.gates.some((q) => Math.abs(q.x - x) < hx + 8 && Math.abs(q.z - z) < hzz + 8) || this.relays.some((q) => !q.claimed && Math.abs(q.x - x) < hx + 6 && Math.abs(q.z - z) < hzz + 6))) && !this.obstacles.some((o) => o.state !== 'off' && Math.abs(o.x - x) < o.hx + hx + 3 && Math.abs(o.z - z) < o.hz + hzz + 3)) { const o: Obstacle = { x, z, hx, hz: hzz, state: 'warn', t: 2.4, dyn: true, kind: dyn }; this.obstacles.push(o); this.events.push({ type: 'obstacleWarn', index: this.obstacles.length - 1 }); break; }
+          if (this.cycles.every((c) => !c.alive || Math.abs(c.x - x) > hx + 14 || Math.abs(c.z - z) > hzz + 14) && !this.freight?.near(z, hzz + 5) && !(dyn === 'pit' && (this.ramps.some((q) => Math.abs(q.x - x) < hx + 11 && Math.abs(q.z - z) < hzz + 11) || this.hazards.gates.some((q) => Math.abs(q.x - x) < hx + 8 && Math.abs(q.z - z) < hzz + 8) || this.relays.some((q) => !q.claimed && Math.abs(q.x - x) < hx + 6 && Math.abs(q.z - z) < hzz + 6))) && !this.obstacles.some((o) => o.state !== 'off' && Math.abs(o.x - x) < o.hx + hx + 3 && Math.abs(o.z - z) < o.hz + hzz + 3)) { const o: Obstacle = { x, z, hx, hz: hzz, state: 'warn', t: 2.4, dyn: true, kind: dyn }; this.obstacles.push(o); this.events.push({ type: 'obstacleWarn', index: this.obstacles.length - 1 }); break; }
         }
       }
       for (let i = 0; i < this.obstacles.length; i++) {

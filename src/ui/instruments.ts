@@ -36,7 +36,7 @@ export function instruments(c:CanvasRenderingContext2D, d:Record<string,any>, co
   text(combat?(d.wall<60?Math.round(d.wall)+' M':'CLEAR'):d.lapLabel.replace('LAP ',''),434,297,78,212,combat&&d.wall<20?gold:white);
   c.drawImage(radar,662,14,348,348);
   // Prioritise imminent collision information over normal ability/contract status.
-  const warning=combat?(d.wall<12?'TURN NOW':d.wall<28?'WALL AHEAD':d.shrinking?'BOUNDARY CLOSING':'')
+  const warning=d.incoming&&!(combat&&d.wall<12)?d.incoming:combat?(d.wall<12?'TURN NOW':d.wall<28?'WALL AHEAD':d.shrinking?'BOUNDARY CLOSING':'')
     :d.elim!==undefined?'CUT IN '+Math.ceil(d.elim)+'s'+(d.place===d.active?' · LAST':''):d.storm?'STORM CELL':'';
   const ready=d.wallMax&&d.pulse<=0;
   const ability=d.power?String(d.power).toUpperCase():d.integrity!==undefined?'INTEGRITY '+d.integrity:

@@ -55,6 +55,8 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
     if (sim.turbulence?.wind) it.mx = Math.max(-1, Math.min(1, it.mx - sim.turbulence.wind * .25)); // lean into the wind
     if (p && p.surgeArmed && p.surge < 0.25) it.jump = true;
     if (p && p.state === 'warn') { it.jump = true; it.mx = sd; }
+    const fall = sim.monoliths?.threat; // 🗿 step sideways out of the strip a tower will land on, toward the middle of the deck
+    if (fall && p && !P.hop) { const m = fall.m, side = (P.x - m.x) * m.dz - (P.z - m.z) * m.dx; if (Math.abs(side) < 2.3) { const mid = (p.x - m.x) * m.dz - (p.z - m.z) * m.dx, k = Math.abs(side) > .4 ? Math.sign(side) : mid < 0 ? -1 : 1; it.mx = m.dz * k; it.mz = -m.dx * k; } }
     // outer regions: walk out of a shell's ring and off burning deck, jump tethers and the pendulum, spend Focus
     const o = sim.ordnance;
     for (const h of [...o.shells.map((h) => ({ x: h.tx, z: h.tz, r: 2.9 })), ...o.fires]) { const dx = P.x - h.x, dz = P.z - h.z, l = Math.hypot(dx, dz) || 1; if (l > h.r + 0.3) continue; const cx = p.x - h.x, cz = p.z - h.z, side = dx * cz - dz * cx > 0 ? -1 : 1, edge = Math.hypot(P.x - p.x, P.z - p.z) > p.r * 0.62; it.mx = edge ? (p.x - P.x) / p.r + (dz / l) * side : dx / l; it.mz = edge ? (p.z - P.z) / p.r - (dx / l) * side : dz / l; }

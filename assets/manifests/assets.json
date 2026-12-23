@@ -1633,6 +1633,510 @@
       "format": "PNG",
       "intendedUsage": "Art-direction reference only (not shipped)",
       "status": "reference"
+    },
+    {
+      "name": "sfx_crash_6.mp3",
+      "source": "assets/audio/sfx_crash_6.mp3",
+      "runtime": "game-assets/audio/sfx_crash_6.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_7.mp3",
+      "source": "assets/audio/sfx_crash_7.mp3",
+      "runtime": "game-assets/audio/sfx_crash_7.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_8.mp3",
+      "source": "assets/audio/sfx_crash_8.mp3",
+      "runtime": "game-assets/audio/sfx_crash_8.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_9.mp3",
+      "source": "assets/audio/sfx_crash_9.mp3",
+      "runtime": "game-assets/audio/sfx_crash_9.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crack_1.mp3",
+      "source": "assets/audio/sfx_crack_1.mp3",
+      "runtime": "game-assets/audio/sfx_crack_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crack_2.mp3",
+      "source": "assets/audio/sfx_crack_2.mp3",
+      "runtime": "game-assets/audio/sfx_crack_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crack_3.mp3",
+      "source": "assets/audio/sfx_crack_3.mp3",
+      "runtime": "game-assets/audio/sfx_crack_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crack_4.mp3",
+      "source": "assets/audio/sfx_crack_4.mp3",
+      "runtime": "game-assets/audio/sfx_crack_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_2.mp3",
+      "source": "assets/audio/sfx_crash_2.mp3",
+      "runtime": "game-assets/audio/sfx_crash_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_3.mp3",
+      "source": "assets/audio/sfx_crash_3.mp3",
+      "runtime": "game-assets/audio/sfx_crash_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_4.mp3",
+      "source": "assets/audio/sfx_crash_4.mp3",
+      "runtime": "game-assets/audio/sfx_crash_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_5.mp3",
+      "source": "assets/audio/sfx_crash_5.mp3",
+      "runtime": "game-assets/audio/sfx_crash_5.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_1.mp3",
+      "source": "assets/audio/sfx_grunt_1.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_2.mp3",
+      "source": "assets/audio/sfx_grunt_2.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_3.mp3",
+      "source": "assets/audio/sfx_grunt_3.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_4.mp3",
+      "source": "assets/audio/sfx_grunt_4.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_5.mp3",
+      "source": "assets/audio/sfx_grunt_5.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_5.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_6.mp3",
+      "source": "assets/audio/sfx_grunt_6.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_6.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_7.mp3",
+      "source": "assets/audio/sfx_grunt_7.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_7.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_8.mp3",
+      "source": "assets/audio/sfx_grunt_8.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_8.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_hurt_2.mp3",
+      "source": "assets/audio/sfx_hurt_2.mp3",
+      "runtime": "game-assets/audio/sfx_hurt_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_hurt_3.mp3",
+      "source": "assets/audio/sfx_hurt_3.mp3",
+      "runtime": "game-assets/audio/sfx_hurt_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_hurt_4.mp3",
+      "source": "assets/audio/sfx_hurt_4.mp3",
+      "runtime": "game-assets/audio/sfx_hurt_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_hurt_5.mp3",
+      "source": "assets/audio/sfx_hurt_5.mp3",
+      "runtime": "game-assets/audio/sfx_hurt_5.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_quake_1.mp3",
+      "source": "assets/audio/sfx_quake_1.mp3",
+      "runtime": "game-assets/audio/sfx_quake_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_quake_2.mp3",
+      "source": "assets/audio/sfx_quake_2.mp3",
+      "runtime": "game-assets/audio/sfx_quake_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startcycles_1.mp3",
+      "source": "assets/audio/sfx_startcycles_1.mp3",
+      "runtime": "game-assets/audio/sfx_startcycles_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startcycles_2.mp3",
+      "source": "assets/audio/sfx_startcycles_2.mp3",
+      "runtime": "game-assets/audio/sfx_startcycles_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startcycles_3.mp3",
+      "source": "assets/audio/sfx_startcycles_3.mp3",
+      "runtime": "game-assets/audio/sfx_startcycles_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startcycles_4.mp3",
+      "source": "assets/audio/sfx_startcycles_4.mp3",
+      "runtime": "game-assets/audio/sfx_startcycles_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startdiscs_1.mp3",
+      "source": "assets/audio/sfx_startdiscs_1.mp3",
+      "runtime": "game-assets/audio/sfx_startdiscs_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startdiscs_2.mp3",
+      "source": "assets/audio/sfx_startdiscs_2.mp3",
+      "runtime": "game-assets/audio/sfx_startdiscs_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startdiscs_3.mp3",
+      "source": "assets/audio/sfx_startdiscs_3.mp3",
+      "runtime": "game-assets/audio/sfx_startdiscs_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startdiscs_4.mp3",
+      "source": "assets/audio/sfx_startdiscs_4.mp3",
+      "runtime": "game-assets/audio/sfx_startdiscs_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_swing_1.mp3",
+      "source": "assets/audio/sfx_swing_1.mp3",
+      "runtime": "game-assets/audio/sfx_swing_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_swing_2.mp3",
+      "source": "assets/audio/sfx_swing_2.mp3",
+      "runtime": "game-assets/audio/sfx_swing_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_swing_3.mp3",
+      "source": "assets/audio/sfx_swing_3.mp3",
+      "runtime": "game-assets/audio/sfx_swing_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_burn_the_line.mp3",
+      "source": "assets/audio/vo_burn_the_line.mp3",
+      "runtime": "game-assets/audio/vo_burn_the_line.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_combatants_take_your_positions.mp3",
+      "source": "assets/audio/vo_combatants_take_your_positions.mp3",
+      "runtime": "game-assets/audio/vo_combatants_take_your_positions.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_discs_armed_show_them_no_mercy.mp3",
+      "source": "assets/audio/vo_discs_armed_show_them_no_mercy.mp3",
+      "runtime": "game-assets/audio/vo_discs_armed_show_them_no_mercy.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_engage.mp3",
+      "source": "assets/audio/vo_engage.mp3",
+      "runtime": "game-assets/audio/vo_engage.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_incoming_disc.mp3",
+      "source": "assets/audio/vo_incoming_disc.mp3",
+      "runtime": "game-assets/audio/vo_incoming_disc.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_launch.mp3",
+      "source": "assets/audio/vo_launch.mp3",
+      "runtime": "game-assets/audio/vo_launch.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_one_line_one_survivor_hold_steady.mp3",
+      "source": "assets/audio/vo_one_line_one_survivor_hold_steady.mp3",
+      "runtime": "game-assets/audio/vo_one_line_one_survivor_hold_steady.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_riders_power_up_your_cycles.mp3",
+      "source": "assets/audio/vo_riders_power_up_your_cycles.mp3",
+      "runtime": "game-assets/audio/vo_riders_power_up_your_cycles.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_riders_to_the_line_engines_hot.mp3",
+      "source": "assets/audio/vo_riders_to_the_line_engines_hot.mp3",
+      "runtime": "game-assets/audio/vo_riders_to_the_line_engines_hot.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_take_them_down.mp3",
+      "source": "assets/audio/vo_take_them_down.mp3",
+      "runtime": "game-assets/audio/vo_take_them_down.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_grid_is_watching_stand_ready.mp3",
+      "source": "assets/audio/vo_the_grid_is_watching_stand_ready.mp3",
+      "runtime": "game-assets/audio/vo_the_grid_is_watching_stand_ready.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_street_is_giving_way_run.mp3",
+      "source": "assets/audio/vo_the_street_is_giving_way_run.mp3",
+      "runtime": "game-assets/audio/vo_the_street_is_giving_way_run.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_towerfall_1.mp3",
+      "source": "assets/audio/sfx_towerfall_1.mp3",
+      "runtime": "game-assets/audio/sfx_towerfall_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_trainhorn_1.mp3",
+      "source": "assets/audio/sfx_trainhorn_1.mp3",
+      "runtime": "game-assets/audio/sfx_trainhorn_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_trainhorn_2.mp3",
+      "source": "assets/audio/sfx_trainhorn_2.mp3",
+      "runtime": "game-assets/audio/sfx_trainhorn_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_trainpass_1.mp3",
+      "source": "assets/audio/sfx_trainpass_1.mp3",
+      "runtime": "game-assets/audio/sfx_trainpass_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_trainpass_2.mp3",
+      "source": "assets/audio/sfx_trainpass_2.mp3",
+      "runtime": "game-assets/audio/sfx_trainpass_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_zap_1.mp3",
+      "source": "assets/audio/sfx_zap_1.mp3",
+      "runtime": "game-assets/audio/sfx_zap_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_zap_2.mp3",
+      "source": "assets/audio/sfx_zap_2.mp3",
+      "runtime": "game-assets/audio/sfx_zap_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
+      "status": "ready"
     }
   ]
 }

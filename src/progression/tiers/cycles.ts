@@ -27,6 +27,7 @@ function combat(name: string, brief: string, enemies: EnemySpawn[], modifiers: s
     params = {...params,pillars:params.pillars || 3};
     brief = 'Shoot the orange pillars to open a route and refill boost. ' + brief;
   }
+  if (n >= 5 && (n - 1) % 6 === 4 && !['two-level', 'decks', 'pits'].some((m) => modifiers.includes(m))) { modifiers = [...modifiers, 'freight']; brief = 'A freight line crosses the arena. When the horn sounds, clear the rails: the train cuts every wall in its way. ' + brief; }
   return { id: n, mode: 'cycle-combat', name, brief, environment: env, enemies, modifiers, objective: modifiers.includes('survival') ? 'survival' : 'last-rider-standing', unlocks, params: { half: 70, speed: 24, pillars: 0, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 function race(name: string, brief: string, rivals: number, skill: number, modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {
@@ -49,6 +50,7 @@ function race(name: string, brief: string, rivals: number, skill: number, modifi
   if (n > 2 && (n / 2) % 3 !== 1 && !['timetrial', 'gauntlet'].includes(String(params.format)) && !modifiers.includes('interceptor')) { modifiers = [...modifiers, 'gunship']; brief = 'A gunship strafes the road: when lanes light up red, get into the dark one. ' + brief; }
   if ([4, 26, 48, 62, 88, 104].includes(n)) { modifiers = [...modifiers, 'breakaway']; brief = 'The road is falling away behind you. Keep your speed up or go down with it. ' + brief; }
   if ([8, 14, 20, 28, 38, 44, 58, 70, 78, 94, 110].includes(n)) { modifiers = [...modifiers, 'crumble']; brief = 'Slabs of road shake, then drop for good, so the lap gets narrower as you go. ' + brief; }
+  if (n >= 6 && (n / 2) % 5 === 3 && !modifiers.includes('town')) { modifiers = [...modifiers, 'crossing']; brief = 'Freight trains cross the road. Read the countdown: beat the train or let it pass. ' + brief; }
   const format = String(params.format ?? 'circuit');
   return { id: n, mode: 'cycle-race', name, brief, environment: env, enemies: [r('racer', rivals, skill)], modifiers, objective: format, unlocks, params: { format: 'circuit', laps: 2, radius: 190, wobble: 0.3, elevation: 0, width: 16, knots: 9, hazards: 0, pads: 3, passPlace: 3, stages: 1, seed: 1000 + n * 37, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }

@@ -26,10 +26,18 @@ Horizon. Each has its own sky, skyline and palette, and each Disc region ends in
 - **Racing**: jumps over breaks in the road, drop-out panels, freighters with a tail ramp, three tunnel linings and more
   bridge spans. Jumps are also cut into earlier circuits.
 - **Combat**: paired gates, a grid pulse that erases every wall, and hunting mines.
+- **Falling towers** (disc venue): hit a black tower behind the rivals with a disc and it drops across their deck. The one
+  on your side falls too, along a marked red strip with a countdown.
+- **Light staff moves**: strike combo, thrust through shields, spin out of a dodge, ground slam out of a jump, and a throw
+  that returns. **Storm coil** is a weapon drop whose lightning jumps between rivals.
+- **Collapsing streets** can be beaten: run for the blue line, or step back behind the gate and wait for the bridge.
+- **Freight trains**: a marked line across some arenas that cuts every light wall in its way, and level crossings on some
+  circuits with a live countdown. **Leap** is a power that jumps a light wall.
+- **Disc alarm** on cycles: rivals call a throw 0.85 s early, with a directional sound, haptics and a red overhead map.
 - **Machines**: Halberd and Solstice, built by `node scripts/build-machines.mjs`.
 
-The simulation for all of this lives in `src/games/discs/ordnance.ts`, `src/games/cycles/gridHazards.ts` and
-`src/games/cycles/obstacles.ts`. The desktop image has a final colour grade (`src/engine/engine.ts`). That pass must
+The simulation for all of this lives in `src/games/discs/ordnance.ts`, `src/games/discs/monoliths.ts`, `src/games/discs/melee.ts`,
+`src/games/cycles/gridHazards.ts`, `src/games/cycles/freight.ts` and `src/games/cycles/obstacles.ts`. The desktop image has a final colour grade (`src/engine/engine.ts`). That pass must
 not swap the composer's buffers; the comment there says why. VR skips the whole post chain.
 
 Settings, **Reset progress** (second in the list, also from the pause menu) starts Disc Arena, all Cycles, Combat or Racing again, or clears everything.

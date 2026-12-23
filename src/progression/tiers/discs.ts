@@ -41,7 +41,7 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
   if ([5, 10, 20, 25, 30, 36].includes(n)) modifiers.push('counterflow');
   if ([12, 19, 28, 35, 41].includes(n)) modifiers.push('rebound');
   // Introduce each counter alone before combining threats on the elite ladder.
-  if ([8,12,17,20,23,26,30,33,35,38,41,44,46,49,52,54,56,59,61,64,66,68,71,73,75,78,80,82,84].includes(n)) {
+  if ([8,12,17,20,23,26,33,35,38,41,44,46,49,52,54,56,59,61,64,66,68,71,73,75,78,80,82,84].includes(n)) {
     modifiers.push('siege');
     if (n >= 44) modifiers.push('salvo');
     if (n >= 61) modifiers.push('warden');
@@ -71,12 +71,13 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
   // and never the same one twice running.
   const open = !['roam', 'icehouse', 'skybridge', 'meridian', 'maze'].some(m => modifiers.includes(m));
   if (open) {
-    const next = (['express', 'storm', 'descent', 'topple', ''] as const)[venue++ % 5];
+    const next = (['express', 'storm', 'descent', 'topple', 'monoliths'] as const)[venue++ % 5];
     const kind = next === 'storm' && extra.boss ? 'descent' : next; // a boss is enough to fight without the wind
     if (kind) modifiers.push(kind);
     if (kind === 'express') brief = 'Two trains at full speed. Jump the low gantry when the horn sounds. ' + brief;
     if (kind === 'storm') brief = 'An airship convoy inside a storm. Crosswinds push you and bend every disc. ' + brief;
     if (kind === 'topple') brief = 'The tower is coming down with you on it. Jump each time it slams into the city. ' + brief;
+    if (kind === 'monoliths') brief = 'Black towers stand over both sides. Hit one with a disc to drop it on them. ' + brief;
     if (kind === 'descent') brief = 'The arena is a lift, and it is falling. ' + brief;
   }
   if (modifiers.includes('roam')) {
@@ -84,7 +85,7 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
     const duelist = e('duelist', 1, Math.min(.9, .3 + n * .008)), w = extra.waves;
     if (w?.length) extra = { ...extra, waves: w.map((g, i) => i === w.length - 1 ? [...g, duelist] : g) }; else enemies = [...enemies, duelist];
     brief = 'Take a light staff from the rack and fight up close. ' + brief;
-  } else if (n >= 3 && n % 4 !== 1) { modifiers.push('armory'); brief += ' Weapon drops land on your decks: javelin, trident or cleaver.'; }
+  } else if (n >= 3 && n % 4 !== 1) { modifiers.push('armory'); brief += ' Weapon drops land on your decks: javelin, storm coil, trident or cleaver.'; }
   // The original ladder ends in Null Sector. Elite events supply their own environment.
   return { id: n, mode: 'discs', name, brief, environment: ENV[Math.min(6, Math.floor((n - 1) / 5))], enemies, modifiers, objective: extra.boss ? 'defeat-boss' : 'eliminate-all-enemies', unlocks: [], params: { playerPlatforms: 1, enemyPlatforms: 1, heights: 'flat', maxAttackers: 1, discSpeed: 1, ...params }, scoreMul: 1 + (n - 1) * 0.08, ...extra };
 }
@@ -134,7 +135,7 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   tier('Elite Formation', 'Five specialists, each covering another\'s weakness. Rally is live: every parry and hit makes your throws faster and harder, up to 1.6×. Take a hit and it resets. A techno maze: solid pillars on both decks, and rivals take cover between throws. Flush them out with bank shots or move to a new angle.', [e('commander', 1, 0.85), e('guardian', 1, 0.82), e('striker', 1, 0.85), e('hunter', 1, 0.82), e('ricochet', 1, 0.85)], ['amp', 'crossfire', 'cover', 'rally', 'maze'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'vertical', maxAttackers: 3 }),
   tier('System Collapse', 'Rapid topology changes, collapsing platforms and surges together. Their discs now drag a cutting beam: crossing one costs you, so hop or dodge across it rather than walking through.', [e('striker', 2, 0.86), e('ricochet', 1, 0.86), e('disruptor', 1, 0.84)], ['rapid-shift', 'collapsing', 'energy-surge', 'cutter'], { playerPlatforms: 3, enemyPlatforms: 5, heights: 'steps', maxAttackers: 3 }),
   tier('Final Protocol', 'An elite gauntlet in three waves.', [e('striker', 2, 0.88), e('guardian', 1, 0.86)], ['crossfire', 'cover', 'rotating-shields'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'vertical', rotating: 1, maxAttackers: 3 }, { waves: [[e('hunter', 2, 0.88), e('ricochet', 1, 0.9), e('disruptor', 1, 0.86)], [e('commander', 1, 0.92), e('guardian', 1, 0.9), e('striker', 2, 0.9)]] }),
-  tier('Prime Kernel', 'The Prime encounter. Five phases.', [e('boss-prime', 1, 0.92)], ['cover'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'steps', maxAttackers: 3, shiftCapable: 1, collapseLater: 1 }, { boss: 'boss-prime', unlocks: ['arena:grand-colosseum', 'endless:discs', 'trail:prism'] }),
+  tier('Prime Kernel', 'The Prime encounter. Five phases.', [e('boss-prime', 1, 0.92)], ['cover'], { playerPlatforms: 3, enemyPlatforms: 6, heights: 'steps', maxAttackers: 3, shiftCapable: 1 }, { boss: 'boss-prime', unlocks: ['arena:grand-colosseum', 'endless:discs', 'trail:prism'] }),
 
   // ---------------------------------------------------------------- Null Sector: breakable decks and armed rivals
   tier('Fracture Point', 'The decks are brittle here. Every disc that lands on one chips it, and a deck that fails is gone for the rest of the fight. Shoot the floor out from under them before they do it to you. A shielded core hangs behind their line: six hits through the turning gap in its shield derez the whole rival side.', [e('sentinel', 2, 0.78), e('striker', 1, 0.8)], ['fragile-platforms', 'core'], { playerPlatforms: 3, enemyPlatforms: 4, heights: 'steps', maxAttackers: 2, platformHp: 5 }),

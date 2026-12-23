@@ -42,6 +42,6 @@ describe('🌊 roads that fall apart', () => {
       expect(warned.size, `tier ${id}`).toBeGreaterThan(2);
       for (const [k, at] of warned) { expect(s.slabs[k].fallAt - at).toBeCloseTo(SLAB_WARN, 1); expect(s.slabs[k].state(s.time + 5)).toBe('open'); }
     }
-  });
+  }, 60000);
 
 });

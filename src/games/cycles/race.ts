@@ -3,12 +3,14 @@ import { hitOnFoot, knock, stepWalk, throwRider, type FootInput } from './onFoot
 import { strafeHits, strafeOver, type Strafe } from './gunship';
 import { slalom, SlalomRun, type Apex } from './slalom';
 import { Shutter } from './shutter';
+import { CROSS, Crossing } from './freight';
 import { FluxField } from './flux';
 import { Rng, approach, clamp, lerp, wrapAngle } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import type { RaceStats } from '../../progression/scoring';
 import { CrumbleSlab, ROUT, Rout, SLAB_WARN } from './breakup';
 import { gapAt, lateral, nearestIdx, surfaceY, trackPoint, wrapIdx, type Track } from './track';
+import { DISC_TELL } from './discAlarm';
 import { Hauler, HAULER_LENGTH, PhasePanel } from './obstacles';
 
 export type RaceFormat = 'circuit' | 'sprint' | 'elimination' | 'timetrial' | 'pursuit' | 'gauntlet';
@@ -55,7 +57,7 @@ export interface Racer {
   /** Dropping out of the world: the speed of the fall while down in the void. */ sink?: number;
   /** Lateral speed imparted by a disc, in metres per second. */ discKick: number;
   /** Ramming: time left as a shoved rider, and the sideways shove still carrying it. */ shoveT: number; shx: number; shz: number; /** grace after being walled or rammed, so a rider is never chain-stalled */ graceT: number;
-  /** Disc tiers: seconds until this rider can throw again. */ discCd: number; /** seconds until another contact can register as a fresh impact */ bumpCd: number; /** passing: the side a rival committed to (-1/1, 0 none), and how long it has been held up */ passSide: number; stuckT: number;
+  /** Disc tiers: seconds until this rider can throw again. */ discCd: number; /** seconds until a called throw leaves the hand */ aimT?: number; /** seconds until another contact can register as a fresh impact */ bumpCd: number; /** passing: the side a rival committed to (-1/1, 0 none), and how long it has been held up */ passSide: number; stuckT: number;
   /** Taken down (derezzed on a wall or thrown off the road): seconds until this rider re-forms on the track. */ downT: number; /** Catch-up pacing: above 1 while a rival trails the player, a touch below while it leads. */ pace: number;
 }
 /** One piece of light wall laid behind a racer. It destroys rivals that ride into it and stuns the player. */
@@ -204,6 +206,7 @@ export class RaceSim {
     for (const g of t.gaps) this.pads.push({ i0: g.i0 - Math.round(m(42)), i1: g.i0 - Math.round(m(26)), d: 0, hw: Math.min(4.4, t.width * 0.32) });
   }
   /** The road breaking up behind the field ('breakaway'). */ rout: Rout | null = null;
+  /** Level crossings ('crossing'). */ readonly crossings: Crossing[] = [];
   /** Slabs of a 'crumble' course, which are also in `panels`. */ readonly slabs: CrumbleSlab[] = [];
   private stepBreakup(dt: number) {
     const t = this.track, P = this.player;
@@ -243,6 +246,14 @@ export class RaceSim {
         if (i < end) this.slabs.push(new CrumbleSlab(i, i + len, k % 2 ? 1 : -1, t.width / 2, k % 2 ? Math.min(1, laps - 1) : 0));
       }
       this.panels.push(...this.slabs);
+    }
+    if (mods.includes('crossing')) {
+      const reach = CROSS.reach + 7, room = (i: number) => { // open road, level, with nothing of the circuit under the line
+        if (busy(i) || t.features.some((f) => f.kind !== 'canyon' ? i > f.i0 - 8 && i < f.i1 + 8 : i > f.i0 - 20 && i < f.i1 + 20) || Math.abs(t.bank[i]) > 0.12 || this.panels.some((q) => i > q.i0 - 10 && i < q.i1 + 10)) return false;
+        for (let j = 0; j < t.n; j += 2) { let k = Math.abs(j - i); if (t.closed) k = Math.min(k, t.n - k); if (k * t.step < 34) continue; const dx = t.x[j] - t.x[i], dz = t.z[j] - t.z[i], along = dx * t.tx[i] + dz * t.tz[i], across = -dx * t.tz[i] + dz * t.tx[i]; if (Math.abs(along) < 8 + t.width / 2 && Math.abs(across) < reach + t.width / 2) return false; }
+        return true;
+      };
+      for (let k = 0; k < 2; k++) { const i0 = Math.round(t.n * (0.3 + 0.36 * k)), end = Math.min(t.n - 40, i0 + Math.round(t.n * 0.3)); let i = i0; while (i < end && !room(i)) i++; if (i < end) this.crossings.push(new Crossing(t, i, k * 3.7)); }
     }
     if (mods.includes('haulers')) {
       const count = 3 + Math.round(p * 2);
@@ -376,7 +387,7 @@ export class RaceSim {
     }
   }
 
-  private takedown(r: Racer, cause: 'wall' | 'rail' | 'rider' | 'void', by: number) {
+  private takedown(r: Racer, cause: 'wall' | 'rail' | 'rider' | 'void' | 'train', by: number) {
     // In an elimination event the timed cut is the elimination mechanic; a wall or a rail only costs a rider the
     // places it takes to re-form. Making takedowns final as well used to empty the field inside the first lap and
     // then cut whoever was left at the back, whatever they had done.
@@ -557,13 +568,14 @@ export class RaceSim {
       }
     }
     this.zones(r, dt);
+    if (this.crossings.length) { this.cross(r, prevIdx); if (r.downT > 0) return; }
     if (this.panels.length || this.haulers.length) { this.obstacles(r, prevIdx); if (r.downT > 0) return; }
     if (r.isPlayer && !r.finished) this.playerProgress(r, prevIdx);
     if (!r.finished && ((t.closed && r.lap >= this.cfg.laps) || (!t.closed && r.idx >= t.n - 4))) { r.finished = true; r.finishT = this.time; this.events.push({ type: 'finish', id: r.id, player: r.isPlayer, place: this.finishedCount() }); }
     if (this.lightwalls) this.stepWall(r, dt);
     if (r.isPlayer ? it.ability : r.intent.ability) { if (this.lightwalls) this.layWall(r); else this.pulse(r); }
     if (!r.isPlayer && r.intent.pulse) this.pulse(r);
-    if (this.discsOn) { r.discCd = Math.max(0, r.discCd - dt); if (r.isPlayer ? it.disc : r.intent.disc) this.throwDisc(r); }
+    if (this.discsOn) { r.discCd = Math.max(0, r.discCd - dt); if (r.isPlayer) { if (it.disc) this.throwDisc(r); } else if (r.aimT || r.intent.disc) this.rivalAim(r, dt); }
   }
 
   /**
@@ -590,6 +602,20 @@ export class RaceSim {
       this.events.push({ type: 'landing', id: r.id, player: r.isPlayer, clean, air: r.airT, x: r.x, y: r.y, z: r.z });
     }
     return false;
+  }
+
+  /** 🚆 Level crossings. Rivals brake for them; the player may try to beat the nose for a full reserve. */
+  private cross(r: Racer, prevIdx: number) {
+    const t = this.track;
+    for (const c of this.crossings) {
+      let k = c.idx - r.idx; if (t.closed) { if (k > t.n / 2) k -= t.n; else if (k < -t.n / 2) k += t.n; } const ahead = k * t.step;
+      if (!r.isPlayer && ahead > 5 && ahead < 40 && r.vaultTime <= 0) { const at = this.time + Math.max(0, ahead - 4) / Math.max(9, r.speed); if (c.blocked(at, 3) || (ahead < 14 && c.blocked(this.time, 3))) { r.vx *= 0.984; r.vz *= 0.984; r.speed *= 0.984; } }
+      const along = (r.x - c.x) * t.tx[c.idx] + (r.z - c.z) * t.tz[c.idx], d = (r.x - c.x) * c.ax + (r.z - c.z) * c.az; if (Math.abs(ahead) > 14 || r.vaultTime > 0 || r.air || r.finished) continue;
+      if (r.isPlayer && prevIdx < c.idx && r.idx >= c.idx) { const eta = c.eta(this.time); if (eta > 0 && eta < 0.75) { r.boost = 1; this.events.push({ type: 'trainBeat', x: r.x, y: r.y, z: r.z }); } }
+      if (Math.abs(along) > 2.5 || r.graceT > 0 || !c.covers(this.time, d)) continue;
+      if (r.isPlayer) { this.sectorClean = false; if (this.cfg.format === 'gauntlet') { r.integrity--; this.events.push({ type: 'integrity', left: r.integrity }); } }
+      this.takedown(r, 'train', 0); return;
+    }
   }
 
   /** Dropping panels and freighters. A freighter's tail ramp throws you over it; its flanks push you aside. */
@@ -619,6 +645,12 @@ export class RaceSim {
     const t = this.track; let best: Racer | null = null, bd = DISC_RANGE;
     for (const o of this.racers) { if (o === r || o.out || o.fallen || o.downT > 0 || (!r.isPlayer && !o.isPlayer)) continue; const ahead = (o.progress - r.progress) * t.step; if (ahead > 2 && ahead < bd) { bd = ahead; best = o; } }
     return best;
+  }
+  /** 📣 A rival calls its throw before it makes it, so the player hears it, sees it on the map, and has time to move. */
+  private rivalAim(r: Racer, dt: number) {
+    if (r.aimT) { r.aimT = Math.max(0, r.aimT - dt); if (r.fallen || r.downT > 0 || r.stun > 0.3) r.aimT = 0; else if (!r.aimT) this.throwDisc(r); return; }
+    if (r.fallen || r.discCd > 0 || r.finished || r.stun > 0.3 || r.downT > 0 || this.rivalDiscT > 0 || this.player.fallen || this.discTarget(r) !== this.player || this.flying.some((d) => d.target === this.player.id) || this.racers.some((o) => o.aimT)) return;
+    r.aimT = DISC_TELL; this.events.push({ type: 'discTell', id: r.id, x: r.x, y: r.y + 1, z: r.z });
   }
   throwDisc(r: Racer) {
     if (r.fallen || r.discCd > 0 || r.finished || r.stun > 0.3 || r.downT > 0) return; const tg = this.discTarget(r); if (!r.isPlayer && !tg) return;

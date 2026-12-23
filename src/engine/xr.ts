@@ -32,7 +32,7 @@ export class XRManager {
    */
   private cycleThrow = new CycleThrow();
   get discHeld() { return this.cycleThrow.held; }
-  discGesture = false;
+  discGesture = false; /** the throwing hand's trigger and grip, told apart */ trigger = false; grip = false;
   /** Disc tiers with a staff on your back: a tap of the menu button swaps weapons, as it throws a disc from a cycle. */ swapTap = false;
   private hv = new THREE.Vector3();
   /** Raw stick readings after calibration, for the in-headset input readout. */
@@ -174,6 +174,7 @@ export class XRManager {
     a.accel = Math.max(val(R, 0), val(L, 0), val(R, 1), val(L, 1)); a.brake = ly > 0.55 ? 1 : 0; this.dashAdjust = Math.abs(ry) > 0.35 && Math.abs(rx) < 0.4 ? -ry : 0;
     // the disc is held by closing the throwing hand (trigger or grip) and thrown by opening it
     const squeeze = Math.max(val(dom,0),val(dom,1));
+    this.trigger = val(dom, 0) > 0.55; this.grip = val(dom, 1) > 0.5;
     a.throwHeld = squeeze > (a.throwHeld ? .35 : .55); a.shieldHeld = val(off, 1) > 0.5 || val(off, 0) > 0.5;
     // Face buttons. Primary hand: lower button (A) = speed surge / jump, upper (B) = cockpit-or-chase view, dodge on foot.
     // Secondary hand: lower (X) = ability / jump, upper (Y) held = menu. Thumbstick clicks are deliberately unused: pressing one mid-run jolts

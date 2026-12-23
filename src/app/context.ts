@@ -22,6 +22,14 @@ export interface HudApi {
 export interface Ctx { engine: Engine; assets: Assets; audio: AudioEngine; input: Input; xr: XRManager; vfx: Vfx; store: SaveStore; hud: HudApi; settings: Settings }
 export interface SessionResult { won: boolean; score: number; lines: [string, number][]; stats: [string, string][]; time: number; headline: string; detail: string }
 
+/** 📣 Calls to the line and to start. Each is a recording named after its words; dealt so none repeats back to back. */
+const READY_LINES: Readonly<Record<GameMode, readonly string[]>> = {
+  discs: ['Ready.', 'Combatants, take your positions.', 'Discs armed. Show them no mercy.', 'The Grid is watching. Stand ready.'],
+  'cycle-combat': ['Ready.', 'Riders, power up your cycles.', 'One line. One survivor. Hold steady.', 'The Grid is watching. Stand ready.'],
+  'cycle-race': ['Ready.', 'Riders to the line. Engines hot.', 'Riders, power up your cycles.', 'The Grid is watching. Stand ready.'],
+};
+const GO_LINES = { discs: ['Fight!', 'Engage!', 'Take them down!'], cycles: ['Begin!', 'Launch!', 'Burn the line!'] } as const;
+const slugOf = (line: string) => line.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const EDGES = ['jump', 'dodge', 'recall', 'ability', 'disc', 'turnLeft', 'turnRight'] as const;
 /** Shared encounter lifecycle: intro → countdown → fixed-timestep play → outro. Simulation never depends on display refresh rate. */
 export abstract class BaseSession {
@@ -60,10 +68,11 @@ export abstract class BaseSession {
     if (this.kcSlowT > 0) { this.kcSlowT -= dt; const k = 1 - this.kcSlowT / this.kcSlowDur, e = Math.min(1, Math.max(0, (k - 0.5) / 0.5)); this.timeScale = this.kcSlowT <= 0 ? 1 : this.kcSlowMin + (1 - this.kcSlowMin) * e * e * (3 - 2 * e); }
     if (this.phase === 'intro') {
       const k = Math.min(1, this.t / this.introDur); this.intro(k, dt);
-      if (k >= 1 || (this.t > 0.5 && (a.confirm || a.jump))) { this.phase = 'countdown'; this.t = 0; this.lastCount = 4; this.intro(1, dt); this.onCountdown(); this.ctx.audio.vo('ready'); }
+      if (k >= 1 || (this.t > 0.5 && (a.confirm || a.jump))) { this.phase = 'countdown'; this.t = 0; this.lastCount = 4; this.intro(1, dt); this.onCountdown(); this.callUp(true); }
+      else if (this.t > this.introDur - 1.2) this.callUp(false);
     } else if (this.phase === 'countdown') {
       const n = 3 - Math.floor(this.t / 0.8);
-      if (n !== this.lastCount) { this.lastCount = n; if (n > 0) { this.ctx.hud.count(String(n)); this.ctx.audio.sfx('beep'); } else { this.ctx.hud.count('GO'); this.ctx.audio.sfx('go'); this.ctx.audio.vo(this.mode === 'discs' ? 'fight' : 'begin'); this.phase = 'play'; this.t = 0; this.onStart(); setTimeout(() => this.ctx.hud.count(null), 700); } }
+      if (n !== this.lastCount) { this.lastCount = n; if (n > 0) { this.ctx.hud.count(String(n)); this.ctx.audio.sfx('beep'); } else { this.ctx.hud.count('GO'); this.ctx.audio.sfx('go'); this.ctx.audio.sfx(this.mode === 'discs' ? 'startdiscs' : 'startcycles'); { const go = this.ctx.audio.deal('go:' + this.mode, GO_LINES[this.mode === 'discs' ? 'discs' : 'cycles']); this.ctx.audio.vo(slugOf(go), go); } this.phase = 'play'; this.t = 0; this.onStart(); setTimeout(() => this.ctx.hud.count(null), 700); } }
     } else if (this.phase === 'play') {
       this.acc += Math.min(dt, 0.1) * this.timeScale; let first = true;
       // in slow motion some frames run no step at all: a button pressed on one of them waits for the next
@@ -75,6 +84,11 @@ export abstract class BaseSession {
       if (this.t > this.outroDur) this.phase = 'done';
     }
     this.view(dt, this.phase === 'play' || this.phase === 'outro' ? this.acc / FIXED_DT : 1, a);
+  }
+  private lineCalled = false;
+  /** 📣 The announcer's call to the line, a different one each time. Skipping the intro leaves room for the short ones only. */
+  private callUp(late: boolean) {
+    if (this.lineCalled) return; this.lineCalled = true; const set = READY_LINES[this.mode].filter((l) => !late || l.length < 34), line = this.ctx.audio.deal('ready:' + this.mode, set); this.ctx.audio.vo(slugOf(line), line);
   }
   private held = new Set<(typeof EDGES)[number]>();
   protected onCountdown() {} protected onStart() {}

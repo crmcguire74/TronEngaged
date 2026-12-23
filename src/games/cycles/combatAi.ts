@@ -110,6 +110,7 @@ export function aiDrive(sim: CombatSim, c: Cycle, dt: number): CycleIntent {
   }
   if (c.power === 'shock' && pd < 22) intent.ability = true;
   if (c.power === 'purge' && tight) intent.ability = true;
+  if (c.power === 'leap' && ahead < 7 && left < 6 && right < 6) intent.ability = true;
   if (c.power === 'phase' && ahead < 3 && left < 3 && right < 3) intent.ability = true;
   return intent;
 }
