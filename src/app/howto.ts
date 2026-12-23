@@ -79,7 +79,8 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     controls.push(['Turn 90°', pick('A / D or ← →', 'Left stick or d-pad ◄ ►', 'Flick either stick ◄ ►')], ['Faster', pick('W', 'RT', 'Any trigger or grip')], ['Slower', pick('S', 'LT', `Pull the ${L.move.toLowerCase()} back`)],
       ['Super speed', pick('Shift', 'A', L.surge)], ['Use a collected power', pick('E', 'B', L.ability)], ['Cockpit / chase view', pick('C', 'RB', L.view)]);
     know.push(['Trapping', 'Cut across a rival so their only way forward is your wall.'], ['Boost reserve', 'Refills slowly, faster when you ride close alongside a wall.'], ['The map', 'Shows every wall and rider from above. Move or hide it under Settings.']);
-    if (has('shrink')) know.push(['Closing boundary', 'The arena shrinks. Keep space in the middle.']);
+    if (has('shrink')) know.push(['Closing boundary', 'The edge of the floor falls away, row by row. Keep space in the middle.']);
+    if (has('collapse')) know.push(['Floor pits', 'Tiles glow and shake, then drop. Riding into the hole counts as a crash.']);
     if (has('ion-lanes')) know.push(['Gold ion lanes', 'Ride along one (not across) for extra speed and a fast boost refill. Rivals get it too.']);
     if (has('discs')) { controls.push(['Throw a disc', pick('Q', 'Y', `Tap ${L.menu} or reach back with your ${L.throwHand} hand, grip and release`)]); know.push(['Discs', 'Your disc flies straight down your line and crashes the first rider it reaches. Walls stop discs, so a wall is also a shield. An alarm sounds when a rival disc is on your line: turn off it. Wall ride for 18 m without a break to cut three seconds off your disc cooldown.']); }
     if (has('ramps') || has('decks')) know.push(['Jump ramps', 'Ride up a ramp to fly over walls. Gold boost arrows before a ramp throw you faster and further. Your wall has a gap where you flew.']);
@@ -97,6 +98,8 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     if (f !== 'timetrial' && f !== 'gauntlet') know.push(['Light wall', 'Lays a wall behind you for two seconds. Anyone who rides into a light wall, you included, is derezzed and re-forms a few seconds later, behind the pack. The dash shows when yours is on, ready or charging.'], ['Ramming', 'Ride alongside a rival and steer into it. A firm lean, a side swipe or super speed shoves it across the road; shoved into a rail, it is derezzed. Rivals can ram you too, but need a harder hit.']);
     know.push(['Drift boost', 'Hold a drift through a corner to bank extra boost.'], ['Slipstream', 'Sit behind a rider to gain speed and boost.']);
     if (Number(tier.params.jumps ?? autoJumps(tier)) > 0) know.push(['Jumps', 'The road breaks at a gold kicker. Speed carries you across; the strip before it helps. Land straight for a boost refill. Fall short and you re-form behind the pack.']);
+    if (has('breakaway')) know.push(['Road collapse', 'The road breaks up behind the field. It hangs back while you keep your speed up, and catches you when you do not.']);
+    if (has('crumble')) know.push(['Crumbling slabs', 'Amber outlines mark half-road slabs that will fail. They shake first, then fall and stay gone. The other half holds.']);
     if (has('phase-road')) know.push(['Drop-out panels', 'Half the road flashes, then opens. The other half always holds.']);
     if (has('haulers')) know.push(['Freighters', 'Slow, wide and in your lane. Hit the gold tail ramp to fly over, or pass on the open side.']);
     if (has('storm')) know.push(['Storm cells', 'Cut your speed and visibility while you are inside one.']);

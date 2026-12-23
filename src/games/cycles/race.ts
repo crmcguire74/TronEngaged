@@ -7,6 +7,7 @@ import { FluxField } from './flux';
 import { Rng, approach, clamp, lerp, wrapAngle } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import type { RaceStats } from '../../progression/scoring';
+import { CrumbleSlab, ROUT, Rout, SLAB_WARN } from './breakup';
 import { gapAt, lateral, nearestIdx, surfaceY, trackPoint, wrapIdx, type Track } from './track';
 import { Hauler, HAULER_LENGTH, PhasePanel } from './obstacles';
 
@@ -51,6 +52,7 @@ export interface Racer {
   finished: boolean; finishT: number; out: boolean; integrity: number; slow: boolean; draft: boolean; intent: RaceIntent;
   /** Light-wall events: seconds of wall still to lay, cooldown, and where the last piece ended. */ wallT: number; wallCd: number; wx: number; wz: number;
   fallen?: FallenRider;
+  /** Dropping out of the world: the speed of the fall while down in the void. */ sink?: number;
   /** Lateral speed imparted by a disc, in metres per second. */ discKick: number;
   /** Ramming: time left as a shoved rider, and the sideways shove still carrying it. */ shoveT: number; shx: number; shz: number; /** grace after being walled or rammed, so a rider is never chain-stalled */ graceT: number;
   /** Disc tiers: seconds until this rider can throw again. */ discCd: number; /** seconds until another contact can register as a fresh impact */ bumpCd: number; /** passing: the side a rival committed to (-1/1, 0 none), and how long it has been held up */ passSide: number; stuckT: number;
@@ -180,6 +182,7 @@ export class RaceSim {
     }
     if (t.gaps.length) this.clearJumps();
     this.addObstacles();
+    if (cfg.modifiers.includes('breakaway') && !t.closed) this.rout = new Rout((t.n - 1) * t.step - 70);
     this.updateHazards(true);
     const laps = t.closed ? cfg.laps : 1, pv = VEHICLES[cfg.playerModel] ?? VEHICLES.azure;
     this.parTime = this.stats.parTime = (t.length * laps) / (pv.top * (cfg.format === 'timetrial' ? 0.56 : 0.7));
@@ -200,6 +203,26 @@ export class RaceSim {
     // a speed strip leads into every jump, so arriving slow is a choice
     for (const g of t.gaps) this.pads.push({ i0: g.i0 - Math.round(m(42)), i1: g.i0 - Math.round(m(26)), d: 0, hw: Math.min(4.4, t.width * 0.32) });
   }
+  /** The road breaking up behind the field ('breakaway'). */ rout: Rout | null = null;
+  /** Slabs of a 'crumble' course, which are also in `panels`. */ readonly slabs: CrumbleSlab[] = [];
+  private stepBreakup(dt: number) {
+    const t = this.track, P = this.player;
+    for (const s of this.slabs) {
+      if (s.fallAt < Infinity) continue;
+      let k = s.i0 - P.idx; if (t.closed && k < 0) k += t.n;
+      const lap = P.lap + (t.closed && s.i0 < P.idx ? 1 : 0), ahead = k * t.step;
+      // timed so it goes just before the player gets there: seen, never sprung
+      if (lap < s.lap || ahead < 24 || ahead > 18 + Math.max(P.speed, 18) * (SLAB_WARN + 0.75) || P.fallen || P.downT > 0 || P.finished) continue;
+      s.fallAt = this.time + SLAB_WARN; this.events.push({ type: 'slabWarn', index: this.slabs.indexOf(s), x: t.x[s.i0], y: t.y[s.i0], z: t.z[s.i0], at: s.fallAt });
+    }
+    const R = this.rout; if (!R) return;
+    if (R.step(dt, this.time, P.idx * t.step, P.veh.top, !!P.fallen || P.downT > 0 || P.graceT > 0 || P.finished, this.cfg.hazardMul < 1 ? 0.86 : 1)) this.events.push({ type: 'routStart' });
+    if (!R.live) return;
+    for (const r of this.racers) if (!r.out && !r.finished && r.downT <= 0 && r.graceT <= 0 && r.idx * t.step < R.at) {
+      if (r.isPlayer) this.sectorClean = false;
+      this.takedown(r, 'void', 0);
+    }
+  }
   private addObstacles() {
     const t = this.track, mods = this.cfg.modifiers, p = this.cfg.pressure ?? 0;
     const busy = (i: number) => t.gaps.some((g) => i > g.i0 - 50 && i < g.i1 + 34) || [...this.shutters, ...this.gates, ...this.hazards].some((o) => Math.abs(o.idx - i) < 14) || this.fieldIndices.some((f) => Math.abs(f - i) < 14);
@@ -210,6 +233,16 @@ export class RaceSim {
         while (i < end && (busy(i) || busy(i + 9))) i++;
         if (i < end) this.panels.push(new PhasePanel(i, i + Math.max(6, Math.round(15 / t.step)), k % 2 ? 1 : -1, t.width / 2, k * 0.37));
       }
+    }
+    if (mods.includes('crumble')) {
+      const count = 7 + Math.round(p * 3), laps = t.closed ? Math.max(1, this.cfg.laps) : 1, len = Math.max(7, Math.round(18 / t.step)), near = (f: number, i: number) => f > i - 9 && f < i + len + 5, used = (i: number) => t.gaps.some((g) => i + len > g.i0 - 40 && i < g.i1 + 30)
+        || [...this.shutters, ...this.gates, ...this.hazards].some((o) => near(o.idx, i)) || this.fieldIndices.some((f) => near(f, i)) || this.pads.some((q) => near(q.i0, i) || near(q.i1, i));
+      for (let k = 0; k < count; k++) {
+        let i = Math.round(t.n * (0.12 + 0.82 * k / count)); const end = Math.min(t.n - 34, i + Math.round(t.n * 0.62 / count));
+        while (i < end && used(i)) i++;
+        if (i < end) this.slabs.push(new CrumbleSlab(i, i + len, k % 2 ? 1 : -1, t.width / 2, k % 2 ? Math.min(1, laps - 1) : 0));
+      }
+      this.panels.push(...this.slabs);
     }
     if (mods.includes('haulers')) {
       const count = 3 + Math.round(p * 2);
@@ -236,6 +269,7 @@ export class RaceSim {
     this.updateHazards(); while (this.walls.length && this.walls[0].until < this.time) this.walls.shift();
     for (const g of this.gates) g.flash = Math.max(0, g.flash - dt);
     for (const r of this.racers) { r.bumpCd = Math.max(0, r.bumpCd - dt); if (r.out) continue; if (r.downT > 0) { this.reform(r, dt); continue; } if (r.fallen) { this.recoverRider(r,dt,r.isPlayer ? intent : undefined); continue; } if (!r.isPlayer) this.drive(r, dt); this.stepRacer(r, r.isPlayer ? intent : r.intent, dt); }
+    if (this.slabs.length || this.rout) this.stepBreakup(dt);
     if (this.jet) this.stepJet(dt); if (this.gunship) this.stepGunship(dt);
     for (const h of this.haulers) h.step(this.track, this.time, dt);
     if (this.discsOn) this.stepDiscs(dt);
@@ -264,7 +298,8 @@ export class RaceSim {
   private walkRider(r: Racer, dt: number, input?: FootInput) {
     const f = r.fallen!, w = f.walk!, t = this.track, lim = t.width / 2 - 0.6; r.px = r.x; r.py = r.y; r.pz = r.z; r.ph = r.h; r.stun = 0.5;
     const back = stepWalk(f, w, dt, input, { bike: r, place: (x, z) => {
-      const i = nearestIdx(t, x, z, w.idx), d = clamp(lateral(t, i, x, z), -lim, lim); if (gapAt(t, i)) return null; w.idx = i;
+      const i = nearestIdx(t, x, z, w.idx); let d = clamp(lateral(t, i, x, z), -lim, lim); if (gapAt(t, i)) return null; w.idx = i;
+      for (const q of this.slabs) if (d * q.side > 0.3 && q.holds(i, q.side) && q.state(this.time) === 'open') d = 0.3 * q.side;
       const over = lateral(t, i, x, z) - d; return { x: x + t.tz[i] * over, y: surfaceY(t, i, d), z: z - t.tx[i] * over };
     } });
     if (!back) return;
@@ -348,14 +383,18 @@ export class RaceSim {
     if (this.arches.length) this.runs[r.id-1].streak=0;
     if (this.freeFoot && r.isPlayer && !r.fallen && cause === 'wall' && !this.nearGap(r.idx)) { this.linkUntil = this.overdriveUntil = 0; this.unseat(r, cause, 11, (r.d > 0 ? -1 : 1) * 4); return; }
     if (r.isPlayer) this.linkUntil = this.overdriveUntil = 0;
-    r.air = false; r.vaultTime = 0; r.downT = r.isPlayer ? 3 : 2.4; r.vx = r.vz = 0; r.speed = 0; r.wallT = 0; r.discKick = 0; r.shoveT = 0; r.stun = 0; r.boosting = false; r.drifting = false; if (by === this.player.id) this.stats.takedowns = (this.stats.takedowns ?? 0) + 1;
+    r.sink = cause === 'void' ? 1 : undefined;
+    r.air = false; r.vaultTime = 0; r.downT = r.isPlayer ? cause === 'void' ? 2.6 : 3 : 2.4; r.vx = r.vz = 0; r.speed = 0; r.wallT = 0; r.discKick = 0; r.shoveT = 0; r.stun = 0; r.boosting = false; r.drifting = false; if (by === this.player.id) this.stats.takedowns = (this.stats.takedowns ?? 0) + 1;
     const hit=r.fallen ?? r;
     r.fallen=undefined;
     this.events.push({ type: 'takedown', id: r.id, x: hit.x, y: hit.y, z: hit.z, by, cause });
   }
   private reform(r: Racer, dt: number) {
-    r.px = r.x; r.py = r.y; r.pz = r.z; r.ph = r.h; r.downT -= dt; if (r.downT > 0) return;
-    const t = this.track, gap = t.gaps.find((g) => r.idx > g.i0 - 14 && r.idx < g.i1 + 4);
+    r.px = r.x; r.py = r.y; r.pz = r.z; r.ph = r.h; r.downT -= dt;
+    if (r.downT > 0) { if (r.sink) { r.sink = Math.min(16, r.sink + 11 * dt); r.y -= r.sink * dt; r.x += Math.sin(r.h) * 9 * dt; r.z += Math.cos(r.h) * 9 * dt; } return; }
+    r.sink = undefined; if (this.rout) { r.idx = this.rout.safeIdx(this.track, r.idx, r.isPlayer ? ROUT.reform : 24); r.progress = r.lap * this.track.n + r.idx; }
+    const t = this.track; if (this.rout && r.isPlayer) while (r.cp < this.checkpoints.length - 1 && this.checkpoints[r.cp] <= r.idx) { r.cp++; this.stats.sections++; }
+    const gap = t.gaps.find((g) => r.idx > g.i0 - 14 && r.idx < g.i1 + 4);
     if (gap) { r.idx = gap.i1 + 5; r.progress = r.lap * t.n + r.idx; } // the far deck: a missed jump costs time, never a loop of misses
     trackPoint(t, r.idx, 0, pt); r.x = r.px = pt.x; r.y = r.py = pt.y; r.z = r.pz = pt.z; r.d = 0; r.h = r.ph = Math.atan2(t.tx[r.idx], t.tz[r.idx]);
     const v = r.veh.top * (r.isPlayer ? 0.6 : 0.85); r.vx = Math.sin(r.h) * v; r.vz = Math.cos(r.h) * v; r.speed = v; r.graceT = 3; r.downT = 0; r.wallCd = Math.max(r.wallCd, 4);

@@ -23,6 +23,7 @@ import { angleLerp, clamp, damp, lerp, smooth } from '../../engine/math';
 import { buildCombatConfig, combatRivalModels } from '../../progression/build';
 import { cycleFinalScore } from '../../progression/scoring';
 import { DIFFICULTIES, type DifficultyId, type TierDefinition } from '../../progression/types';
+import { GridBreak, floorBreak } from './gridBreakView';
 import { CombatSim, RELAY_RADIUS, DECK_H, DIRS, airHeight, type Cycle, type CycleIntent } from './combat';
 import { CYCLE_INTRO, introCamera, StartSequence, CYCLE_COLORS, CycleView, EYE, SpeedLines, WallTrail, css, cycleAssets, playerTrail } from './view';
 
@@ -33,6 +34,7 @@ const POWER_COLOR: Record<string, number> = { phase: 0xb57bff, purge: 0xffffff, 
 
 /** Cycle Combat: classic 90° hardlight-wall duels. Presentation over the shared CombatSim. */
 export class CombatSession extends BaseSession {
+  private gridBreak?: GridBreak;
   private onFootDeath=false; private foot!: FootView; private guns?: GunshipView;
   private mineCoached = false;
   private nextTaunt=3;
@@ -60,9 +62,12 @@ export class CombatSession extends BaseSession {
     const city = district(H*1.8,th,tier.id,ctx.xr.presenting || ctx.settings.quality==='low');
     W.add(city,arenaFins(H,th.accent));
     this.timed.push(city.material);
+    // tiers whose floor closes in or opens up get one that really comes apart, over a well
+    const cut = tier.modifiers.some((m) => m === 'shrink' || m === 'collapse') ? floorBreak(H) : undefined;
+    if (cut) { this.gridBreak = new GridBreak(sim, th, cut); W.add(this.gridBreak.mesh, this.gridBreak.well); this.timed.push(...this.gridBreak.timed); }
     // the floor outside the arena is dropped and dimmed so the play space reads as a bounded deck
-    const outer = gridFloor(3000, th, 12, { fade: 700, glow: 0.1 }); outer.position.y = -5; W.add(outer); this.timed.push(outer.material as THREE.ShaderMaterial);
-    this.floor = gridFloor(H * 2, th, 8, { sky, fade: H * 3, glow: .32, offset: 4 }); W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
+    const outer = gridFloor(3000, th, 12, { fade: 700, glow: 0.1, hole: cut ? new THREE.Vector3(0, 0, H * 1.45) : undefined }); outer.position.y = -5; W.add(outer); this.timed.push(outer.material as THREE.ShaderMaterial);
+    this.floor = gridFloor(H * 2, th, 8, { cut, sky, fade: H * 3, glow: .32, offset: 4 }); W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
     // boundary: a tall lattice barrier that is unmistakable with or without bloom
     for (let i = 0; i < 4; i++) { const m = boundaryWall(th.accent, H * 2, 4); this.timed.push(m); const w = new THREE.Mesh(new THREE.PlaneGeometry(1, 4), m); w.rotation.y = i >= 2 ? Math.PI / 2 : 0; W.add(w); this.walls.push(w); }
     // the grid sits in a stadium: grandstand modules along each side, a pylon at each corner (scripts/blender/build_arena_kit.py)
@@ -172,7 +177,10 @@ export class CombatSession extends BaseSession {
 
   private addObstacle(i: number) {
     const o = this.sim.obstacles[i]; let obj: THREE.Object3D;
-    if (o.kind === 'pit') { const g = new THREE.Group(); const m = new THREE.Mesh(new THREE.PlaneGeometry(o.hx * 2, o.hz * 2), new THREE.MeshBasicMaterial({ color: 0x1a0306 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.04; const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(o.hx * 2, 0.5, o.hz * 2)), new THREE.LineBasicMaterial({ color: new THREE.Color(0xff3b4e).multiplyScalar(2) })); e.position.y = 0.25; const x1 = new THREE.Mesh(new THREE.PlaneGeometry(Math.hypot(o.hx, o.hz) * 2, 0.5), new THREE.MeshBasicMaterial({ color: 0xff3b4e })); x1.rotation.set(-Math.PI / 2, 0, Math.atan2(o.hz, o.hx)); x1.position.y = 0.06; const x2 = x1.clone(); x2.rotation.z = -x1.rotation.z; g.add(m, e, x1, x2); obj = g; obj.position.set(o.x, 0, o.z); }
+    if (o.kind === 'pit') { // the tiles do the work: this is the burning lip round the hole
+      const g = new THREE.Group(), hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff5a1e).multiplyScalar(1.8) });
+      for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.BoxGeometry(o.hx * 2 + 0.3, 0.12, 0.18), hot), b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, o.hz * 2 + 0.3), hot); a.position.set(0, 0.05, s * o.hz); b.position.set(s * o.hx, 0.05, 0); g.add(a, b); }
+      obj = mergeStatic(g); obj.position.set(o.x, 0, o.z); }
     else { obj = o.breakable ? breachPylon(o.hx,o.hz) : edgeBlock(o.hx * 2, 6, o.hz * 2, this.th.accent2); obj.position.set(o.x, 3, o.z); obj.traverse((m: any) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); }
     this.world.add(obj); this.obs[i] = obj;
   }
@@ -289,7 +297,7 @@ export class CombatSession extends BaseSession {
       case 'pickupSpawn': { const g = new THREE.Group(), cc = POWER_COLOR[e.kind]; const geo = e.kind === 'phase' ? new THREE.OctahedronGeometry(1.1) : e.kind === 'purge' ? new THREE.TorusGeometry(0.9, 0.22, 8, 24) : e.kind === 'shock' ? new THREE.TetrahedronGeometry(1.2) : new THREE.ConeGeometry(0.8, 1.8, 4); const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(cc).multiplyScalar(1.6), wireframe: e.kind === 'phase' })); m.position.y = 1.6; const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 14, 6, 1, true), new THREE.MeshBasicMaterial({ color: cc, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })); beam.position.y = 7; g.add(m, beam); g.position.set(e.x, 0, e.z); this.world.add(g); this.pick.set(e.pid, g); break; }
       case 'pickup': { const g = this.pick.get(e.pid); if (g) { this.world.remove(g); this.pick.delete(e.pid); } audio.sfx('pickup', mine ? undefined : e); vfx.ring(e.x, 0.3, e.z, POWER_COLOR[e.kind], 0.4, 4, 0.4); if (mine) hud.toast(e.kind === 'boost' ? 'BOOST REFILLED' : `${String(e.kind).toUpperCase()} READY — PRESS ABILITY`, 'good'); break; }
       case 'power': audio.sfx('power', mine ? undefined : e); vfx.ring(e.x, 0.4, e.z, POWER_COLOR[e.kind], 0.5, e.kind === 'shock' ? 45 : 6, 0.7); if (e.kind === 'shock' && !mine && this.sim.player.shockT > 0) hud.toast('SHOCKED — SPEED CUT', 'danger'); break;
-      case 'shrinkWarn': this.shrinking = true; audio.sfx('warn'); audio.say('Boundary collapsing.'); hud.flash('warn'); break;
+      case 'shrinkWarn': this.shrinking = true; audio.sfx('warn'); audio.say('Boundary collapsing.'); hud.toast('THE EDGE IS FALLING AWAY · STAY IN THE MIDDLE', 'warn'); hud.flash('warn'); break;
       case 'obstacleWarn': this.addObstacle(e.index); audio.sfx('warn', this.sim.obstacles[e.index]); break;
       case 'obstacleUp': audio.sfx('platformUp', this.sim.obstacles[e.index]); break;
       case 'obstacleDown': audio.sfx('platformDown', this.sim.obstacles[e.index]); break;
@@ -310,6 +318,10 @@ export class CombatSession extends BaseSession {
     this.ctx.xr.discGesture = sim.discsOn && this.phase === 'play';
     this.drawShutters(sim.time);
     this.hazardView.update(t, dt, alpha);
+    if (this.gridBreak && this.gridBreak.update() !== null && this.phase === 'play') {
+      audio.sfx('platformDown'); const E = sim.half, d = E - Math.max(Math.abs(P.x), Math.abs(P.z)); if (d < 22) { engine.addShake(0.12); xr.pulse('both', 0.25, 70); }
+      if (!engine.reducedMotion) for (let i = 0; i < 6; i++) { const u = (Math.random() * 2 - 1) * E, s = i % 2 ? E : -E; vfx.sparks(i % 3 ? u : s, 0.2, i % 3 ? s : u, 0xff7a20, 8, 8, 0.7); }
+    }
     for (const m of this.timed) m.uniforms.uTime.value = t; this.ambient.update(t, this.phase === 'play' ? clamp(0.4 + this.sim.aliveRivals() * 0.1 + (this.sim.player.boosting ? 0.3 : 0), 0, 1) : 0.2);
     const pu = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; if (pu.w > 0.01) { pu.z += dt * 60; pu.w *= Math.exp(-1.6 * dt); }
     this.crowd?.update(dt, t); this.patrol.update(dt); vfx.update(dt);

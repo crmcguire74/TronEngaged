@@ -146,6 +146,11 @@ In VR:
   rail is thrown off it.
 - **Thrown off the cycle** you land on foot, in first or third person, and run back to it: look around, sprint, and roll
   over bikes (`src/games/cycles/onFoot.ts`). Combat allows 3 / 2 / 1 such crashes by difficulty before one is final.
+- **Things fall apart** (`breakup.ts`, `breakupView.ts`, `gridBreakView.ts`). Sprint races (`breakaway`: 4, 26, 48, 62, 88,
+  104) lose the road behind the field: it hangs back while you keep your speed and catches you when you do not. `crumble`
+  circuits (8, 14, 20, 28, 38, 44, 58, 70, 78, 94, 110) have amber-outlined half-road slabs that shake, drop and stay gone.
+  Arenas with `shrink` or `collapse` lose real floor tiles into a well, at the edge and in pits. Missing the road is a fall you
+  see. Each effect is one draw, moved in the vertex shader.
 - A **gunship** strafes many race and combat tiers (`gunship.ts`, from race tier 4 and combat tier 3). It marks the lanes
   first; one race lane is always clean, and in combat the burnt strip erases light walls.
 - From tier 32 an **air interceptor** shadows whoever is leading and drops a hardlight barrier across part of the lane

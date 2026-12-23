@@ -28,6 +28,8 @@ import { raceFinalScore } from '../../progression/scoring';
 import { DIFFICULTIES, type DifficultyId, type TierDefinition } from '../../progression/types';
 import { RaceSim, WALL_COOLDOWN, WALL_LAY, type RaceIntent } from './race';
 import { inFeature, wrapIdx, type Track } from './track';
+import { CrumbleSlab } from './breakup';
+import { BREAK_VERT, BreakRoad, slabMarks } from './breakupView';
 import { buildScenery } from './scenery';
 import { mergeStatic } from '../../engine/merge';
 import { CYCLE_INTRO, introCamera, StartSequence, CYCLE_COLORS, CycleView, EYE, SpeedLines, css, cycleAssets, playerTrail } from './view';
@@ -35,10 +37,10 @@ import { CYCLE_INTRO, introCamera, StartSequence, CYCLE_COLORS, CycleView, EYE, 
 const GATE = 0xffc23a;
 const FORMAT_LABEL: Record<string, string> = { circuit: 'CIRCUIT', sprint: 'SPRINT', elimination: 'ELIMINATION', timetrial: 'TIME TRIAL', pursuit: 'PURSUIT', gauntlet: 'GAUNTLET' };
 
-function ribbonGeo(t: Track, d0: number, d1: number, y0: number, y1: number, i0 = 0, i1 = t.n) {
+function ribbonGeo(t: Track, d0: number, d1: number, y0: number, y1: number, i0 = 0, i1 = t.n, cut: readonly { i0: number; i1: number }[] = []) {
   const n = i1 - i0 + (t.closed && i1 === t.n ? 1 : 0), pos = new Float32Array(n * 6), uv = new Float32Array(n * 4), idx: number[] = [];
   // the surface carries the corner's cross-slope, so the road the rider sees is the one the rider is standing on
-  for (let k = 0; k < n; k++) { const i = wrapIdx(t, i0 + k), nx = -t.tz[i], nz = t.tx[i], b = t.bank[i], o = k * 6; pos[o] = t.x[i] + nx * d0; pos[o + 1] = t.y[i] + y0 + b * d0; pos[o + 2] = t.z[i] + nz * d0; pos[o + 3] = t.x[i] + nx * d1; pos[o + 4] = t.y[i] + y1 + b * d1; pos[o + 5] = t.z[i] + nz * d1; uv[k * 4] = 0; uv[k * 4 + 1] = (i0 + k) * t.step; uv[k * 4 + 2] = 1; uv[k * 4 + 3] = (i0 + k) * t.step; if (k < n - 1 && !t.gaps.some((q) => i >= q.i0 && i < q.i1)) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+  for (let k = 0; k < n; k++) { const i = wrapIdx(t, i0 + k), nx = -t.tz[i], nz = t.tx[i], b = t.bank[i], o = k * 6; pos[o] = t.x[i] + nx * d0; pos[o + 1] = t.y[i] + y0 + b * d0; pos[o + 2] = t.z[i] + nz * d0; pos[o + 3] = t.x[i] + nx * d1; pos[o + 4] = t.y[i] + y1 + b * d1; pos[o + 5] = t.z[i] + nz * d1; uv[k * 4] = 0; uv[k * 4 + 1] = (i0 + k) * t.step; uv[k * 4 + 2] = 1; uv[k * 4 + 3] = (i0 + k) * t.step; if (k < n - 1 && !t.gaps.some((q) => i >= q.i0 && i < q.i1) && !cut.some((q) => i >= q.i0 && i < q.i1)) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 
@@ -58,12 +60,13 @@ function accentTintJet(root: THREE.Object3D, color: number) {
 }
 
 export class RaceSession extends BaseSession {
+  private breakRoad?: BreakRoad; private roadNow = { value: 0 }; private eaten: THREE.BufferGeometry[] = []; private rumbleAt = 0;
   private onFootDeath=false; private foot!: FootView; private guns?: GunshipView;
   private nextTaunt=3;
   private tauntIndex=0;
   readonly mode = 'cycle-race' as const; sim: RaceSim; private th: Theme; private intent: RaceIntent = { steer: 0, accel: 0, brake: 0, boost: false, ability: false };
   private cv: CycleView[] = []; private tails: Ribbon[] = []; private colors: number[] = []; private drawHazards: () => void; private drawPanels: (time: number) => void; private drawHaulers: (time: number) => void; private cameraSpeed = 0; private eyeFloor?: number; private timed: THREE.ShaderMaterial[] = []; private lines: SpeedLines; private fog: THREE.FogExp2;
-  private patrol!: Patrol; private drones!: Drones; private carrier!: Carrier; private look = new THREE.Vector3(); private reformFade = false; private camYaw = 0; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private recentred = false; private radarPts: number[] = []; private ext = { cx: 0, cz: 0, r: 1 }; private storm = false; private padT = 0; private format: string; private yawPrev = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private wallMesh: THREE.InstancedMesh | null = null; private m4 = new THREE.Matrix4(); private q4 = new THREE.Quaternion(); private s4 = new THREE.Vector3(); private col4 = new THREE.Color(); private walled = false; private surgeT = 0; private boostPrev = false; private seatDirty = false; private early: boolean; private moved = false; private kills = 0; private seen = { jump: 0, panel: 0, hauler: 0, hazard: 0, pad: 0, slow: 0, gate: 0 }; private gv: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []; private jet: THREE.Object3D | null = null; private flight?: InterceptorFlight; private jetTrail: Ribbon | null = null; private inTunnel = false; private noteT = 0; private note = ''; /** per-rider damped nose attitude, so rolling ground never judders the frame */ private pitchS: number[] = []; /** start lamps on the gantry: red through the countdown, green on GO */ private lamps: THREE.MeshBasicMaterial | null = null;
+  private patrol!: Patrol; private drones!: Drones; private carrier!: Carrier; private look = new THREE.Vector3(); private reformFade = false; private camYaw = 0; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private recentred = false; private radarPts: number[] = []; private ext = { cx: 0, cz: 0, r: 1 }; private storm = false; private padT = 0; private format: string; private yawPrev = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private wallMesh: THREE.InstancedMesh | null = null; private m4 = new THREE.Matrix4(); private q4 = new THREE.Quaternion(); private s4 = new THREE.Vector3(); private col4 = new THREE.Color(); private walled = false; private surgeT = 0; private boostPrev = false; private seatDirty = false; private early: boolean; private moved = false; private kills = 0; private seen = { slab: 0, jump: 0, panel: 0, hauler: 0, hazard: 0, pad: 0, slow: 0, gate: 0 }; private gv: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []; private jet: THREE.Object3D | null = null; private flight?: InterceptorFlight; private jetTrail: Ribbon | null = null; private inTunnel = false; private noteT = 0; private note = ''; /** per-rider damped nose attitude, so rolling ground never judders the frame */ private pitchS: number[] = []; /** start lamps on the gantry: red through the countdown, green on GO */ private lamps: THREE.MeshBasicMaterial | null = null;
 
   static assets(tier: TierDefinition, cycle: string): string[] { return [...(tier.modifiers.includes('gunship') ? ['gunship'] : []), ...cycleAssets([cycle, ...raceRivalModels(tier, cycle), 'azure'], 'azure'), ...(['metropolis', 'neon-circuit'].includes(tier.environment) ? ['city'] : []), ...(tier.modifiers.includes('interceptor') ? ['jet'] : []), 'craft', 'drone', 'gantry', tier.environment === 'outlands' ? 'hauler' : 'recognizer']; }
 
@@ -101,9 +104,13 @@ export class RaceSession extends BaseSession {
     const ground = gridFloor(6000, th, 10, { sky, fade: 1400, glow: 0.5 }); ground.position.set(cx, groundY, cz); W.add(ground); this.timed.push(ground.material as THREE.ShaderMaterial);
     // road ribbon: real geometry matching the simulated width exactly
     const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
-    const road = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: skyUniforms.uPano.value ? { REFLECT_CITY: 1 } : {}, uniforms: { ...skyUniforms, uLine: { value: new THREE.Color(th.accent) }, uAcc: { value: new THREE.Color(th.accent2) }, uTime: { value: 0 }, uW: { value: t.width } },
-      vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    const cracks = sim.rout || sim.slabs.length ? (this.breakRoad = new BreakRoad(t, sim)) : null;
+    const road = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { ...(skyUniforms.uPano.value ? { REFLECT_CITY: 1 } : {}), ...(cracks ? { CRACKS: 1 } : {}) }, uniforms: { ...skyUniforms, uNow: { value: 0 }, uLine: { value: new THREE.Color(th.accent) }, uAcc: { value: new THREE.Color(th.accent2) }, uTime: { value: 0 }, uW: { value: t.width } },
+      vertexShader: cracks ? BREAK_VERT : 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `${CITY_REFLECTION}
+      #ifdef CRACKS
+      varying float vHot;
+      #endif
       uniform vec3 uLine, uAcc; uniform float uTime, uW; varying vec2 vUv; varying vec3 vW;
         void main(){ float x = (vUv.x - 0.5) * uW, v = vUv.y; float aw = fwidth(x) * 1.5;
           float edge = smoothstep(uW * 0.5 - 0.55, uW * 0.5 - 0.25, abs(x)); float lane = 1.0 - smoothstep(0.06, 0.06 + aw, abs(abs(x) - uW * 0.25));
@@ -131,14 +138,21 @@ export class RaceSession extends BaseSession {
           vec3 rf = vec3(reflected.x + 0.004 * sin(vW.z * 3.1 + uTime) * wet, abs(reflected.y), reflected.z); float graze = 1.0 - abs(dot(vd, n));
           col += reflection(rf) * (0.07 + 0.16 * graze + wet * (0.1 + 0.34 * graze * graze)) * fade;
           #endif
+          #ifdef CRACKS
+          // a failing piece heats along its seams, and stays lit as it falls away
+          if (vHot > 0.) { vec2 g = vec2(vUv.x * 4., v / ${t.step.toFixed(4)}); vec2 e = abs(fract(g) - .5); float seamHot = smoothstep(.36, .5, max(e.x, e.y));
+            col = mix(col, vec3(.05, .012, .004), vHot * .5) + vec3(1.9, .42, .05) * vHot * (seamHot * 1.5 + .12); }
+          #endif
           gl_FragColor = vec4(col, 1.0); ${TONE} }` });
-    W.add(new THREE.Mesh(ribbonGeo(t, -hw, hw, 0, 0), road)); this.timed.push(road);
-    const under = new THREE.Mesh(ribbonGeo(t, -hw - 0.6, hw + 0.6, -0.35, -0.35), new THREE.MeshStandardMaterial({ color: 0x06080d, roughness: 0.4, metalness: 0.8, side: THREE.DoubleSide })); W.add(under);
+    const surface = new THREE.Mesh(cracks ? cracks.geo : ribbonGeo(t, -hw, hw, 0, 0), road); this.roadNow = road.uniforms.uNow; W.add(surface); this.timed.push(road); if (sim.rout) surface.frustumCulled = false;
+    const marks = slabMarks(t, sim); if (marks) { W.add(marks.mesh); this.timed.push(marks.mat); }
+    const under = new THREE.Mesh(ribbonGeo(t, -hw - 0.6, hw + 0.6, -0.35, -0.35, 0, t.n, sim.slabs), new THREE.MeshStandardMaterial({ color: 0x06080d, roughness: 0.4, metalness: 0.8, side: THREE.DoubleSide })); W.add(under);
     const rails = new THREE.Group(), railLight = hardlight(th.accent, .16, .5, .05);
     this.timed.push(railLight);
     const railTop = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent).multiplyScalar(1.15), side: THREE.DoubleSide });
-    for (const s of [-1, 1]) { const rail = new THREE.Mesh(ribbonGeo(t, s * hw, s * hw, 0, 0.8), railLight); rails.add(rail, new THREE.Mesh(ribbonGeo(t, s * hw - 0.05, s * hw + 0.05, 0.8, 0.8), railTop)); }
-    W.add(mergeStatic(rails));
+    for (const s of [-1, 1]) { const cut = sim.slabs.filter((q) => q.side === s), rail = new THREE.Mesh(ribbonGeo(t, s * hw, s * hw, 0, 0.8, 0, t.n, cut), railLight); rails.add(rail, new THREE.Mesh(ribbonGeo(t, s * hw - 0.05, s * hw + 0.05, 0.8, 0.8, 0, t.n, cut), railTop)); }
+    // where the road goes, its rails and underside go with it: they are drawn from the break onward
+    if (sim.rout) { this.eaten = [under, ...rails.children].map((m) => (m as THREE.Mesh).geometry); W.add(rails); } else W.add(mergeStatic(rails));
     // trackside world: tunnels, bridge spans, city canyons, light posts and supports, all driven by the track's own
     // feature list so every circuit is laid out differently (see track.ts placeFeatures)
     const scen = buildScenery(t, th, { groundY, seed: cfg.seed, quality: ctx.settings.quality });
@@ -184,7 +198,7 @@ export class RaceSession extends BaseSession {
       g.rotation.y = Math.atan2(t.tx[i], t.tz[i]);
       W.add(g); this.gv.push(g);
     }
-    this.drawHazards = hazardView(t, sim.hazards, W); this.drawPanels = panelView(t, sim.panels, W, th.accent); this.drawHaulers = haulerView(t, sim.haulers, W, th.accent);
+    this.drawHazards = hazardView(t, sim.hazards, W); this.drawPanels = panelView(t, sim.panels.filter((p) => !(p instanceof CrumbleSlab)), W, th.accent); this.drawHaulers = haulerView(t, sim.haulers, W, th.accent);
     const jumps = jumpView(t, th.accent, GATE); W.add(jumps.group); this.timed.push(...jumps.timed);
     for (const s of sim.slows) { const mid = wrapIdx(t, Math.round((s.i0 + s.i1) / 2)), len = (s.i1 - s.i0) * t.step; const box = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshBasicMaterial({ color: 0x8a5cff, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); box.scale.set(len * 0.55, 12, len * 0.55); box.position.set(t.x[mid], t.y[mid] + 3, t.z[mid]); W.add(box); }
     if (ctx.assets.has('city') && ['metropolis', 'neon-circuit'].includes(tier.environment) && t.closed) { const c = ctx.assets.instance('city').root; let rmin = 1e9; for (let i = 0; i < t.n; i++) rmin = Math.min(rmin, Math.hypot(t.x[i] - cx, t.z[i] - cz)); const box = new THREE.Box3().setFromObject(c), half = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 || 50, k = Math.max(0, rmin - hw - 16) / half; c.visible = k * half > 40; c.scale.setScalar(k); c.position.set(cx - ((box.min.x + box.max.x) / 2) * k, groundY + 8.4 * k, cz - ((box.min.z + box.max.z) / 2) * k); c.traverse((o: any) => { if (o.isMesh) o.castShadow = false; }); W.add(c); }
@@ -357,6 +371,8 @@ export class RaceSession extends BaseSession {
         if (mineKill) { this.kills++; hud.banner('TAKEDOWN', e.cause==='rider' ? 'You intercepted a dismounted rival' : e.cause === 'wall' ? 'A rival derezzed on your light wall' : 'A rival was thrown off the road', 1700); hud.toast('TAKEDOWN  +220', 'score'); audio.say('Trap confirmed.'); audio.cheer(1.2); xr.pulse('both', 0.9, 160); input.rumble(0.8, 0.8, 200); }
         break;
       }
+      case 'slabWarn': audio.sfx('warn', e); if (Math.hypot(e.x - this.sim.player.x, e.z - this.sim.player.z) < 160) xr.pulse('both', 0.25, 60); break;
+      case 'routStart': hud.banner('THE ROAD IS GOING', 'Do not slow down', 2000); audio.sfx('warn'); audio.sfx('explosion'); audio.say('Structural collapse.'); engine.addShake(0.35); xr.pulse('both', 0.7, 300); break;
       case 'remount': {
         const tail=this.tails[e.id-1];
         tail.reset(e.x,e.y+.45,e.z);
@@ -365,7 +381,7 @@ export class RaceSession extends BaseSession {
         if (mine) hud.toast('BACK ON THE GRID','good');
         break;
       }
-      case 'reform': { if (mine) { this.onFootDeath=false; this.cv[e.id-1].restoreSeat(); this.reformFade = false; engine.fadeTo(0, 3.5); hud.toast('RE-FORMED — GO', 'good'); audio.sfx('go'); } const v = this.cv[e.id - 1]; v.root.visible = true; this.tails[e.id - 1].mesh.visible = true; this.tails[e.id - 1].reset(e.x, e.y + 0.5, e.z); vfx.motes(e.x, e.y, e.z, col, 1.4, 1.6, 40); vfx.ring(e.x, e.y + 0.1, e.z, col, 0.4, 5, 0.5); audio.sfx('spawn', e); break; }
+      case 'reform': { if (mine) { this.onFootDeath=false; this.camPos.y = e.y + 2.6; this.eyeFloor = e.y; this.cv[e.id-1].restoreSeat(); this.reformFade = false; engine.fadeTo(0, 3.5); hud.toast('RE-FORMED — GO', 'good'); audio.sfx('go'); } const v = this.cv[e.id - 1]; v.root.visible = true; this.tails[e.id - 1].mesh.visible = true; this.tails[e.id - 1].reset(e.x, e.y + 0.5, e.z); vfx.motes(e.x, e.y, e.z, col, 1.4, 1.6, 40); vfx.ring(e.x, e.y + 0.1, e.z, col, 0.4, 5, 0.5); audio.sfx('spawn', e); break; }
       case 'caught': breakCycle(mine); audio.sfx('shatter'); this.cv[e.id - 1].root.visible = false; break;
       case 'shunt': {
         const f = Math.min(1, (e.force ?? 6) / 16);
@@ -470,10 +486,22 @@ export class RaceSession extends BaseSession {
       if (!r.isPlayer) hums.push({ x, y: y + 0.8, z, pitch: 60 + r.speed * 1.8, gain: 0.06 });
     });
     hums.sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z)); audio.hums(hums.slice(0, 3));
+    if (this.breakRoad) {
+      this.roadNow.value = sim.time; const gone = this.breakRoad.update(), R = sim.rout;
+      if (R?.live) {
+        for (const g of this.eaten) g.setDrawRange(Math.max(0, gone - 1) * 6, Infinity);
+        // the noise and the shake of it grow as it closes
+        if (this.phase === 'play' && R.at > this.rumbleAt) {
+          const near = clamp(1 - (R.gap - 20) / 60, 0, 1), i = Math.min(T.n - 1, gone + 4); this.rumbleAt = R.at + 16;
+          audio.sfx(near > 0.45 ? 'shatter' : 'platformDown', { x: T.x[i], y: T.y[i], z: T.z[i] }); if (near > 0.3) { engine.addShake(0.10 * near); xr.pulse('both', 0.25 * near, 60); this.ctx.input.rumble(0.3 * near, 0.1, 80); }
+          if (!engine.reducedMotion) vfx.sparks(T.x[i], T.y[i], T.z[i], 0xff7a20, 8, 9, 0.6);
+        }
+      }
+    }
     this.drawHazards(); this.drawPanels(sim.time); this.drawHaulers(sim.time);
     const px = lerp(P.px, P.x, alpha), py = lerp(P.py, P.y, alpha), pz = lerp(P.pz, P.z, alpha), yaw = P.ph + wrapAngle(P.h - P.ph) * alpha, sp01 = P.speed / P.veh.top;
     // Follow the bank and rises without transmitting station steps to the eye.
-    this.eyeFloor = clamp(damp(this.eyeFloor ?? py, py, 18, dt), py - .16, py + .16);
+    this.eyeFloor = P.sink ? py : clamp(damp(this.eyeFloor ?? py, py, 18, dt), py - .16, py + .16);
     const eyeFloor = this.eyeFloor;
     this.drones.group.visible = !this.inTunnel; this.drones.follow(dt, px, py, pz, yaw, this.look.set(px, py + 0.9, pz)); this.carrier.update(dt);
     const yawRate = Math.abs(wrapAngle(yaw - this.yawPrev)) / Math.max(dt, 1e-3); this.yawPrev = yaw;
@@ -482,7 +510,7 @@ export class RaceSession extends BaseSession {
     this.start?.tick(dt); const seated = !this.start || this.start.seated;
     if (!P.fallen && a.camera && this.xr && seated && this.phase !== 'intro') { this.vrFirst = !this.vrFirst; this.ctx.settings.vr.cycleView = this.vrFirst ? 'cockpit' : 'chase'; hud.toast(this.vrFirst ? 'COCKPIT VIEW' : 'CHASE VIEW', 'info'); }
     const down = P.downT > 0;
-    if (this.phase === 'play' && down && P.downT <= .24 && !this.reformFade) {
+    if (this.phase === 'play' && down && P.downT <= (P.sink ? .5 : .24) && !this.reformFade) {
       this.reformFade = true;
       engine.fadeTo(1, 7);
     }
@@ -543,15 +571,16 @@ export class RaceSession extends BaseSession {
       if (this.early) tip = sim.time < 4 ? 'GOAL: ' + this.goal().toUpperCase() : !this.moved ? ctl(dev, 'W throttle · A / D steer', 'RT throttle · LEFT STICK steer', 'ANY TRIGGER or GRIP throttle · EITHER STICK steers') : sim.time < 22 && this.tier.id === 2 ? ctl(dev, 'S + steer to DRIFT · SHIFT boost', 'LT + steer to DRIFT · A boost', xr.labels.move + ' BACK + steer to DRIFT · ' + xr.labels.surge + ' = SUPER SPEED') : null;
       // first sight of each thing on the road: say what it is, once or twice, as it comes up
       this.noteT -= dt; const ahead = (idx: number) => { let k = idx - P.idx; if (T.closed && k < -T.n / 2) k += T.n; return k * T.step; };
-      const flag = (kind: 'jump' | 'panel' | 'hauler' | 'hazard' | 'pad' | 'slow' | 'gate', text: string) => { if (this.noteT > -3 || this.seen[kind] >= 2) return; this.seen[kind]++; this.note = text; this.noteT = 4.5; };
+      const flag = (kind: 'slab' | 'jump' | 'panel' | 'hauler' | 'hazard' | 'pad' | 'slow' | 'gate', text: string) => { if (this.noteT > -3 || this.seen[kind] >= 2) return; this.seen[kind]++; this.note = text; this.noteT = 4.5; };
       for (const g of T.gaps) { const d = ahead(g.i0); if (d > 20 && d < 170) { flag('jump', 'ROAD OUT AHEAD · HOLD YOUR SPEED UP THE GOLD RAMP TO CLEAR THE GAP'); break; } }
-      for (const q of sim.panels) { const d = ahead(q.i0); if (d > 10 && d < 120) { flag('panel', 'STRIPED PANELS DROP OUT · SWITCH TO THE OTHER HALF WHEN THEY FLASH'); break; } }
+      for (const q of sim.slabs) { const d = ahead(q.i0); if (q.state(sim.time) !== 'open' && d > 10 && d < 120) { flag('slab', 'AMBER OUTLINE = SLAB ABOUT TO FALL · USE THE OTHER HALF OF THE ROAD'); break; } }
+      for (const q of sim.panels) { if (q instanceof CrumbleSlab) continue; const d = ahead(q.i0); if (d > 10 && d < 120) { flag('panel', 'STRIPED PANELS DROP OUT · SWITCH TO THE OTHER HALF WHEN THEY FLASH'); break; } }
       for (const h of sim.haulers) { const d = h.ahead(T, P.idx); if (d > 10 && d < 120) { flag('hauler', 'FREIGHTER AHEAD · HIT ITS GOLD TAIL RAMP TO LAUNCH OVER IT'); break; } }
       for (const h of sim.hazards) { const d = ahead(h.idx); if (d > 10 && d < 110) { flag('hazard', 'STEER AROUND RED PLATES TO KEEP YOUR SPEED'); break; } }
       for (const p of sim.pads) { const d = ahead(p.i0); if (d > 10 && d < 90) { flag('pad', 'GREEN ARROWS = SPEED STRIP · RIDE OVER THEM FOR FREE SPEED'); break; } }
       for (const g of sim.gates) { const d = ahead(g.idx); if (d > 10 && d < 110) { flag('gate', sim.vault ? 'BOOST THROUGH THE GOLD HOOP TO VAULT OVER HAZARDS' : 'GOLD HOOP = CHARGE GATE · RIDE THROUGH IT TO RECHARGE YOUR LIGHT WALL'); break; } }
       for (const z of sim.slows) { const d = ahead(z.i0); if (d > 10 && d < 120) { flag('slow', 'PURPLE HAZE = STORM CELL · IT CUTS YOUR SPEED UNTIL YOU ARE THROUGH'); break; } }
-      if (this.noteT > 0) tip = this.note; if (P.downT > 0) tip = `DEREZZED — RE-FORMING IN ${Math.ceil(P.downT)}`;
+      if (this.noteT > 0) tip = this.note; if (sim.rout?.live && sim.rout.gap < 44 && !P.finished) tip = `ROAD FALLING AWAY BEHIND YOU · ${Math.max(0, Math.round(sim.rout.gap))} m · GO`; if (P.downT > 0) tip = `DEREZZED — RE-FORMING IN ${Math.ceil(P.downT)}`;
       if (sim.lightwalls) {
         // the light wall only matters with someone on your tail, so that is when it is offered
         let tail = false; for (const r of sim.racers) { if (r.isPlayer || r.out || r.downT > 0) continue; const back = (P.progress - r.progress) * T.step; if (back > 3 && back < 26 && Math.abs(r.d - P.d) < 6) { tail = true; break; } }

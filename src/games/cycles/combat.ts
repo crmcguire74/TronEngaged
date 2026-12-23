@@ -64,7 +64,7 @@ export interface Cycle {
 export type PowerKind = 'phase' | 'purge' | 'shock' | 'boost';
 /** Ion lane: a long floor strip. Riding along it (not across) speeds you up and charges boost — for anyone. */
 export interface IonLane { x: number; z: number; len: number; hw: number; axis: 0 | 1 }
-export interface Obstacle { breakable?: boolean; x: number; z: number; hx: number; hz: number; state: 'solid' | 'warn' | 'off'; t: number; dyn: boolean; kind: 'pillar' | 'pit' }
+export interface Obstacle { breakable?: boolean; x: number; z: number; hx: number; hz: number; state: 'solid' | 'warn' | 'off'; t: number; dyn: boolean; kind: 'pillar' | 'pit'; /** when a pit opened */ since?: number }
 export interface Pickup { x: number; z: number; kind: PowerKind; alive: boolean; id: number }
 
 const MIN_TURN = 0.9, TRAIL_HW = 0.14, BODY_HW = 0.22;
@@ -655,8 +655,10 @@ export class CombatSim {
       if (this.dynT <= 0) {
         this.dynT = this.rng.range(3.5, 5.5);
         for (let tries = 0; tries < 20; tries++) {
-          const hx = this.rng.int(3, 7), hzz = this.rng.int(3, 7), x = Math.round(this.rng.range(-this.half + hx + 4, this.half - hx - 4)), z = Math.round(this.rng.range(-this.half + hzz + 4, this.half - hzz - 4));
-          if (this.cycles.every((c) => !c.alive || Math.abs(c.x - x) > hx + 14 || Math.abs(c.z - z) > hzz + 14) && !this.obstacles.some((o) => o.state !== 'off' && Math.abs(o.x - x) < o.hx + hx + 3 && Math.abs(o.z - z) < o.hz + hzz + 3)) { const o: Obstacle = { x, z, hx, hz: hzz, state: 'warn', t: 2.4, dyn: true, kind: dyn }; this.obstacles.push(o); this.events.push({ type: 'obstacleWarn', index: this.obstacles.length - 1 }); break; }
+          let hx = this.rng.int(3, 7), hzz = this.rng.int(3, 7), x = Math.round(this.rng.range(-this.half + hx + 4, this.half - hx - 4)), z = Math.round(this.rng.range(-this.half + hzz + 4, this.half - hzz - 4));
+          // pits are whole floor tiles, four metres a side
+          if (dyn === 'pit') { const snap = (v: number, h: number) => (Math.round((v - h) / 4) * 4) + h; hx = hx > 5 ? 8 : hx > 3 ? 6 : 4; hzz = hzz > 5 ? 8 : hzz > 3 ? 6 : 4; x = snap(x, hx); z = snap(z, hzz); }
+          if (this.cycles.every((c) => !c.alive || Math.abs(c.x - x) > hx + 14 || Math.abs(c.z - z) > hzz + 14) && !(dyn === 'pit' && (this.ramps.some((q) => Math.abs(q.x - x) < hx + 11 && Math.abs(q.z - z) < hzz + 11) || this.hazards.gates.some((q) => Math.abs(q.x - x) < hx + 8 && Math.abs(q.z - z) < hzz + 8) || this.relays.some((q) => !q.claimed && Math.abs(q.x - x) < hx + 6 && Math.abs(q.z - z) < hzz + 6))) && !this.obstacles.some((o) => o.state !== 'off' && Math.abs(o.x - x) < o.hx + hx + 3 && Math.abs(o.z - z) < o.hz + hzz + 3)) { const o: Obstacle = { x, z, hx, hz: hzz, state: 'warn', t: 2.4, dyn: true, kind: dyn }; this.obstacles.push(o); this.events.push({ type: 'obstacleWarn', index: this.obstacles.length - 1 }); break; }
         }
       }
       for (let i = 0; i < this.obstacles.length; i++) {
@@ -664,7 +666,7 @@ export class CombatSim {
         if (o.state === 'warn' && o.t <= 0) {
           // never materialise on top of a rider: extend the warning instead
           if (this.cycles.some((c) => c.alive && Math.abs(c.x - o.x) < o.hx + 3 && Math.abs(c.z - o.z) < o.hz + 3)) { o.t = 0.4; continue; }
-          o.state = 'solid'; o.t = this.rng.range(9, 14); this.fill(o, 255); this.events.push({ type: 'obstacleUp', index: i });
+          o.state = 'solid'; o.since = this.time; o.t = this.rng.range(9, 14); this.fill(o, 255); this.events.push({ type: 'obstacleUp', index: i });
         } else if (o.state === 'solid' && o.t <= 0) { o.state = 'off'; this.fill(o, 0); this.events.push({ type: 'obstacleDown', index: i }); }
       }
     }

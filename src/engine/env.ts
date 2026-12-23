@@ -174,12 +174,12 @@ export const CITY_REFLECTION = `
 `;
 
 /** Glossy dark floor with anti-aliased grid lines, distance fade and a travelling scan pulse. */
-export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: number; glow?: number; offset?: number; sky?: THREE.Mesh; /** x, z, radius of an opening in the floor */ hole?: THREE.Vector3 } = {}): THREE.Mesh {
+export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: number; glow?: number; offset?: number; sky?: THREE.Mesh; /** x, z, radius of an opening in the floor */ hole?: THREE.Vector3; /** a floor that comes apart: nothing past the edge, or inside a pit */ cut?: { edge: { value: number }; pits: { value: THREE.Vector4[] } } } = {}): THREE.Mesh {
   // Reuse the dome texture and projection for a soft per-eye reflection without a second scene render.
   const sky = (opts.sky?.material as THREE.ShaderMaterial | undefined)?.uniforms;
   const mat = new THREE.ShaderMaterial({
-    defines: { ...(sky?.uPano.value ? { REFLECT_CITY: 1 } : {}), ...(opts.hole ? { HOLE: 1 } : {}) },
-    uniforms: { ...sky, uHole: { value: opts.hole ?? new THREE.Vector3() }, uOffset: { value: opts.offset ?? 0 }, uReveal: { value: 1e6 }, uOrigin: { value: new THREE.Vector2() }, uLine: { value: new THREE.Color(th.line) }, uBase: { value: new THREE.Color(th.floor) }, uCell: { value: cell }, uFade: { value: opts.fade ?? size * 0.5 }, uTime: { value: 0 }, uGlow: { value: opts.glow ?? 1 }, uHalf: { value: size / 2 }, uPulse: { value: new THREE.Vector4(0, 0, -10, 0) } },
+    defines: { ...(sky?.uPano.value ? { REFLECT_CITY: 1 } : {}), ...(opts.hole ? { HOLE: 1 } : {}), ...(opts.cut ? { CUT: opts.cut.pits.value.length } : {}) },
+    uniforms: { ...sky, ...(opts.cut ? { uEdge: opts.cut.edge, uPits: opts.cut.pits } : {}), uHole: { value: opts.hole ?? new THREE.Vector3() }, uOffset: { value: opts.offset ?? 0 }, uReveal: { value: 1e6 }, uOrigin: { value: new THREE.Vector2() }, uLine: { value: new THREE.Color(th.line) }, uBase: { value: new THREE.Color(th.floor) }, uCell: { value: cell }, uFade: { value: opts.fade ?? size * 0.5 }, uTime: { value: 0 }, uGlow: { value: opts.glow ?? 1 }, uHalf: { value: size / 2 }, uPulse: { value: new THREE.Vector4(0, 0, -10, 0) } },
     vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `
       ${CITY_REFLECTION}
@@ -189,7 +189,14 @@ export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: numb
       #ifdef HOLE
       uniform vec3 uHole;
       #endif
+      #ifdef CUT
+      uniform float uEdge; uniform vec4 uPits[CUT];
+      #endif
       void main(){
+        #ifdef CUT
+        if (max(abs(vW.x), abs(vW.z)) > uEdge) discard;
+        for (int i = 0; i < CUT; i++) { vec2 e = abs(vW.xz - uPits[i].xy); if (e.x < uPits[i].z && e.y < uPits[i].w) discard; }
+        #endif
         #ifdef HOLE
         if (distance(vW.xz, uHole.xy) < uHole.z) discard;
         #endif
