@@ -429,11 +429,11 @@ export class DiscSim {
 
     // jump / hop / dodge
     const ml = Math.hypot(it.mx, it.mz);
-    if (!stunned && it.jump && f.jumpT <= 0) {
-      let hopped = false;
+    if (!stunned && it.jump && (f.jumpT <= 0 || f.isPlayer)) {
+      let hopped = false; // the player may turn a jump already under way into a hop
       if (ml > 0.3 && !(f.isPlayer && this.interfereT > 0)) hopped = this.tryHop(f, it.mx / ml, it.mz / ml);
-      if (!hopped) { f.jumpT = 0.55; this.events.push({ type: 'jump', id: f.id }); }
-      else return;
+      if (hopped) return;
+      if (f.jumpT <= 0) { f.jumpT = 0.55; this.events.push({ type: 'jump', id: f.id }); }
     }
     if (!stunned && it.dodge && f.dodgeCd <= 0 && f.dodgeT <= 0) {
       let dx = it.mx, dz = it.mz; if (ml < 0.3) { dx = -f.ax; dz = -f.az; }
@@ -554,13 +554,20 @@ export class DiscSim {
   crackShield(f: Fighter) { this.breakShield(f); }
   private breakShield(f: Fighter) { f.shield = 0; f.shieldUp = false; f.shieldLock = 2.2; f.shieldRest = 0; f.stagger = Math.max(f.stagger, 0.5); this.events.push({ type: 'shieldBreak', id: f.id }); }
 
+  /** The player gets a little extra reach, so a deck that drifts for a moment is still a jump away. */
+  private inReach(f: Fighter, p: Platform, q: Platform) { const slack = f.isPlayer ? 1.6 : 0; return Math.hypot(q.x - p.x, q.z - p.z) - p.r - q.r <= HOP_GAP + slack && Math.abs(q.y - p.y) <= HOP_RISE + slack; }
+  /** 🚫 Why the platform straight ahead takes no hop, or '' when none of the player's own is there. */
+  hopRefused(f: Fighter, dx: number, dz: number): '' | 'jammed' | 'down' | 'far' {
+    const p = this.platforms[f.platform]; if (!p) return ''; if (this.interfereT > 0) return this.hopTarget(f, dx, dz) >= 0 ? 'jammed' : '';
+    const ahead = this.platforms.filter((q, i) => i !== f.platform && q.side === p.side && ((q.x - f.x) * dx + (q.z - f.z) * dz) / (Math.hypot(q.x - f.x, q.z - f.z) || 1) > 0.85);
+    return !ahead.length ? '' : ahead.every((q) => q.state === 'down') ? 'down' : 'far';
+  }
   /** Assisted platform transfer: only ever selects a reachable platform in the pushed direction. */
   /** The platform a hop in direction (dx, dz) would reach, or -1. Used for the on-screen hop target as well as the hop itself. */
   hopTarget(f: Fighter, dx: number, dz: number): number {
     const p = this.platforms[f.platform]; if (!p || f.hop || f.falling) return -1; let best = -1, bestDot = 0.55;
     for (let i = 0; i < this.platforms.length; i++) {
-      const q = this.platforms[i]; if (i === f.platform || q.side !== p.side || q.state === 'down') continue;
-      if (Math.hypot(q.x - p.x, q.z - p.z) - p.r - q.r > HOP_GAP || Math.abs(q.y - p.y) > HOP_RISE) continue;
+      const q = this.platforms[i]; if (i === f.platform || q.side !== p.side || q.state === 'down' || !this.inReach(f, p, q)) continue;
       const tx = q.x - f.x, tz = q.z - f.z, tl = Math.hypot(tx, tz) || 1, dot = (tx / tl) * dx + (tz / tl) * dz;
       if (dot > bestDot) { bestDot = dot; best = i; }
     }
@@ -570,8 +577,7 @@ export class DiscSim {
     const p = this.platforms[f.platform]; let best = -1, bestDot = 0.55;
     for (let i = 0; i < this.platforms.length; i++) {
       const q = this.platforms[i]; if (i === f.platform || q.side !== p.side || q.state === 'down') continue;
-      const gx = q.x - p.x, gz = q.z - p.z, gd = Math.hypot(gx, gz);
-      if (gd - p.r - q.r > HOP_GAP || Math.abs(q.y - p.y) > HOP_RISE) continue;
+      if (!this.inReach(f, p, q)) continue;
       if (exact >= 0) { if (i === exact) best = i; continue; }
       const tx = q.x - f.x, tz = q.z - f.z, tl = Math.hypot(tx, tz) || 1, dot = (tx / tl) * dx + (tz / tl) * dz;
       if (dot > bestDot) { bestDot = dot; best = i; }
@@ -580,7 +586,7 @@ export class DiscSim {
     const q = this.platforms[best]; const gx = p.x - q.x, gz = p.z - q.z, gl = Math.hypot(gx, gz) || 1, inset = q.r - 1.4;
     const dur = 0.5 + Math.min(0.25, (Math.hypot(q.x - f.x, q.z - f.z) - q.r) * 0.02);
     f.hop = { to: best, t: 0, dur, sx: f.x, sy: f.y, sz: f.z, ox: (gx / gl) * inset, oz: (gz / gl) * inset };
-    f.jumpT = 0; f.dodgeT = 0; f.platform = f.platform;
+    f.jumpT = 0; f.dodgeT = 0; f.vault = false;
     this.events.push({ type: 'hop', id: f.id, to: best });
     return true;
   }

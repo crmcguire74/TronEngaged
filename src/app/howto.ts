@@ -17,10 +17,10 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
   if (has('warden')) know.push(['Warden','Hit the second drone with the gold crown to stun active rivals for 1.6 seconds and steal a rail shot.']);
   if (mode !== 'discs') {
     controls.push(['On foot: run / dodge', pick('W A S D / Space, mouse to look', 'Left stick / A, right stick to look', `${L.move} / ${L.jump}, look with your head`)]);
-    know.push(['Thrown off', mode === 'cycle-combat' ? 'A crash throws you clear and takes your wall with it. Run back to the light beam over your cycle. You get three on Apprentice, two on Standard and one above that; after those, a crash is final.' : 'A light wall or a disc throws you clear. Run back to the light beam over your cycle and you are off again.'],
+    know.push(['Thrown off', mode === 'cycle-combat' ? 'Any wall you hit derezzes you. A rival\'s disc knocks you off instead: run back to the light beam over your cycle.' : 'A light wall or a disc throws you clear. Run back to the light beam over your cycle and you are off again.'],
       ['Bikes while on foot', 'Roll as one reaches you and you vault it, with boost for the trick. The first hit knocks you flat. Get hit again and you derez.']);
   }
-  if (has('gunship')) know.push(['Gunship', mode === 'cycle-combat' ? 'A red strip marks where it will fire. Leave the strip before the beams walk down it. It erases every wall it crosses, so its burn is also your way out.' : 'Red lanes light up ahead, then the beams come down them. One lane is always dark: be in it for a boost refill.']);
+  if (has('gunship')) know.push(['Gunship', 'Red lanes light up ahead, then the beams come down them. One lane is always dark: be in it for a boost refill.']);
   if (has('slalom')) know.push(['Slalom','Pass between the cyan posts on the road. Three in a row grant four seconds of free boost. Missing or jumping over one resets the chain.']);
   if (has('breach')) know.push(['Breach','A disc breaks an orange pillar and refills your boost. Keep the pillar as cover or break it to open a lane.']);
   if (has('siege')) know.push(['Siege', 'The drone marks a circle on your deck and counts down. Only the blast at zero hurts: step out of the circle, hold your shield, or shoot the drone first. Your next shot cuts through guards, enemies and breakable cover.']);

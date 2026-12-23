@@ -178,6 +178,7 @@ export function settingsScreen(app: App, inGame = false): Screen {
   const tog = (label: string, get: () => boolean, set: (v: boolean) => void, sub?: string): Item => ({ kind: 'toggle', label, sub, get, set: (v) => { set(v); ap(); } });
   const items: Item[] = [
     { kind: 'button', label: 'Controls', sub: 'Key bindings and the control reference for every device', action: () => app.menu.open(() => controlsScreen(app, inGame)) },
+    { kind: 'button', label: 'Reset progress', sub: 'Clear Disc or Cycle tiers, or everything', action: () => app.menu.open(() => resetScreen(app)) },
     tog('Left-handed controls', () => st.vr.leftHanded, (v) => (st.vr.leftHanded = v), 'VR: swaps throwing hand, sticks and buttons to the other side'),
     mapItem(app),
     { kind: 'title', label: 'Audio' }, vol('Master volume', 'master'), vol('Music', 'music'), vol('Effects', 'sfx'), vol('Announcer voice', 'voice'), vol('Crowd', 'crowd'),
@@ -202,7 +203,7 @@ export function settingsScreen(app: App, inGame = false): Screen {
     { kind: 'slider', label: 'Movement speed', get: () => st.vr.moveSpeed, set: (v) => { st.vr.moveSpeed = v; ap(); }, min: 0.5, max: 1.5, step: 0.1, fmt: pct },
     { kind: 'slider', label: 'Height offset', get: () => st.vr.height, set: (v) => { st.vr.height = v; ap(); }, min: -0.5, max: 0.5, step: 0.05, fmt: (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + ' m' },
     { kind: 'choice', label: 'VR cycle view', get: () => st.vr.cycleView, set: (v) => { st.vr.cycleView = v as any; ap(); }, options: [['auto', 'Auto (chase in combat)'], ['chase', 'Chase'], ['cockpit', 'Cockpit']] });
-  if (!inGame) items.push({ kind: 'title', label: 'Data' }, { kind: 'button', label: 'Classic intro sequence', action: () => app.replaySplash() }, { kind: 'button', label: 'Reset progress', sub: 'Start the Disc or Cycle tiers again, or clear everything on this device', action: () => app.menu.open(() => resetScreen(app)) });
+  if (!inGame) items.push({ kind: 'title', label: 'Data' }, { kind: 'button', label: 'Classic intro sequence', action: () => app.replaySplash() });
   return { id: 'settings', kicker: 'Settings', title: 'System Configuration', items, dim: inGame };
 }
 
@@ -211,7 +212,7 @@ function resetScreen(app: App): Screen {
   const s = app.store.data, cleared = (t: TrackId) => TRACKS[t].tiers.filter((x) => isComplete(s, x)).length;
   const ask = (title: string, text: string, label: string, next: () => SaveData): (() => void) => () => app.menu.open(() => ({ id: 'reset-confirm', kicker: 'Reset progress', title, text: text + ' This cannot be undone.', items: [
     { kind: 'button', label: 'Cancel', primary: true, action: () => app.menu.back() },
-    { kind: 'button', label, action: () => { app.store.data = next(); app.applySettings(); void app.store.flush(); app.menu.reset(() => mainScreen(app)); } }] }));
+    { kind: 'button', label, action: () => { app.store.data = next(); app.applySettings(); void app.store.flush(); app.toMenu(); app.menu.reset(() => mainScreen(app)); } }] }));
   const ladder = (track: TrackId, label: string): Item => ({ kind: 'button', label: `Reset ${label}`, sub: `${cleared(track)} of ${TRACKS[track].tiers.length} tiers cleared`,
     action: ask(`Reset ${label}?`, `${label} goes back to its first tier. Its clears, stars, scores, Endless bests and tier rewards are erased. Everything else stays.`, `Erase ${label} progress`, () => resetTrack(app.store.data, track)) });
   return { id: 'reset', kicker: 'Data', title: 'Reset progress', text: 'Progress is stored on this device only.', items: [

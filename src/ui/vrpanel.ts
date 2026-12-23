@@ -33,6 +33,8 @@ export class VRPanels {
     const prev = menu.onChange; menu.onChange = () => { prev(); this.dirty = true; };
   }
   get previewAnchor() { return this.panel; }
+  /** ▲ ▼ move the highlight along with the list: a list left behind its highlight snaps straight back to it. */
+  private turnPage(dir: number) { this.scroll = Math.max(0, this.scroll + dir * 5); this.menu.skip(dir * 5); this.dirty = true; }
   setActive(on: boolean) { this.active = on; this.dirty = true; this.placedFor = null; if (!on) { this.panel.visible = false; this.hudMesh.visible = false; this.mapMesh.visible = false; this.xr.showRays = false; } }
 
   launch: {sector:string; name:string} | null = null;
@@ -102,7 +104,7 @@ export class VRPanels {
         this.page += r.i === -4 ? -1 : 1;
         this.menu.setFocus(0);
         this.dirty = true;
-      } else if (r.i === -1) this.menu.back(); else if (r.i === -2) { this.scroll = Math.max(0, this.scroll - 5); this.dirty = true; } else if (r.i === -3) { this.scroll += 5; this.dirty = true; }
+      } else if (r.i === -1) this.menu.back(); else if (r.i === -2) this.turnPage(-1); else if (r.i === -3) this.turnPage(1);
       else { const it = this.menu.all[r.i]; const adj = it && (it.kind === 'slider' || it.kind === 'choice'); this.menu.activate(r.i, adj ? (px > r.x + r.w * 0.78 ? 1 : px > r.x + r.w * 0.5 ? -1 : 1) : 0); }
     }
   }

@@ -22,6 +22,7 @@ export interface HudApi {
 export interface Ctx { engine: Engine; assets: Assets; audio: AudioEngine; input: Input; xr: XRManager; vfx: Vfx; store: SaveStore; hud: HudApi; settings: Settings }
 export interface SessionResult { won: boolean; score: number; lines: [string, number][]; stats: [string, string][]; time: number; headline: string; detail: string }
 
+const EDGES = ['jump', 'dodge', 'recall', 'ability', 'disc', 'turnLeft', 'turnRight'] as const;
 /** Shared encounter lifecycle: intro → countdown → fixed-timestep play → outro. Simulation never depends on display refresh rate. */
 export abstract class BaseSession {
   phase: 'intro' | 'countdown' | 'play' | 'outro' | 'done' = 'intro'; t = 0; result: SessionResult | null = null;
@@ -65,6 +66,8 @@ export abstract class BaseSession {
       if (n !== this.lastCount) { this.lastCount = n; if (n > 0) { this.ctx.hud.count(String(n)); this.ctx.audio.sfx('beep'); } else { this.ctx.hud.count('GO'); this.ctx.audio.sfx('go'); this.ctx.audio.vo(this.mode === 'discs' ? 'fight' : 'begin'); this.phase = 'play'; this.t = 0; this.onStart(); setTimeout(() => this.ctx.hud.count(null), 700); } }
     } else if (this.phase === 'play') {
       this.acc += Math.min(dt, 0.1) * this.timeScale; let first = true;
+      // in slow motion some frames run no step at all: a button pressed on one of them waits for the next
+      for (const k of EDGES) { if (this.held.has(k)) a[k] = true; if (a[k]) this.held.add(k); } if (this.acc >= FIXED_DT) this.held.clear();
       while (this.acc >= FIXED_DT) { this.step(FIXED_DT, a, first); first = false; this.acc -= FIXED_DT; if (this.ended()) break; }
       if (this.ended()) { this.phase = 'outro'; this.t = 0; this.acc = 0; this.result = this.finish(); }
     } else if (this.phase === 'outro') {
@@ -73,6 +76,7 @@ export abstract class BaseSession {
     }
     this.view(dt, this.phase === 'play' || this.phase === 'outro' ? this.acc / FIXED_DT : 1, a);
   }
+  private held = new Set<(typeof EDGES)[number]>();
   protected onCountdown() {} protected onStart() {}
   protected abstract intro(k: number, dt: number): void;
   protected abstract step(dt: number, a: Actions, first: boolean): void;

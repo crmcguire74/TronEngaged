@@ -652,14 +652,20 @@ export class DiscSession extends BaseSession {
     }
     const sx = Math.sin(fy), sz = Math.cos(fy); it.mx = sx * my + -sz * mx; it.mz = sz * my + sx * mx;
     const ml = Math.hypot(it.mx, it.mz); if (ml > 1) { it.mx /= ml; it.mz /= ml; }
-    // hop target: the platform in the direction pushed, or with the stick at rest the one being looked at
+    // hop target: in a headset the platform being looked at, whatever the stick is doing; elsewhere the direction pushed comes first
     if (first) {
-      let gx = it.mx, gz = it.mz; if (ml < 0.3) { if (this.xr) { const g = xr.headForward(this.v2); gx = g.x; gz = g.z; } else { gx = Math.sin(this.yaw); gz = Math.cos(this.yaw); } }
-      const gl = Math.hypot(gx, gz) || 1; this.hopTo = this.sim.hopTarget(P, gx / gl, gz / gl); this.hopDir.set(gx / gl, 0, gz / gl);
+      const g = this.xr ? xr.headForward(this.v2) : this.v2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), gl = Math.hypot(g.x, g.z) || 1, look = [g.x / gl, g.z / gl], push = ml < 0.3 ? look : [it.mx / Math.min(1, ml), it.mz / Math.min(1, ml)];
+      this.hopTo = -1; for (const [x, z] of this.xr ? [look, push] : [push, look]) { this.hopTo = this.sim.hopTarget(P, x, z); this.hopDir.set(x, 0, z); if (this.hopTo >= 0) break; }
+      if (a.jump) {
+        this.jumpT = 0.4; const why = this.hopTo < 0 || this.sim.interfereT > 0 ? this.sim.hopRefused(P, look[0], look[1]) : '';
+        if (why) this.ctx.hud.toast({ jammed: 'TRANSFER JAMMED', down: 'THAT PLATFORM IS GONE', far: 'TOO FAR TO JUMP · WAIT FOR IT TO COME CLOSER' }[why], 'warn');
+      }
     }
-    if (first && a.jump && ml < 0.3 && this.hopTo >= 0) { it.mx = this.hopDir.x; it.mz = this.hopDir.z; }
+    // ⏱️ a press made mid-jump or while staggered is kept for a moment instead of being lost
+    this.jumpT = Math.max(0, this.jumpT - dt); const wantJump = this.jumpT > 0 && !P.falling && !P.hop;
+    if (wantJump && this.hopTo >= 0) { it.mx = this.hopDir.x; it.mz = this.hopDir.z; }
     // in a headset the same squeeze that grips the next disc would also recall one in flight, so recall waits for an empty hand
-    it.throwHeld = a.throwHeld; it.shield = a.shieldHeld; it.jump = first && a.jump; it.dodge = first && a.dodge; it.recall = first && a.recall && (!this.xr || this.sim.heldDiscs(P) === 0 || (a.shieldHeld && this.sim.ordnance.focus >= 1));
+    it.throwHeld = a.throwHeld; it.shield = a.shieldHeld; it.jump = wantJump; it.dodge = first && a.dodge; it.recall = first && a.recall && (!this.xr || this.sim.heldDiscs(P) === 0 || (a.shieldHeld && this.sim.ordnance.focus >= 1));
     if (this.ctx.settings.autoRecall && first && this.sim.heldDiscs(P) === 0 && this.sim.discs.some((d) => d.owner === P.id && d.state === 'flying' && d.age > 1.8)) it.recall = true;
     // the weapon in hand decides what the throw button does. It never changes by itself: only a pickup, a last charge or the swap button does that
     if (first && a.disc) this.sim.melee.stow();
@@ -673,9 +679,9 @@ export class DiscSession extends BaseSession {
     } else this.waveT = this.waveWas = 0;
     this.swingHeld = a.throwHeld;
     this.sim.step(dt, it);
-    for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
+    for (const e of this.sim.events) { if (e.id === P.id && (e.type === 'jump' || e.type === 'hop' || e.type === 'fall')) this.jumpT = 0; this.onEvent(e); } this.sim.events.length = 0;
   }
-  private qa = new THREE.Quaternion(); private qb = new THREE.Quaternion(); private releaseTimes = new Map<THREE.AnimationClip, number>();
+  private jumpT = 0; private qa = new THREE.Quaternion(); private qb = new THREE.Quaternion(); private releaseTimes = new Map<THREE.AnimationClip, number>();
   /** Time in a Throw clip at which the disc leaves the hand: where its hand prop is scaled away. */
   private releaseAt(I: Instance) {
     const clip = I.actions.Throw?.getClip(); if (!clip) return 0; let t = this.releaseTimes.get(clip);

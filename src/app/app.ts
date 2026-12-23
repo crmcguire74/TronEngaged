@@ -114,6 +114,7 @@ export class App {
     this.menu.reset(() => mainScreen(this)); if (cycles) this.menu.open(() => cycleScreen(this));
   }
   toMenu(modeSelect = false) {
+    this.engine.fadeTo(0, 4);
     this.session?.dispose(); this.session = null; this.engine.derez = this.engine.derezTarget = 0; this.menuScene = null; this.showMenuScene();
     const trials = modeSelect && this.current?.trial !== undefined;
     this.enterMenu(modeSelect && !trials && this.current?.tier.mode !== 'discs');
@@ -185,7 +186,7 @@ export class App {
   private finishSession() {
     const c = this.current!, ses = this.session!, r = ses.result!, st = this.store, data = st.data, diff = data.settings.difficulty, tier = c.tier;
     // the loss derez is pinned near full at the end of the outro: dissolve it away so the results read clearly
-    this.engine.derezTo(0, 1.6);
+    this.engine.derezTo(0, 1.6); this.engine.fadeTo(0, 2.5); // 🌑 a fatal fall ends in black, which would also cover the menu
     this.state = 'results'; this.hud.show(null); this.input.setPointerLock(false);
     if (c.trial !== undefined) {
       const i = c.trial, total = (c.carried ?? 0) + r.score, next = TRIALS[i + 1];

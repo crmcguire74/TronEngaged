@@ -27,8 +27,6 @@ function combat(name: string, brief: string, enemies: EnemySpawn[], modifiers: s
     params = {...params,pillars:params.pillars || 3};
     brief = 'Shoot the orange pillars to open a route and refill boost. ' + brief;
   }
-  // the gunship: from the second arena on, every third one
-  if (n > 1 && ((n - 1) / 2) % 3 === 1) { modifiers = [...modifiers, 'gunship']; brief = 'A gunship burns strips across the grid: leave the red lane, and use the gaps it cuts in the walls. ' + brief; }
   return { id: n, mode: 'cycle-combat', name, brief, environment: env, enemies, modifiers, objective: modifiers.includes('survival') ? 'survival' : 'last-rider-standing', unlocks, params: { half: 70, speed: 24, pillars: 0, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 function race(name: string, brief: string, rivals: number, skill: number, modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {

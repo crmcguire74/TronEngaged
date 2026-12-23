@@ -74,7 +74,7 @@ export function footEvent(ctx: Ctx, foot: FootView, e: any, color: number, headi
   switch (e.type) {
     case 'spill':
       foot.start(heading, e.x, y, e.z); vfx.sparks(e.x, y + 0.8, e.z, color, 70, 13, 0.7); vfx.ring(e.x, y + 0.2, e.z, 0xffffff, 0.5, 7, 0.4); audio.sfx('crash'); audio.sfx('grunt'); engine.addShake(0.7); engine.hurt(0.7); hud.flash('hurt'); xr.pulse('both', 1, 260); input.rumble(1, 0.8, 260);
-      hud.toast(e.left === undefined ? 'THROWN CLEAR · RUN BACK TO YOUR CYCLE' : e.left > 0 ? `THROWN CLEAR · ${e.left} MORE CRASH${e.left > 1 ? 'ES' : ''} BEFORE YOU DEREZ` : 'THROWN CLEAR · NEXT CRASH IS FINAL', 'danger'); return true;
+      hud.toast('THROWN CLEAR · RUN BACK TO YOUR CYCLE', 'danger'); return true;
     case 'footDodge': hud.toast('CLEAN DODGE · BOOST +', 'score'); audio.sfx('nearMiss'); xr.pulse('both', 0.5, 90); return true;
     case 'footHit': vfx.sparks(e.x, y + 1, e.z, 0xff5a30, 50, 10, 0.5); audio.sfx('hit'); audio.sfx('grunt'); hud.flash('hurt'); engine.hurt(1); hud.toast('KNOCKED DOWN · NEXT HIT MAY END IT', 'danger'); xr.pulse('both', 1, 300); input.rumble(1, 1, 300); return true;
     default: return false;

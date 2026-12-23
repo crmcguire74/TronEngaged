@@ -37,6 +37,8 @@ export class Menu {
   setFocus(i: number) { if (i !== this.focus && this.all[i] && selectable(this.all[i])) { this.focus = i; this.onSound('uiMove'); this.onChange(); } }
 
   move(d: number) { const all = this.all; let i = this.focus; for (let n = 0; n < all.length; n++) { i = (i + d + all.length) % all.length; if (selectable(all[i])) break; } if (i !== this.focus) { this.focus = i; this.onSound('uiMove'); this.onChange(); } }
+  /** Moves the highlight `d` rows without wrapping, to the nearest row that can be chosen. */
+  skip(d: number) { const all = this.all, dir = Math.sign(d), to = Math.min(all.length - 1, Math.max(0, this.focus + d)); for (const s of [dir, -dir]) for (let i = to; all[i]; i += s) if (selectable(all[i])) { this.setFocus(i); return; } }
   /** dir: 0 = confirm, ±1 = adjust. */
   activate(i = this.focus, dir = 0) {
     const it = this.all[i]; if (!it || !selectable(it)) return; this.focus = i;

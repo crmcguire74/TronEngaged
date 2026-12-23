@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CombatSim, isGap, type CombatConfig, type CycleIntent } from '../games/cycles/combat';
+import { CombatSim, type CombatConfig, type CycleIntent } from '../games/cycles/combat';
 import { RaceSim, type RaceIntent } from '../games/cycles/race';
 import { buildCombatConfig, buildRaceConfig } from '../progression/build';
 import { COMBAT_TIERS, RACE_TIERS } from '../progression/tiers/cycles';
@@ -14,13 +14,14 @@ function arena(modifiers: string[] = [], hazardMul = 1) {
   const R = sim.cycles[1]; R.ai!.thinkT = 1e9; R.speed = 0; R.fallen = undefined; R.alive = true; return sim;
 }
 const run = (sim: CombatSim, s: number, it: Partial<CycleIntent> = {}) => { for (let i = 0; i < s / DT; i++) sim.step(DT, { ...idle, ...it }); };
+/** 💿 The player, knocked off by a disc close to the boundary. */
 function crashed() {
   const sim = arena(), P = sim.player; P.dir = 0; P.x = P.px = sim.half - 4; P.z = P.pz = 0; P.trail = [P.x, 0]; P.trailLvl = [0]; sim.cycles[1].x = sim.cycles[1].px = -60;
-  while (!P.fallen && sim.time < 3) sim.step(DT, idle); return { sim, P };
+  (sim as any).unseat(P, 2, -0.5, 1); return { sim, P };
 }
 
 describe('thrown off the bike', () => {
-  it('a crash into the boundary throws the player clear, and the bike waits inside the arena', () => {
+  it('a disc throws the player clear, and the bike waits inside the arena', () => {
     const { sim, P } = crashed();
     expect(P.alive).toBe(true); expect(sim.state).toBe('active'); expect(Math.abs(P.x)).toBeLessThan(sim.half - 2);
     run(sim, 1); expect(Math.hypot(P.fallen!.x - P.x, P.fallen!.z - P.z)).toBeGreaterThan(3);
@@ -36,19 +37,27 @@ describe('thrown off the bike', () => {
   it('climbing back on never leads straight into another wall, in any combat tier', () => { // 🛡️
     const rough: string[] = []; let tried = 0;
     for (const [i, t] of COMBAT_TIERS.entries()) {
-      const sim = new CombatSim(buildCombatConfig(t, 'standard', 0)); sim.freeFoot = true; sim.spills = 9; const P = sim.player; let back = -1;
-      // ride straight into whatever comes first, then let the rider jog home and keep every hand off the controls
-      for (let n = 0; n < 40 / DT && sim.state === 'active' && P.alive; n++) {
+      const sim = new CombatSim(buildCombatConfig(t, 'standard', 0)); sim.freeFoot = true; const P = sim.player; let back = -1;
+      // knocked off after two seconds, then the rider jogs home and keeps every hand off the controls
+      for (let n = 0; n < 14 / DT && sim.state === 'active' && P.alive; n++) {
+        if (n === 240 && !P.lvl && P.airT <= 0) (sim as any).unseat(P, 2, 1, 0);
         sim.step(DT, idle); if (back < 0 && sim.events.some((e) => e.type === 'remount' && e.id === P.id)) { back = sim.time; tried++; }
-        if (back >= 0 && P.fallen) { rough.push(`${i + 1}: ${(sim.time - back).toFixed(2)}s`); break; }
-        if (back >= 0 && sim.time - back > 3) break;
+        if (back >= 0 && sim.time - back > 1.5) break;
       }
+      if (back >= 0 && !P.alive && sim.time - back < 1.5) rough.push(`${i + 1}: ${(sim.time - back).toFixed(2)}s`);
     }
     expect(tried).toBeGreaterThan(COMBAT_TIERS.length * 0.6); expect(rough).toEqual([]);
+  }, 30000);
+  it('🧱 every wall ends the run at once: no bounce, no second life', () => {
+    for (const hit of ['boundary', 'trail', 'just remounted'] as const) {
+      const sim = arena(), P = sim.player, R = sim.cycles[1]; P.dir = 0; P.speed = 20; P.z = P.pz = 0; P.x = P.px = hit === 'trail' ? 0 : sim.half - 6; P.trail = [P.x, 0]; P.trailLvl = [0]; R.x = R.px = -60;
+      if (hit === 'trail') { R.trail = [6, -6, 6, 6, NaN, NaN, -60, 0]; R.trailLvl = [0, 0, 0, 0]; }
+      if (hit === 'just remounted') P.guardT = 3;
+      let off = false; for (let i = 0; i < 1.5 / DT && P.alive; i++) { sim.step(DT, idle); off ||= !!P.fallen; }
+      expect([hit, P.alive, off, sim.state]).toEqual([hit, false, false, 'lost']);
+    }
   });
-  it('crashes are survivable only so many times', () => {
-    const { sim, P } = crashed(); sim.spills = 0; P.fallen = undefined; P.speed = 20; P.dir = 0; run(sim, 2); expect(P.alive).toBe(false);
-  });
+  it('no combat tier has a gunship', () => expect(COMBAT_TIERS.some((t) => t.modifiers.includes('gunship'))).toBe(false));
   it('a roll dodges a bike, one hit knocks the rider down, the next ends it', () => {
     const { sim, P } = crashed(); run(sim, 2.4, { runY: 0.2, look: 0 }); const f = P.fallen!, R = sim.cycles[1];
     const cross = () => { R.px = f.x - 2; R.x = f.x + 2; R.z = R.pz = f.z; };
@@ -66,13 +75,6 @@ describe('thrown off the bike', () => {
 });
 
 describe('gunship', () => {
-  it('marks a strip, burns it, cuts the walls in it and leaves the rest standing', () => {
-    const sim = arena(['gunship']), P = sim.player, R = sim.cycles[1]; (sim as any).stepCycle = () => {}; (sim as any).strafeT = 0;
-    P.x = P.px = 0; P.z = P.pz = 40; P.dir = 3; P.speed = 20; R.trail = [30, -50, 30, 50]; R.trailLvl = [0, 0]; R.x = R.px = 34; R.z = R.pz = 50; for (let z = -50; z < 50; z++) sim.grid[sim.cell(30, z)] = R.id;
-    sim.step(DT, idle); const s = sim.strafe!; expect(s).toBeTruthy(); P.x = P.px = -40; P.z = P.pz = 60;
-    run(sim, s.warn + s.fire + 0.1); expect(R.trail.some(isGap)).toBe(true); expect(R.trail.slice(0, 2)).toEqual([30, -50]);
-    const at = (sim as any).strafeAt; expect(sim.solid(30, at)).toBe(false); expect(sim.solid(30, at - 8)).toBe(true); expect(sim.solid(30, at + 8)).toBe(true);
-  });
   it('always leaves the player a clean lane', () => {
     const sim = new RaceSim(buildRaceConfig(RACE_TIERS.find((t) => t.modifiers.includes('gunship'))!, 'standard', 'azure', 0)); let runs = 0;
     for (let i = 0; i < 60 / DT && sim.state === 'active'; i++) { const had = !!sim.strafe; sim.drive(sim.player, DT); sim.step(DT, sim.player.intent); if (sim.strafe && !had) { runs++; expect(sim.strafe.lanes.length).toBeLessThan(3); } }
@@ -95,7 +97,6 @@ describe('gunship', () => {
     expect(clear, `${clear} clear, ${hit} hit`).toBeGreaterThan(hit * 1.5);
   }, 30000);
   it('tiers with a gunship stay winnable with the free-foot rules on', () => {
-    for (const t of COMBAT_TIERS.filter((t) => t.modifiers.includes('gunship')).slice(0, 6)) { let won = false; for (let s = 0; s < 6 && !won; s++) { const sim = new CombatSim(buildCombatConfig(t, 'apprentice', s)); sim.freeFoot = true; won = runCombatBot(sim, 200) === 'won'; } expect(won, t.name).toBe(true); }
     for (const t of RACE_TIERS.filter((t) => t.modifiers.includes('gunship')).slice(0, 5)) { const sim = new RaceSim(buildRaceConfig(t, 'apprentice', 'azure', 0)); sim.freeFoot = true; expect(runRaceBot(sim, 300), t.name).toBe('won'); }
   }, 60000);
 });

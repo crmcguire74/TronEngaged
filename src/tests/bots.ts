@@ -64,6 +64,7 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
     }
     if (o.focus >= 1 && sim.heldDiscs(P) === P.discIds.length && !it.throwHeld) it.recall = true;
     if (sim.heldDiscs(P) === 0 && sim.discs.some((d) => d.owner === P.id && d.state === 'flying' && d.age > 1.4)) it.recall = true;
+    if (sim.player.jumpT > 0) it.jump = false; // 👍 one press per leap, as a thumb would
     sim.step(DT, it);
     sim.events.length = 0;
   }

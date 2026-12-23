@@ -32,7 +32,7 @@ The simulation for all of this lives in `src/games/discs/ordnance.ts`, `src/game
 `src/games/cycles/obstacles.ts`. The desktop image has a final colour grade (`src/engine/engine.ts`). That pass must
 not swap the composer's buffers; the comment there says why. VR skips the whole post chain.
 
-Settings, Data, **Reset progress** starts Disc Arena, all Cycles, Combat or Racing again, or clears everything.
+Settings, **Reset progress** (second in the list, also from the pause menu) starts Disc Arena, all Cycles, Combat or Racing again, or clears everything.
 
 ### Launch and combat upgrades
 
@@ -145,17 +145,17 @@ In VR:
   contact: a side-on hit from the faster rider shoves the slower one bodily across the road, and a rival shoved into a
   rail is thrown off it.
 - **Thrown off the cycle** you land on foot, in first or third person, and run back to it: look around, sprint, and roll
-  over bikes (`src/games/cycles/onFoot.ts`). Combat allows 3 / 2 / 1 such crashes by difficulty before one is final.
+  over bikes (`src/games/cycles/onFoot.ts`). In Combat only a rival's disc does this: any wall derezzes you at once.
 - **Things fall apart** (`breakup.ts`, `breakupView.ts`, `gridBreakView.ts`). Sprint races (`breakaway`: 4, 26, 48, 62, 88,
   104) lose the road behind the field: it hangs back while you keep your speed and catches you when you do not. `crumble`
   circuits (8, 14, 20, 28, 38, 44, 58, 70, 78, 94, 110) have amber-outlined half-road slabs that shake, drop and stay gone.
   Arenas with `shrink` or `collapse` lose real floor tiles into a well, at the edge and in pits. Missing the road is a fall you
   see. Each effect is one draw, moved in the vertex shader.
-- A **gunship** strafes many race and combat tiers (`gunship.ts`, from race tier 4 and combat tier 3). It marks the lanes
-  first; one race lane is always clean, and in combat the burnt strip erases light walls.
+- A **gunship** strafes many race tiers (`gunship.ts`, from race tier 4). It marks the lanes first; one lane is always clean.
 - From tier 32 an **air interceptor** shadows whoever is leading and drops a hardlight barrier across part of the lane
   ahead of it. There is always a way past; the HUD says which side.
-- In Disc Arena, look at another platform (it lights up) and press A to hop to it.
+- In Disc Arena, look at another platform (it lights up) and press A to hop to it. Where you look wins over the stick, a press
+  mid-jump still counts, and a refused hop says why.
 - A is a timed surge of super speed, drawn from the boost reserve. Thumbstick clicks are not used for anything.
 - The menu opens only when left Y is held for 0.4 s, so a brushed button never interrupts a run. It gives **Quit to
   main menu** and shows live stick readings at the foot of the panel.
