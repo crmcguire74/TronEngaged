@@ -24,18 +24,25 @@ export interface BarrierDef {
   /** A maze pillar: solid to bodies as well as discs (other barriers hang over the gaps and only stop discs). */ pillar?: boolean;
   volatile?: boolean;
   street?: 'tower' | 'divider' | 'cover' | 'gate';
+  /** Street cover is always a recognisable object: which one, and which way its front faces. */ prop?: StreetProp; face?: number;
   orbit?: { r: number; speed: number; phase: number };
   spin?: number;
   lift?: { phase: number; speed: number };
 }
+export type StreetProp = 'cargo-pod' | 'parked-flyer' | 'kiosk' | 'vending' | 'tram' | 'reactor' | 'light-tree' | 'monument' | 'dj-booth' | 'crash-rail';
+export const ZONES = ['hangar', 'market', 'transit', 'plaza', 'reactor', 'garden', 'club'] as const;
+export type Zone = (typeof ZONES)[number];
 export interface District {
-  zone: 'hangar' | 'market' | 'transit';
+  zone: Zone;
+  /** Floor hazards that glow, then fire: reactor vents and club dance pads. */ pads?: { x: number; z: number; r: number; phase: number }[];
+  /** Garden trees: standing beside one refills your shield. */ trees?: { x: number; z: number }[];
   name: string;
   z: number;
   gate: number;
   fork: number;
 }
 export interface ArenaDef {
+  /** Light staff racks along a street. */ racks?: { x: number; z: number }[];
   districts?: District[];
   sides: number; radius: number; ceiling: number; floor: number;
   platforms: PlatformDef[]; barriers: BarrierDef[];
@@ -136,7 +143,29 @@ function wideArena(spec: ArenaSpec, rng: Rng): ArenaDef {
 // The floor is shared for simulation purposes only. Streets and buildings are
 // defined once here for collision, navigation, the HUD and the rendered city.
 export const STREET_HALF = 19, BLOCK = 52, CONTACT = 14;
-export const DISTRICT_NAMES = ['Skyport', 'Prism Market', 'Transit Exchange', 'Signal Row', 'Helix Station', 'North Spire'];
+
+/** Half extents and height of every street prop, matching scripts/blender/build_props.py with its front to +Z. */
+const PROP: Readonly<Record<StreetProp, readonly [number, number, number]>> = {
+  'cargo-pod': [2.1, 1.6, 3], 'parked-flyer': [2.1, 1.85, 1.9], kiosk: [3, 1.6, 3.1], vending: [1.65, 0.65, 2.7], tram: [1.1, 4.3, 3.3],
+  reactor: [1.5, 1.5, 4.7], 'light-tree': [1.1, 1.1, 3.2], monument: [2.1, 2.1, 7.2], 'dj-booth': [3, 1.3, 3.7], 'crash-rail': [3, 0.48, 0.88],
+};
+const ZONE_NAMES: Readonly<Record<Zone, readonly string[]>> = {
+  hangar: ['Launch Apron', 'Flight Deck Nine'], market: ['Lantern Market', 'Night Kitchen Row'], transit: ['Interchange Hall', 'Terminal East'], plaza: ['Founders Plaza', 'Champion Steps'],
+  reactor: ['Reactor Row', 'Coolant Works'], garden: ['Glass Garden', 'Orchard of Light'], club: ['Pulse District', 'The Undertone'],
+};
+/** [prop, x, z offset from the district centre, quarter turns]. The centre lane and the patrol's marks stay clear. */
+type Placed = readonly [StreetProp, number, number, number?];
+const LAYOUTS: Readonly<Record<Zone, readonly Placed[]>> = {
+  hangar: [['parked-flyer', 11, 4, 1], ['parked-flyer', -11.5, -5, 3], ['cargo-pod', -10.5, 7], ['cargo-pod', -15.5, 5, 1], ['cargo-pod', 14.5, -8], ['crash-rail', 0, 2]],
+  market: [['kiosk', 13.6, 5, 3], ['kiosk', -13.6, -2, 1], ['crash-rail', 7, 4], ['crash-rail', -7, 7], ['vending', -17.2, 7, 1], ['vending', 16.8, -6, 3], ['cargo-pod', -10.5, -11]],
+  transit: [['tram', 12.6, 3], ['tram', -12.6, -3], ['vending', -16.8, 9, 1], ['vending', 16.8, -9, 3], ['crash-rail', 0, 9]],
+  plaza: [['monument', 0, 4], ['light-tree', 11, 9], ['light-tree', -11, 9], ['light-tree', 12, -8], ['light-tree', -12, -8], ['crash-rail', 12, 1, 1], ['crash-rail', -12, 1, 1]],
+  reactor: [['reactor', 7.5, 6], ['reactor', -7.5, 2], ['reactor', 12.5, -4], ['reactor', -12.5, -8], ['cargo-pod', 15, 8, 1], ['cargo-pod', -15, 8, 1], ['crash-rail', 0, 9]],
+  garden: [['light-tree', 6.5, 7], ['light-tree', -8, 4], ['light-tree', 13, 0], ['light-tree', -14, -4], ['light-tree', 9.5, -7], ['light-tree', -11, 11], ['crash-rail', 0, 1.5], ['crash-rail', -11, -11]],
+  club: [['dj-booth', 0, -12.4], ['vending', 16.8, 6, 3], ['vending', -16.8, 6, 1], ['crash-rail', 12, -1, 1], ['crash-rail', -12, -1, 1], ['cargo-pod', 14.5, -9, 1], ['cargo-pod', -14.5, -9, 1]],
+};
+/** Districts open to the skyline instead of walled in by buildings. */
+export const openZone = (z: Zone) => z === 'plaza' || z === 'garden';
 
 function roamArena(spec: ArenaSpec, rng: Rng): ArenaDef {
   const count = spec.districtCount ?? 3;
@@ -146,32 +175,30 @@ function roamArena(spec: ArenaSpec, rng: Rng): ArenaDef {
     { x: 0, y: 0, z: 0, r: radius, side: 0, spawn: { x: 0, z: start + 26 } },
     { x: 0, y: 0, z: 0, r: radius, side: 1, spawn: { x: 0, z: start - 4 }, ghost: true },
   ];
-  const barriers: BarrierDef[] = [], districts: District[] = [];
-  const block = (street: BarrierDef['street'], x: number, z: number, hx: number, hz: number, height: number) =>
-    barriers.push({ street, x, z, hx, hz, y: height / 2, hy: height / 2, yaw: 0, hp: 0, pillar: true }) - 1;
-  const first = rng.int(0, DISTRICT_NAMES.length - 1);
-  const direction = rng.range(0, 1) < .5 ? 1 : -1;
+  const barriers: BarrierDef[] = [], districts: District[] = [], racks: { x: number; z: number }[] = [];
+  const block = (street: BarrierDef['street'], x: number, z: number, hx: number, hz: number, height: number, more: Partial<BarrierDef> = {}) =>
+    barriers.push({ street, x, z, hx, hz, y: height / 2, hy: height / 2, yaw: 0, hp: 0, pillar: true, ...more }) - 1;
+  const put = (prop: StreetProp, x: number, z: number, turn = 0) => { const [w, d, h] = PROP[prop], side = turn % 2 === 1; block('cover', x, z, side ? d : w, side ? w : d, h, { prop, face: turn * Math.PI / 2 }); };
+  const first = rng.int(0, ZONES.length - 1), mirror = rng.next() < .5 ? 1 : -1;
   for (let i = 0; i < count; i++) {
-    const z = start - i * BLOCK, side = i % 2 ? -direction : direction;
-    const fork = side * rng.range(1, 4);
-    const gate = block('gate', 0, z - 15, STREET_HALF, .32, 6);
-    const zone = (['hangar','market','transit'] as const)[(first+i)%3];
-    districts.push({ z, gate, zone, name: DISTRICT_NAMES[(i + first) % DISTRICT_NAMES.length], fork });
-    // Offset storefronts leave a sight line through the middle and a flank on each side.
-    for (const s of [-1, 1]) {
-      const offset = rng.range(9, 12), height = rng.range(2.6, 5);
-      if (zone==='market') {
-        // Low counters leave enough room to vault across either aisle.
-        block('cover',s*7,z+side*s*5,3,.48,.88);
-        block('cover',s*13,z-side*s*5,1.6,2.8,height);
-      } else if (zone==='transit') {
-        block('cover',s*offset,z,1.05,4.2,3.8);
-      } else block('cover',s*(offset+2),z+side*s*6,2.1,1.6,height);
-      block('tower', s * (STREET_HALF + 5), z, 5, BLOCK / 2, 20);
-    }
+    const z = start - i * BLOCK, flip = i % 2 ? -mirror : mirror, zone = ZONES[(first + i * 3) % ZONES.length];
+    const gate = block('gate', 0, z - 15, STREET_HALF, .32, 6), names = ZONE_NAMES[zone];
+    const layout = LAYOUTS[zone].map(([p, x, dz, turn = 0]) => [p, x * flip, dz, turn && flip < 0 ? 4 - turn : turn] as const);
+    for (const [p, x, dz, turn] of layout) put(p, x, z + dz, turn);
+    const at = (list: readonly (readonly [number, number, number])[]) => list.map(([x, dz, phase], k, all) => ({ x: x * flip, z: z + dz, r: zone === 'club' ? 4.1 : 2.2, phase: phase || k / all.length }));
+    districts.push({
+      z, gate, zone, name: names[Math.floor(i / ZONES.length + rng.next() * names.length) % names.length], fork: flip * rng.range(1, 4),
+      pads: zone === 'club' ? at([[-5, 6, 0], [5, 6, 0], [5, -5, 0], [-5, -5, 0]]) : zone === 'reactor' ? at([[0, 4, 0], [3.5, -2, 0], [-3.5, -7, 0], [9, 0, 0], [-10, -3, 0]]) : undefined,
+      trees: zone === 'garden' || zone === 'plaza' ? layout.filter(([p]) => p === 'light-tree').map(([, x, dz]) => ({ x, z: z + dz })) : undefined,
+    });
+    racks.push({ x: flip * 4.2, z: z + 12.4 });
+    // buildings stand flush with the kerb; open districts end at a balustrade you see over
+    for (const s of [-1, 1]) block('tower', s * (STREET_HALF + 5), z, 5, BLOCK / 2, openZone(zone) ? 1.1 : 20);
     if (i < count - 1) {
-      // A transit hall divides the street into two parallel alleys, rejoining before the next patrol.
-      block('divider', fork, z - BLOCK / 2, 5, 7, rng.range(9, 19));
+      // The street forks round an island block of shops, or a pair of trams laid up between districts.
+      const { fork } = districts[i];
+      if (i % 2) for (const s of [-1, 1]) block('divider', fork + s * 2.1, z - BLOCK / 2, 1.1, 4.3, 3.3, { prop: 'tram' });
+      else block('divider', fork, z - BLOCK / 2, 5, 7, 9);
       for (const s of [-1, 1]) block('tower', s * 17, z - BLOCK / 2, 2, 6, 11);
     }
   }
@@ -181,12 +208,11 @@ function roamArena(spec: ArenaSpec, rng: Rng): ArenaDef {
   }
   for (let i = 0; i < (spec.volatile ?? 0); i++) {
     const d = districts[i % count];
-    barriers.push({ x: (i % 2 ? 1 : -1) * (5 + Math.floor(i / count) * 2), y: 1.5, z: d.z + 1,
+    barriers.push({ x: (i % 2 ? 1 : -1) * (5 + Math.floor(i / count) * 2), y: 1.5, z: d.z - 1,
       hx: .8, hy: .8, hz: .8, yaw: 0, hp: 1, volatile: true, spin: .7 });
   }
-  return { sides: 8, radius: radius + 2, ceiling: 48, floor: 0, platforms, barriers, districts };
+  return { sides: 8, radius: radius + 2, ceiling: 48, floor: 0, platforms, barriers, districts, racks };
 }
-
 function gapOk(a: PlatformDef, b: PlatformDef, ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z) {
   return Math.hypot(ax - bx, az - bz) - a.r - b.r <= HOP_GAP && Math.abs(ay - by) <= HOP_RISE;
 }

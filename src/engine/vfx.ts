@@ -227,7 +227,8 @@ export class Ribbon {
     const al = new Float32Array(segments * 2); for (let i = 0; i < segments; i++) al[i * 2] = al[i * 2 + 1] = 1 - i / (segments - 1); g.setAttribute('alpha', new THREE.BufferAttribute(al, 1));
     const idx: number[] = []; for (let i = 0; i < segments - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 1 } },
-      vertexShader: 'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      // a trail passing the viewer's head thins out, so it never fills the view like a laser would
+      vertexShader: 'attribute float alpha; varying float vA; void main(){ vec4 v = modelViewMatrix * vec4(position,1.0); vA = alpha * smoothstep(1.2, 7.0, -v.z); gl_Position = projectionMatrix * v; }',
       fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying float vA; void main(){ gl_FragColor = vec4(uColor * (1.0 + ${gain.toFixed(2)} * vA), vA * vA * uOpacity); ${TONE} }` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false;
   }

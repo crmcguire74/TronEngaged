@@ -18,6 +18,7 @@ export interface Archetype {
   special?: 'command' | 'disrupt' | 'blink' | 'ward';
   /** Every throw goes out as three blades. */ fan?: boolean;
   weapon?: Weapon;
+  /** Fights hand to hand with a light staff. */ melee?: boolean;
   /** Escalation ladder, highest hpAbove first. Rivals with one re-arm as the fight wears on. */ upgrades?: Upgrade[];
   boss?: BossDef;
 }
@@ -27,6 +28,10 @@ export interface BossDef { title: string; phases: BossPhase[] }
 const base: Archetype = { label: 'Sentinel', role: 'Direct shots, basic evasion', model: 'ivory', disc: 'ivory', tint: 0xdfeaff, scale: 1, hp: 60, speed: 3.2, throwSpeed: 19, cooldown: [2.6, 3.8], windup: 0.75, shieldUse: 0.34, dodgeUse: 0.15, bankShot: 0, homing: 0, burst: 1, aimError: 0.075, lead: 0.3, discs: 1, hopRate: 0.08 };
 
 export const ARCHETYPES: Record<string, Archetype> = {
+  duelist: {
+    ...base, label: 'Duelist', role: 'Closes in with a light staff. Parry it late or step out of reach',
+    model: 'crimson', disc: 'crimson', tint: 0xff3b6b, hp: 95, speed: 4.6, melee: true, discs: 0, shieldUse: 0.6, dodgeUse: 0.4, windup: 0.6,
+  },
   siphon: {
     ...base, label:'Siphon', role:'Steals shield on blocks. Parry to stun it.',
     model:'crimson', tint:0xff412a, disc:'crimson', hp:80, windup:1.15,

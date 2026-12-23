@@ -53,22 +53,22 @@ test('patrols require travel, keep the route closed until cleared, and never rep
   expect(sim.state).toBe('active');
   expect(sim.enemiesAlive()).toBe(0);
   while (sim.player.z > first.z + CONTACT && sim.time < 10) sim.step(DT, walk);
-  expect(sim.enemiesAlive()).toBe(1);
+  expect(sim.enemiesAlive()).toBe(sim.cfg.waves[0].length);
   expect(gate.alive).toBe(true);
   sim.player.z = gate.z + .85;
   for (let i = 0; i < 20; i++) sim.step(DT, walk);
   expect(sim.player.z).toBeGreaterThan(gate.z);
   for (let i = 0; i < 2 / DT; i++) sim.step(DT, idle);
-  sim.damage(sim.fighters[1], 500, 0, 0, 'disc');
+  for (const f of sim.fighters.slice(1)) sim.damage(f, 500, 0, 0, 'disc');
   for (let i = 0; i < 4 / DT; i++) sim.step(DT, idle);
   expect(gate.alive).toBe(false);
   expect(sim.state).toBe('active');
   expect(sim.wave).toBe(1);
   expect(sim.enemiesAlive()).toBe(0);
-  expect(sim.enemiesRemaining()).toBe(1);
+  expect(sim.enemiesRemaining()).toBe(sim.cfg.waves[1].length);
   sim.player.z = sim.district!.z + CONTACT - .2;
   sim.step(DT, idle);
-  expect(sim.enemiesAlive()).toBe(1);
+  expect(sim.enemiesAlive()).toBe(sim.cfg.waves[1].length);
   expect(sim.fighters[2].z).toBeLessThan(sim.player.z);
 });
 

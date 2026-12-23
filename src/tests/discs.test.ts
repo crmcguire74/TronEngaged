@@ -163,6 +163,9 @@ it('walking and knockback can both carry a player past a deck edge',()=>{
     run(sim,{...emptyIntent(),mx:cause==='edge'?1:0},.35);
     expect(p.falling).toBe(true);
     expect(sim.events).toContainEqual({type:'fall',id:p.id,cause});
+    // the drop is long enough to watch: still going after a second, caught by the grid before two
+    run(sim,emptyIntent(),1);
+    expect(p.falling).toBe(true); expect(p.y).toBeLessThan(home.y-12);
     run(sim,emptyIntent(),1);
     expect(p.falling).toBe(false);
     expect(p.hp).toBe(cause==='edge'?70:65);

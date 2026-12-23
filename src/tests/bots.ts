@@ -8,7 +8,7 @@ import { RaceSim } from '../games/cycles/race';
 export const DT = 1 / 120;
 
 export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
-  const it: DiscIntent = emptyIntent(); let hold = 0, gap = 0, strafe = 0, sd = 1, shieldT = 0;
+  const it: DiscIntent = emptyIntent(); let hold = 0, gap = 0, strafe = 0, sd = 1, shieldT = 0, around = 0;
   const steps = Math.round(maxSeconds / DT);
   for (let i = 0; i < steps && sim.state === 'active'; i++) {
     const P = sim.player; it.jump = false; it.dodge = false; it.recall = false;
@@ -37,6 +37,10 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
       const dx = (alley ? -Math.sign(previous.fork) * 10 : 0) - P.x;
       it.mx = Math.max(-1, Math.min(1, dx));
       it.mz = alley && Math.abs(dx) > 1.2 ? 0 : -1;
+      // walk round whatever stands in the lane: slide along it to one side until the way ahead opens
+      const shut = (x: number, z: number) => [-.5, .5].some(w => sim.blocked(P.x + z * w, .5, P.z - x * w, P.x + z * w + x * 1.6, .5, P.z - x * w + z * 1.6));
+      if (shut(0, -1)) { if (!around) around = P.x > 0 ? 1 : -1; if (shut(around, 0)) around = -around; it.mx = around; it.mz = shut(around * .7, -.7) ? 0 : -.7; }
+      else if (around) { it.mx = 0; it.mz = -1; if (![-1, 1].some(x => shut(x, 0))) around = 0; }
       it.ax = 0; it.ay = 0; it.az = -1;
     }
     const p = sim.platforms[P.platform];
@@ -46,6 +50,7 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
       it.mz=Math.max(-.6,Math.min(.6,p.z-P.z));
     }
     if (sim.sweepZ!==null && P.z-sim.sweepZ<3 && P.z>sim.sweepZ && sim.sweepAge>=4.5) it.jump=true;
+    if (sim.gantryIn > 0 && sim.gantryIn < .2) it.jump = true;
     if (p && p.surgeArmed && p.surge < 0.25) it.jump = true;
     if (p && p.state === 'warn') { it.jump = true; it.mx = sd; }
     // outer regions: walk out of a shell's ring and off burning deck, jump tethers and the pendulum, spend Focus

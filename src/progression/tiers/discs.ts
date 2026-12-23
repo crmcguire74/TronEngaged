@@ -3,7 +3,7 @@ import type { EnemySpawn, TierDefinition } from '../types';
 type P = Record<string, number | string>;
 const e = (type: string, count: number, difficulty: number): EnemySpawn => ({ type, count, difficulty });
 const ENV = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-lattice', 'corruption-zone', 'grand-colosseum', 'null-sector', 'ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon'];
-let n = 0;
+let n = 0, venue = 0;
 function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: string[], params: P, extra: Partial<TierDefinition> = {}): TierDefinition {
   n++;
   if ([1, 2, 3, 7, 12, 16, 21, 31, 39, 43, 48, 57, 67, 79].includes(n) && !modifiers.includes('amp')) {
@@ -66,6 +66,21 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
     modifiers.push(high ? 'skybridge' : 'icehouse');
     brief = (n >= 11 ? 'Bank off a moving blue target to guide your disc. ' : 'Bank off a blue target for a guided hit. ') + brief;
   }
+  // Venues that move: every deck arena without its own building is a train duel, a falling lift or the open chamber,
+  // and never the same one twice running.
+  const open = !['roam', 'icehouse', 'skybridge', 'meridian', 'maze'].some(m => modifiers.includes(m));
+  if (open) {
+    const kind = (['express', 'descent', ''] as const)[venue++ % 3];
+    if (kind) modifiers.push(kind);
+    if (kind === 'express') brief = 'Two trains at full speed. Jump the low gantry when the horn sounds. ' + brief;
+    if (kind === 'descent') brief = 'The arena is a lift, and it is falling. ' + brief;
+  }
+  if (modifiers.includes('roam')) {
+    // a duelist walks every route: it wants to be close, and the staff racks are how you answer
+    const duelist = e('duelist', 1, Math.min(.9, .3 + n * .008)), w = extra.waves;
+    if (w?.length) extra = { ...extra, waves: w.map((g, i) => i === w.length - 1 ? [...g, duelist] : g) }; else enemies = [...enemies, duelist];
+    brief = 'Take a light staff from the rack and fight up close. ' + brief;
+  } else if (n >= 3 && n % 4 !== 1) { modifiers.push('armory'); brief += ' Weapon drops land on your decks: javelin, trident or cleaver.'; }
   // The original ladder ends in Null Sector. Elite events supply their own environment.
   return { id: n, mode: 'discs', name, brief, environment: ENV[Math.min(6, Math.floor((n - 1) / 5))], enemies, modifiers, objective: extra.boss ? 'defeat-boss' : 'eliminate-all-enemies', unlocks: [], params: { playerPlatforms: 1, enemyPlatforms: 1, heights: 'flat', maxAttackers: 1, discSpeed: 1, ...params }, scoreMul: 1 + (n - 1) * 0.08, ...extra };
 }

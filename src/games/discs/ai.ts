@@ -1,5 +1,6 @@
 import { clamp } from '../../engine/math';
 import type { DiscIntent, DiscSim, Fighter } from './sim';
+import { duelistThink } from './melee';
 
 /** States required by PRD 12.1: positioning, aiming, attacking, defending, dodging, recovering, retreating. */
 export type AiMode = 'positioning' | 'aiming' | 'attacking' | 'defending' | 'dodging' | 'recovering' | 'retreating';
@@ -137,6 +138,7 @@ export function aiThink(sim: DiscSim, f: Fighter, dt: number): DiscIntent {
   }
   if (!it.dodge) { const gx = p.x + ai.tx - f.x, gz = p.z + ai.tz - f.z, gl = Math.hypot(gx, gz); if (gl > 0.25) { const k = Math.min(1, gl); it.mx = (gx / gl) * k; it.mz = (gz / gl) * k; } }
 
+  if (arch.melee && sim.roam) { duelistThink(sim, f); return it; }
   // --- specials
   if (arch.special) {
     ai.specialT -= dt;

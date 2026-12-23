@@ -6,6 +6,7 @@ import { ARCHETYPES, type Archetype, type Weapon } from './archetypes';
 import { CONTACT, HOP_GAP, HOP_RISE, wallNormals, type ArenaDef, type BarrierDef, type PlatformDef } from './arena';
 import { Ordnance } from './ordnance';
 import { aiThink, initAi, type AiState } from './ai';
+import { Melee, type ArmsKind } from './melee';
 
 export interface StrikeDrone {
   x:number; y:number; z:number;
@@ -17,7 +18,7 @@ export interface DiscIntent {
   mx: number; mz: number;
   /** Normalised aim / throw direction in world space. */
   ax: number; ay: number; az: number;
-  throwHeld: boolean; shield: boolean; jump: boolean; dodge: boolean; recall: boolean;
+  throwHeld: boolean; shield: boolean; jump: boolean; dodge: boolean; recall: boolean; /** swing a held staff */ swing?: boolean;
   /** Optional throw speed multiplier (VR gesture throws). */
   power?: number;
   /** Optional world-space release point (tracked hand in VR); clamped to arm's reach. */
@@ -30,6 +31,7 @@ export interface Platform {
   state: 'up' | 'warn' | 'down'; surge: number; surgeArmed: boolean; r: number; side: 0 | 1;
   /** Breakable decks: hits left before the deck fails (0 = indestructible), and whether it has already gone. */
   integrity: number; gone: boolean; breakT: number;
+  /** Seconds since the deck let go (0 while it holds), and seconds since its warning began. */ dropT: number; warnT: number;
 }
 export interface Barrier { def: BarrierDef; x: number; y: number; z: number; yaw: number; hp: number; alive: boolean; flash: number }
 export interface Fighter {
@@ -42,6 +44,8 @@ export interface Fighter {
   alive: boolean; falling: boolean; fallT: number; spawnT: number; /** seconds until the shield can be raised again after a throw */ guardLock: number;
   winding: boolean; wind: number; throwCd: number; lastThrowHeld: boolean;
   discIds: number[]; ai: AiState | null; phase: number; moving: number;
+  /** Close combat: staff hits left, swing in progress, recovery, a rival's strike wind-up, and the combo step. */ staff?: number; swingT?: number; swingCd?: number; strike?: number; combo?: number; lastSwing?: number;
+  /** A weapon from a drop pod and the throws left in it. */ arms?: { kind: ArmsKind; ammo: number } | null;
 }
 export interface Disc {
   id: number; owner: number; team: 0 | 1; kind: string; state: 'held' | 'flying' | 'returning';
@@ -71,6 +75,11 @@ const FIGHTER_R = 0.5, DISC_R = 0.2, MAX_BOUNCES = 3, RETURN_SPEED = 34, ENERGY_
 export const DISC_DAMAGE = 25;
 const seg = { s: 0, t: 0 };
 
+/** Seconds the player spends dropping before the grid catches them: long enough to see the deck leave and the shaft open. */
+export const PLAYER_FALL = 1.9;
+/** Shared by falling bodies and falling decks, so a rider and the deck under them go down together. */
+export const fallSpeed = (t: number) => Math.min(30, 4 + 26 * t);
+export const fallDepth = (t: number) => t < 1 ? 4 * t + 13 * t * t : 17 + 30 * (t - 1);
 /** How long after a throw the shield stays down. */
 export const THROW_GUARD_LOCK = 0.55;
 export class DiscSim {
@@ -86,6 +95,8 @@ export class DiscSim {
   /** Power nodes ('pickups' tiers) and the charge the next throw carries. */ nodes: PowerNode[] = []; nodeT = 6; buff: '' | 'split' | 'pierce' = '';
   readonly drones: StrikeDrone[] = [];
   readonly ordnance: Ordnance;
+  readonly melee: Melee;
+  /** What last hurt the player: shown when a run ends. */ lastCause = '';
   railReady = false;
   private nextStrike = 3.5;
   private strikeCount = 0;
@@ -104,8 +115,45 @@ export class DiscSim {
     return d.z - 13 + Math.max(0,this.sweepAge-4.5)*12;
   }
   strikeZone: {x:number;z:number;left:number} | null=null;
+  /** Express duels: x of the low gantry while it crosses the decks, and seconds until it arrives (counted from the horn). */
+  gantryX: number | null = null; gantryIn = 0; private gantryT = -3; private gantryHit = new Set<number>();
+  private stepGantry(dt: number) {
+    const before = this.gantryT; this.gantryT += dt; const HORN = 9, START = 10.8, V = 21;
+    if (before < HORN && this.gantryT >= HORN) { this.gantryHit.clear(); this.events.push({ type: 'gantryHorn' }); }
+    const x = 38 - (this.gantryT - START) * V, P = this.player; this.gantryX = this.gantryT >= START ? x : null;
+    this.gantryIn = this.gantryT >= HORN && x > P.x - 1 ? Math.max(0, START - this.gantryT) + (Math.min(38, x) - P.x) / V : 0;
+    if (this.gantryX === null) return;
+    for (const f of this.fighters) {
+      if (this.gantryHit.has(f.id) || !f.alive || f.spawnT > 0 || f.falling || x > f.x || x < f.x - 1.4) continue;
+      this.gantryHit.add(f.id); if (f.hop || f.jumpT > 0) { if (f.isPlayer) this.award(60, 'Gantry cleared'); continue; }
+      if (f.isPlayer) this.damage(f, Math.round(12 * this.cfg.hazardMul), 0, 0, 'gantry'); else { f.stagger = Math.max(f.stagger, 1.4); f.shieldUp = false; }
+      this.events.push({ type: 'gantryHit', id: f.id, x: f.x, y: f.y + .6, z: f.z });
+    }
+    if (x < -38) { this.gantryT = 0; this.gantryX = null; }
+  }
+  private padHit = new Set<number>();
+  /** Reactor vents and club pads share one clock: quiet, a 1.4 s glow, then 0.7 s live. */
+  padState(i: number): { warn: number; live: boolean } {
+    const d = this.district, p = d?.pads?.[i]; if (!p || this.approaching) return { warn: 0, live: false };
+    const t = (this.sweepAge + p.phase * 6) % 6; return { warn: clamp((t - 3.6) / 1.4, 0, 1), live: t >= 5 && t < 5.7 };
+  }
+  private stepPads(dt: number) {
+    const d = this.district; if (!d?.pads) return; this.sweepAge += dt;
+    d.pads.forEach((p, i) => {
+      const { live } = this.padState(i);
+      if (!live) { if (this.padHit.has(i)) this.padHit.delete(i); return; }
+      if (!this.padHit.has(i)) { this.padHit.add(i); this.events.push({ type: 'padLive', x: p.x, y: 0.1, z: p.z, r: p.r, zone: d.zone }); 
+        for (const f of this.fighters) if (f.alive && f.spawnT <= 0 && f.y < 0.7 && Math.hypot(f.x - p.x, f.z - p.z) < p.r) {
+          if (f.isPlayer) this.damage(f, Math.round(10 * this.cfg.hazardMul), 0, 0, d.zone === 'club' ? 'beat' : 'vent'); else { f.stagger = Math.max(f.stagger, 1.2); f.shieldUp = false; }
+        } }
+    });
+  }
   private stepSweep(dt:number) {
+    if (this.district?.zone === 'garden') { // light trees feed a shield to whoever stands by them
+      const P = this.player; if (this.district.trees?.some((t) => Math.hypot(P.x - t.x, P.z - t.z) < 3.4)) { P.shield = Math.min(P.maxShield, P.shield + 24 * dt); P.hp = Math.min(P.maxHp, P.hp + 2.5 * dt); }
+    }
     if (this.approaching) { this.strikeZone=null; return; }
+    this.stepPads(dt);
     if (this.district?.zone==='hangar') {
       this.sweepAge+=dt;
       const p=this.player;
@@ -119,12 +167,12 @@ export class DiscSim {
         else { f.stagger=Math.max(f.stagger,1.8); f.shieldUp=false; }
       }
       this.strikeZone=null;
-      this.sweepAge=0;
+      this.sweepAge=-5; // nine quiet seconds between strikes
       return;
     }
     if (this.district?.zone!=='transit') return;
     this.sweepAge+=dt;
-    if (this.sweepAge>=7) { this.sweepAge=0; this.sweepHit=false; }
+    if (this.sweepAge>=7) { this.sweepAge=-5; this.sweepHit=false; }
     const z=this.sweepZ;
     if (z===null || this.sweepAge<4.5 || this.sweepHit) return;
     const p=this.player;
@@ -138,9 +186,9 @@ export class DiscSim {
 
   constructor(cfg: DiscSimConfig) {
     this.cfg = cfg; this.rng = new Rng(cfg.seed);
-    this.walls = wallNormals(cfg.arena); this.ordnance = new Ordnance(this);
+    this.walls = wallNormals(cfg.arena); this.ordnance = new Ordnance(this); this.melee = new Melee(this);
     const deckHp = cfg.modifiers.includes('fragile-platforms') ? Math.max(2, cfg.platformHp ?? 4) : 0;
-    for (const def of cfg.arena.platforms) this.platforms.push({ def, x: def.x, y: def.y, z: def.z, dx: 0, dy: 0, dz: 0, bx: def.x, by: def.y, bz: def.z, tx: def.x, ty: def.y, tz: def.z, state: 'up', surge: 0, surgeArmed: false, r: def.r, side: def.side, integrity: deckHp, gone: false, breakT: 0 });
+    for (const def of cfg.arena.platforms) this.platforms.push({ def, x: def.x, y: def.y, z: def.z, dx: 0, dy: 0, dz: 0, bx: def.x, by: def.y, bz: def.z, tx: def.x, ty: def.y, tz: def.z, state: 'up', surge: 0, surgeArmed: false, r: def.r, side: def.side, integrity: deckHp, gone: false, breakT: 0, dropT: 0, warnT: 0 });
     for (const def of cfg.arena.barriers) this.addBarrier(def);
     this.collapseOn = cfg.arena.platforms.some((p) => p.collapse) && !cfg.modifiers.includes('collapse-later');
     this.surgeOn = cfg.modifiers.includes('energy-surge');
@@ -241,6 +289,7 @@ export class DiscSim {
     this.stepNodes(dt); if (this.core) { this.core.rot += this.core.spin * dt; this.core.flash = Math.max(0, this.core.flash - dt); }
     if (this.ordnance.focusOn) this.ordnance.trigger(playerIntent.recall);
     const slow = dt * this.ordnance.rate;
+    if (playerIntent.swing) this.melee.swing(this.player);
     for (const f of this.fighters) {
       if (!f.alive) continue;
       f.px = f.x; f.py = f.y; f.pz = f.z;
@@ -253,7 +302,7 @@ export class DiscSim {
       const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), min = FIGHTER_R * 2.2; if (d >= min || d < 1e-4) continue;
       const push = (min - d) / 2, nx = dx / d, nz = dz / d; a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
     }
-    if (this.cfg.modifiers.includes('siege')) this.stepSiege();
+    this.melee.step(dt); if (this.cfg.modifiers.includes('express')) this.stepGantry(dt); if (this.cfg.modifiers.includes('siege')) this.stepSiege();
     this.stepDiscs(dt); this.ordnance.step(dt); if (this.cutter) this.stepBeams(dt);
     if (this.discs.some((d) => d.dead)) this.discs = this.discs.filter((d) => !d.dead);
     this.stepUpgrades();
@@ -299,6 +348,7 @@ export class DiscSim {
       if (d.move) { const s = Math.sin((this.time / d.move.period + d.move.phase) * Math.PI * 2); mx = d.move.ax * s; my = d.move.ay * s; mz = d.move.az * s; }
       p.x = p.bx + mx; p.y = p.by + my; p.z = p.bz + mz;
       p.dx = p.x - ox; p.dy = p.y - oy; p.dz = p.z - oz;
+      p.dropT = p.state === 'down' ? p.dropT + dt : 0; p.warnT = p.state === 'warn' ? p.warnT + dt : 0;
       if (p.gone) {
         // a broken deck warns for a moment, drops, and never comes back
         if (p.breakT > 0) { p.breakT -= dt; if (p.breakT <= 0 && p.state !== 'down') { p.state = 'down'; this.events.push({ type: 'platformBreak', index: i, x: p.x, y: p.y, z: p.z }); } }
@@ -351,8 +401,8 @@ export class DiscSim {
     const al = Math.hypot(it.ax, it.ay, it.az) || 1; f.ax = it.ax / al; f.ay = it.ay / al; f.az = it.az / al; f.yaw = Math.atan2(f.ax, f.az);
 
     if (f.falling) {
-      f.fallT += dt; f.y -= (4 + 26 * f.fallT) * dt; f.x += f.kx * dt; f.z += f.kz * dt;
-      if (f.fallT > 0.95) this.resolveFall(f);
+      f.fallT += dt; f.y -= fallSpeed(f.fallT) * dt; f.x += f.kx * dt; f.z += f.kz * dt;
+      if (f.fallT > (f.isPlayer ? PLAYER_FALL : 0.95)) this.resolveFall(f);
       return;
     }
     const p = this.platforms[f.platform];
@@ -462,8 +512,11 @@ export class DiscSim {
       this.drones.splice(i,1);
       const {tx:x,ty:y,tz:z,radius} = drone;
       this.events.push({type:'strike',x,y,z,radius});
-      if (!p.falling && !p.hop && p.jumpT<=0 && Math.hypot(p.x-x,p.z-z)<radius)
-        this.damage(p,Math.round(14*this.cfg.hazardMul),0,0,'strike');
+      if (!p.falling && !p.hop && p.jumpT<=0 && Math.hypot(p.x-x,p.z-z)<radius) {
+        // a raised shield takes the blast from any side
+        if (p.shieldUp) { p.shield-=30; this.events.push({type:'strikeBlocked',x,y:p.y+1.8,z}); if (p.shield<=0) this.breakShield(p); }
+        else this.damage(p,Math.round(14*this.cfg.hazardMul),0,0,'strike');
+      }
     }
     if (this.time < this.nextStrike || p.falling || p.hop || p.jumpT>0) return;
     // Freeze the target on the warning frame. A second strike tracks the escape route.
@@ -486,11 +539,13 @@ export class DiscSim {
         return;
       }
     }
-    this.nextStrike = this.time + (paired && side===1 ? duration*.62 : 8/this.cfg.hazardMul);
+    // two shots, then the drone leaves you alone for a long stretch
+    this.nextStrike = this.time + (side===1 ? paired ? duration*.62 : duration + 1.4 : 15/this.cfg.hazardMul);
     this.drones.push(drone);
     this.events.push({type:'targeted', x:drone.x,y:drone.y,z:drone.z});
   }
 
+  crackShield(f: Fighter) { this.breakShield(f); }
   private breakShield(f: Fighter) { f.shield = 0; f.shieldUp = false; f.shieldLock = 2.2; f.shieldRest = 0; f.stagger = Math.max(f.stagger, 0.5); this.events.push({ type: 'shieldBreak', id: f.id }); }
 
   /** Assisted platform transfer: only ever selects a reachable platform in the pushed direction. */
@@ -532,7 +587,7 @@ export class DiscSim {
   private resolveFall(f: Fighter) {
     f.falling = false; f.kx = f.kz = 0;
     if (f.isPlayer) {
-      this.stats.damageTaken += 30; f.hp -= 30;
+      this.stats.damageTaken += 30; f.hp -= 30; this.lastCause = 'fall';
       if (f.hp <= 0) { this.eliminate(f, 'fall'); return; }
       this.respawn(f);
     } else if (f.arch.boss) { f.hp -= f.maxHp * 0.12; if (f.hp <= 0) this.eliminate(f, 'fall'); else this.respawn(f); }
@@ -567,7 +622,10 @@ export class DiscSim {
       d.amped = true;
     }
     const pierce = !d.rail && f.isPlayer && this.buff === 'pierce'; if (pierce) this.buff = '';
-    const w = (d.weapon = pierce || d.rail ? 'lance' : f.arch.weapon ?? 'disc');
+    const arms = !d.rail && !pierce && f.isPlayer ? f.arms?.kind : undefined;
+    if (arms && --f.arms!.ammo <= 0) { f.arms = null; this.events.push({ type: 'armsSpent' }); }
+    d.light = arms === 'cleaver' ? 1.7 : arms === 'javelin' ? 1.35 : undefined;
+    const w = (d.weapon = pierce || d.rail || arms === 'javelin' ? 'lance' : arms === 'cleaver' ? 'arc' : f.arch.weapon ?? 'disc');
     const vk = w === 'lance' ? 1.55 : w === 'arc' ? 0.62 : 1;
     d.vx = f.ax * speed * vk; d.vy = f.ay * speed * vk; d.vz = f.az * speed * vk;
     d.homing = w === 'lance' ? 0 : f.arch.homing; d.target = f.isPlayer ? 0 : this.player.id;
@@ -578,12 +636,12 @@ export class DiscSim {
       this.events.push({ type: 'counter', id: f.id });
     }
     // Echo steers the equipped disc. Keep deliberate bank shots and power nodes intact.
-    const split = !d.rail && f.isPlayer && this.buff === 'split';
+    const split = !d.rail && f.isPlayer && (this.buff === 'split' || arms === 'trident');
     const aimingAtDrone = f.isPlayer && this.echo === 2 && this.drones.some(o => {
       const x=o.x-d.x,y=o.y-d.y,z=o.z-d.z;
       return x*f.ax+y*f.ay+z*f.az > .97*Math.hypot(x,y,z);
     });
-    if (f.isPlayer && this.echo === 2 && !split && !pierce && !d.rail && !aimingAtDrone) {
+    if (f.isPlayer && this.echo === 2 && !split && !pierce && !arms && !d.rail && !aimingAtDrone) {
       let best = .72;
       for (const rival of this.fighters) {
         if (!rival.alive || rival.team === f.team || rival.spawnT > 0 || rival.falling) continue;
@@ -609,7 +667,7 @@ export class DiscSim {
       for (const a of [-0.42, 0, 0.42]) { const c = Math.cos(a), sn = Math.sin(a), t: Disc = { ...d, id: this.nextId++, hit: new Set(), temp: true, weapon: 'disc', light: 0.5, homing: Math.max(1.35, d.homing), vx: d.vx * c + d.vz * sn, vz: -d.vx * sn + d.vz * c, vy: d.vy + 1.2 }; this.discs.push(t); ids.push(t.id); }
       d.state = 'held'; this.events.push({ type: 'split', id: f.id, discs: ids, x: d.x, y: d.y, z: d.z });
     } else if (split || f.kind === 'specter' || f.arch.fan) {
-      if (split) this.buff = '';
+      if (split && arms !== 'trident') this.buff = '';
       const ids: number[] = [];
       for (const a of [-0.21, 0.21]) {
         const c = Math.cos(a), sn = Math.sin(a), t: Disc = { ...d, id: this.nextId++, hit: new Set(), temp: true, vx: d.vx * c + d.vz * sn, vz: -d.vx * sn + d.vz * c };
@@ -784,6 +842,7 @@ export class DiscSim {
           d.state = 'returning';
           this.railReady = true;
           this.stats.intercepts = (this.stats.intercepts ?? 0)+1;
+          if (!this.drones.length) { this.nextStrike = this.time + 20/this.cfg.hazardMul; this.strikeCount = 0; }
           this.addScore(150,'Drone intercepted');
           if (o.warden) {
             for (const rival of this.fighters) {
@@ -965,7 +1024,8 @@ export class DiscSim {
     if (!f.alive || f.invuln > 0 && cause !== 'surge') return;
     if (this.warder(f)) { amount *= 0.45; this.events.push({ type: 'warded', id: f.id, x: f.x, y: f.y + 1, z: f.z }); }
     f.hp -= amount; if (cause !== 'burn') { f.stagger = Math.max(f.stagger, cause === 'surge' ? 0.3 : 0.38); f.kx += kx; f.kz += kz; f.winding = false; f.wind = 0; }
-    if (f.isPlayer) { this.stats.damageTaken += amount; this.combo = 0; if (this.rally > 1) { this.rally = 1; this.events.push({ type: 'rally', value: 1, broken: true }); } }
+    f.strike = 0;
+    if (f.isPlayer) { this.lastCause = cause; this.stats.damageTaken += amount; this.combo = 0; if (this.rally > 1) { this.rally = 1; this.events.push({ type: 'rally', value: 1, broken: true }); } }
     this.events.push({ type: 'damage', id: f.id, amount, cause, hp: f.hp });
     if (f.hp <= 0) this.eliminate(f, cause);
   }

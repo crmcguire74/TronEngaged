@@ -174,19 +174,25 @@ export const CITY_REFLECTION = `
 `;
 
 /** Glossy dark floor with anti-aliased grid lines, distance fade and a travelling scan pulse. */
-export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: number; glow?: number; offset?: number; sky?: THREE.Mesh } = {}): THREE.Mesh {
+export function gridFloor(size: number, th: Theme, cell = 4, opts: { fade?: number; glow?: number; offset?: number; sky?: THREE.Mesh; /** x, z, radius of an opening in the floor */ hole?: THREE.Vector3 } = {}): THREE.Mesh {
   // Reuse the dome texture and projection for a soft per-eye reflection without a second scene render.
   const sky = (opts.sky?.material as THREE.ShaderMaterial | undefined)?.uniforms;
   const mat = new THREE.ShaderMaterial({
-    defines: sky?.uPano.value ? { REFLECT_CITY: 1 } : {},
-    uniforms: { ...sky, uOffset: { value: opts.offset ?? 0 }, uReveal: { value: 1e6 }, uOrigin: { value: new THREE.Vector2() }, uLine: { value: new THREE.Color(th.line) }, uBase: { value: new THREE.Color(th.floor) }, uCell: { value: cell }, uFade: { value: opts.fade ?? size * 0.5 }, uTime: { value: 0 }, uGlow: { value: opts.glow ?? 1 }, uHalf: { value: size / 2 }, uPulse: { value: new THREE.Vector4(0, 0, -10, 0) } },
+    defines: { ...(sky?.uPano.value ? { REFLECT_CITY: 1 } : {}), ...(opts.hole ? { HOLE: 1 } : {}) },
+    uniforms: { ...sky, uHole: { value: opts.hole ?? new THREE.Vector3() }, uOffset: { value: opts.offset ?? 0 }, uReveal: { value: 1e6 }, uOrigin: { value: new THREE.Vector2() }, uLine: { value: new THREE.Color(th.line) }, uBase: { value: new THREE.Color(th.floor) }, uCell: { value: cell }, uFade: { value: opts.fade ?? size * 0.5 }, uTime: { value: 0 }, uGlow: { value: opts.glow ?? 1 }, uHalf: { value: size / 2 }, uPulse: { value: new THREE.Vector4(0, 0, -10, 0) } },
     vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `
       ${CITY_REFLECTION}
       uniform vec3 uLine, uBase; uniform float uCell, uFade, uTime, uGlow, uHalf, uOffset, uReveal; uniform vec2 uOrigin; uniform vec4 uPulse; varying vec3 vW;
       // anti-aliased lines that fade out (rather than smear into a haze) once a cell is smaller than a few pixels
       float grid(vec2 p, float c, float w){ vec2 g = abs(fract(p / c - 0.5) - 0.5) * c; vec2 fw = fwidth(p) * 1.2; vec2 l = 1.0 - smoothstep(vec2(w), vec2(w) + fw, g); l *= 1.0 - smoothstep(c * 0.12, c * 0.45, fw); return max(l.x, l.y); }
+      #ifdef HOLE
+      uniform vec3 uHole;
+      #endif
       void main(){
+        #ifdef HOLE
+        if (distance(vW.xz, uHole.xy) < uHole.z) discard;
+        #endif
         vec2 p = vW.xz; float dist = length(p - cameraPosition.xz);
         // uOffset shifts the lattice so a rider starting on the centre line is not sitting on a bright line
         float minor = grid(p + uOffset, uCell, 0.03);
