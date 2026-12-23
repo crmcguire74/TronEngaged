@@ -17,7 +17,7 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly rig = new THREE.Group();
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.08, 2400);
   world = new THREE.Group();
-  /** 0..1: the Focus look (desktop post chain only). */ calm = 0; private grade!: ShaderPass;
+  /** 0..1: the Focus look (desktop post chain only). */ calm = 0; private grade!: Record<string, THREE.IUniform>;
   private composer: EffectComposer; private bloom: UnrealBloomPass; private useBloom = true;
   shake = 0; private shakeOff = new THREE.Vector3(); reducedMotion = false;
   /** Full-screen fade used for comfort transitions (works in VR: it is a mesh on the camera). */
@@ -79,23 +79,24 @@ export class Engine {
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); bvec4 bad = bvec4(isnan(c.r) || isinf(c.r), isnan(c.g) || isinf(c.g), isnan(c.b) || isinf(c.b), isnan(c.a) || isinf(c.a)); gl_FragColor = any(bad) ? vec4(0.0, 0.0, 0.0, 1.0) : min(c, vec4(64.0)); }' }));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.4, 0.55, 0.9); this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
     // Final grade, on display-referred colour: cold shadows, warm highlights, a firmer toe, a slight lens split at the
     // rim and film grain. `uCalm` is the Focus look: colour drains to ice while the room runs slow.
-    this.grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uCalm: { value: 0 }, uAspect: { value: 1 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uCalm, uAspect; varying vec2 vUv;
-        void main(){ vec2 q = vUv - 0.5; float r2 = dot(q * vec2(uAspect, 1.0), q * vec2(uAspect, 1.0)); vec2 s = q * r2 * (0.0045 + 0.012 * uCalm);
-          vec3 c = vec3(texture2D(tDiffuse, vUv + s).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - s).b);
+    // It lives inside the output shader. As a pass of its own it pushed the output into the 4x multisampled buffer, so
+    // every frame paid for a second full-screen multisample write and resolve, which real GPUs feel most of all.
+    const output = new OutputPass(), mat = output.material as THREE.RawShaderMaterial, tap = 'gl_FragColor = texture2D( tDiffuse, vUv );';
+    const body = mat.fragmentShader, end = body.lastIndexOf('}'); this.grade = Object.assign(output.uniforms as Record<string, THREE.IUniform>, { uTime: { value: 0 }, uCalm: { value: 0 }, uAspect: { value: 1 } });
+    if (!body.includes(tap)) throw new Error('OutputShader changed: update the grade in engine.ts');
+    mat.fragmentShader = body.slice(0, end).replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform float uTime, uCalm, uAspect;')
+      .replace(tap, `vec2 q = vUv - 0.5; float r2 = dot(q * vec2(uAspect, 1.0), q * vec2(uAspect, 1.0)); vec2 s = q * r2 * (0.0045 + 0.012 * uCalm);
+          gl_FragColor = vec4(texture2D(tDiffuse, vUv + s).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - s).b, 1.0);`) + `
+          vec3 c = clamp(gl_FragColor.rgb, 0.0, 1.0);
           c = mix(c, c * c * (3.0 - 2.0 * c), 0.34); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           c += (1.0 - smoothstep(0.0, 0.42, l)) * vec3(-0.006, 0.003, 0.014) * smoothstep(0.004, 0.05, l); c *= mix(vec3(1.0), vec3(1.035, 1.0, 0.965), smoothstep(0.5, 1.0, l));
           c = mix(vec3(l), c, 1.1); c = mix(c, vec3(l) * vec3(0.72, 0.98, 1.18), uCalm * 0.62);
           c *= 1.0 - (0.3 + 0.35 * uCalm) * smoothstep(0.16, 0.95, r2);
           c += (fract(sin(dot(vUv * 917.0 + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.014;
-          gl_FragColor = vec4(c, 1.0); }` });
-    // The last pass goes to the screen, so it must not swap: a third swap would hand the next frame's RenderPass the
-    // buffer with no depth attachment, and every other frame would draw far things over near ones.
-    this.grade.needsSwap = false; this.composer.addPass(this.grade);
+          gl_FragColor = vec4(c, 1.0); }`;
+    this.composer.addPass(output);
     addEventListener('resize', () => this.resize()); this.resize();
   }
 
@@ -106,7 +107,7 @@ export class Engine {
   }
   /**
    * Desktop load shedding, driven by the app's frame-time governor: 0 = the chosen quality; 1 = no shadows; 2 = also
-   * at most 1x pixel ratio; 3 = also no bloom and 0.75x. A laptop GPU that cannot hold the chosen quality steps down
+   * at most 1x pixel ratio and a 0.75x scene buffer; 3 = also no bloom and 0.75x. A laptop GPU that cannot hold the chosen quality steps down
    * instead of crawling, and steps back up once frames are quick again.
    */
   setLoad(level: number) { if (level !== this.load) { this.load = level; this.applyLoad(); } }
@@ -116,7 +117,9 @@ export class Engine {
     // reset the renderer pixel ratio and touch its canvas during presentation.
     if (this.renderer.xr.isPresenting) return;
     const b = this.base, l = this.load; this.renderer.setPixelRatio(l >= 3 ? Math.min(b.dpr, 0.75) : l >= 2 ? Math.min(b.dpr, 1) : b.dpr);
-    this.useBloom = b.bloom && l < 3; this.renderer.shadowMap.enabled = b.shadows && l < 1; this.resize();
+    this.useBloom = b.bloom && l < 3; this.renderer.shadowMap.enabled = b.shadows && l < 1;
+    // The scene is drawn into the composer's buffers, not the canvas: unless these shrink too, a lower ratio saves nothing.
+    this.composer.setPixelRatio(l >= 2 ? 0.75 : 1); this.resize();
   }
   resize() {
     if (this.renderer.xr.isPresenting) return;
@@ -172,7 +175,7 @@ export class Engine {
     // smooth shake: two incommensurate sines per axis instead of a fresh random offset each frame, which strobed the
     // whole view; peak travel is 5 cm and it dies away in well under half a second
     if (this.shake > 0.001 && !xr) { const s = this.shake * this.shake * 0.09, e = this.elapsed; this.shakeOff.set((Math.sin(e * 37) * 0.6 + Math.sin(e * 23 + 1.7) * 0.4) * s, (Math.sin(e * 41 + 0.6) * 0.6 + Math.sin(e * 29 + 2.9) * 0.4) * s * 0.8, 0); this.camera.position.add(this.shakeOff); this.shake = Math.max(0, this.shake - dt * 3.2); }
-    if (xr || !this.useBloom) this.renderer.render(this.scene, this.camera); else { const u = this.grade.uniforms; u.uTime.value = this.reducedMotion ? 0 : this.elapsed; u.uAspect.value = innerWidth / innerHeight; u.uCalm.value += (this.calm - u.uCalm.value) * Math.min(1, dt * 7); this.composer.render(dt); }
+    if (xr || !this.useBloom) this.renderer.render(this.scene, this.camera); else { const u = this.grade; u.uTime.value = this.reducedMotion ? 0 : this.elapsed; u.uAspect.value = innerWidth / innerHeight; u.uCalm.value += (this.calm - u.uCalm.value) * Math.min(1, dt * 7); this.composer.render(dt); }
     this.camera.getWorldPosition(this.viewPos);
   }
   info() { const i = this.renderer.info; return { calls: this.stats.calls, triangles: this.stats.triangles, geometries: i.memory.geometries, textures: i.memory.textures }; }

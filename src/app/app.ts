@@ -268,7 +268,8 @@ export class App {
     if (!this.xr.presenting) {
       // Isolated hitches decay. Require sustained headroom before bringing detail back.
       if (dt > 1 / 48) {
-        this.slowT += dt;
+        // under about 28 fps the game is hard to steer, so step down in well under a second
+        this.slowT += dt > 1 / 28 ? dt * 2.5 : dt;
         this.fastT = 0;
       } else {
         this.slowT = Math.max(0, this.slowT - dt * 0.5);
