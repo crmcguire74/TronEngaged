@@ -245,7 +245,8 @@ export class CombatSession extends BaseSession {
         if (mine) { hud.toast('BREACH +150 · BOOST FULL','good'); xr.pulse('both',.45,75); }
         break;
       case 'cdiscThrow': if (mine) xr.pulse(xr.dominant,.9,90); audio.sfx('throw', mine ? undefined : { x: e.x, y: 1, z: e.z }); if (e.atPlayer) { audio.sfx('tellHoming'); hud.flash('warn'); } break;
-      case 'remount': hud.toast('BACK ON THE GRID','good'); audio.sfx('boost'); break;
+      case 'remount': hud.toast('BACK ON THE GRID · SHIELDED 3s','good'); audio.sfx('boost'); break;
+      case 'guardTurn': hud.toast('SHIELD TURNED YOU CLEAR','good'); audio.sfx('block'); vfx.ring(e.x, .8, e.z, 0x9fefff, .4, 4, .35); break;
       case 'cdiscHit': vfx.discStrike(e.x,e.y,e.z,e.player ? 0xff2a14 : col,e.dx,e.dz); audio.sfx("ram",mine ? undefined : e); if (e.by === this.sim.player.id && !e.player) { hud.toast('DISC TAKEDOWN', 'score'); audio.cheer(1); } else if (e.player) { xr.pulse('both',.85,180); input.rumble(.8,.7,180); } break;
       case 'cdiscSpent': vfx.sparks(e.x, 1, e.z, 0xffffff, 14, 5, 0.3); audio.sfx('ricochet', { x: e.x, y: 1, z: e.z }); break;
       case 'jump': audio.sfx('boost', mine ? undefined : { x: e.x, y: 0.5, z: e.z }); vfx.sparks(e.x, 0.3, e.z, col, 24, 6, 0.4, { x: 0, y: 1, z: 0 }); if (mine) { hud.toast('AIRBORNE — NO WALL BEHIND YOU', 'info'); xr.pulse('both', 0.6, 90); input.rumble(0.5, 0.5, 90); } break;

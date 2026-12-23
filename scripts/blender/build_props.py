@@ -227,3 +227,14 @@ for s in (-1, 1):
     tube('vein', [(s * .3, -5, .5), (s * .95, -3.2, .8), (s * 1.3, -.6, 1.0), (s * 1.0, 2.4, .95), (s * .4, 4.3, .75)], .05, p['LIGHT']); box('wl', (3.2, .07, .07), (s * 2.7, -1.62, .12), p['LIGHT']); prism('tail', [(2.4, .9), (4.4, 2.7), (5.0, 2.7), (4.3, .8)], s * .7, s * .85, p['BODY'], bevel=.02); box('taill', (.04, .9, .06), (s * .78, 4.6, 2.72), p['HOT'])
 cyl('eye', .5, .25, (0, -2.6, -.55), p['STEEL'], 24, bevel=.04); cyl('eyel', .32, .08, (0, -2.6, -.7), p['HOT'], 24)
 finish('gunship')
+
+# --- trident: a throwing fork, three light prongs on a short haft. Along +Z from the grip
+p = start()
+cyl('haft', .02, 1.1, (0, 0, .1), p['BODY'], 14); cyl('grip', .027, .3, (0, 0, 0), p['DARK'], 14, bevel=.004); cyl('pommel', .036, .09, (0, 0, -.47), p['HOT'], 12, r2=.02)
+for z in (-.17, .17, .42): torus('r', .027, .007, (0, 0, z), p['LIGHT'], seg=16, ring=6, flat=True)
+box('yoke', (.4, .05, .06), (0, 0, .67), p['STEEL'], bevel=.018); box('hub', (.11, .085, .15), (0, 0, .67), p['STEEL'], bevel=.02); cyl('eye', .03, .1, (0, 0, .67), p['HOT'], 16, (PI / 2, 0, 0))
+for x, h in ((-.18, 1.12), (0, 1.32), (.18, 1.12)):
+    prism('prong', [(-.034, .69), (-.026, h - .16), (0, h), (.026, h - .16), (.034, .69)], x - .011, x + .011, p['LIGHT'], bevel=.004)
+    if x: tube('horn', [(x * .4, 0, .66), (x * 1.18, 0, .7), (x * 1.1, 0, .86)], .017, p['STEEL'])
+    box('sock', (.05, .05, .1), (x, 0, .73), p['DARK'], bevel=.012)
+finish('trident')

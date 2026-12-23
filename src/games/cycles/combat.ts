@@ -35,6 +35,8 @@ export const DECK_H = 3.2;
 export interface Arrow { x: number; z: number; dir: number; hw: number; len: number }
 /** A disc thrown along the grid ('discs' tiers): straight, fast, stopped by any wall, fatal to a rider it reaches. */
 export interface GridDisc { id: number; owner: number; x: number; z: number; px: number; pz: number; dx: number; dz: number; lvl: number; life: number }
+/** Seconds of protection after climbing back on the bike. */
+export const REMOUNT_GUARD = 3;
 export const CDISC_SPEED = 46, CDISC_COOLDOWN = 7;
 /** The ramp's footprint: len along its launch direction, 2 * hw across it. */
 export function rampContains(rp: Ramp, x: number, z: number) { const alongX = DIRS[rp.dir][0] !== 0; return Math.abs(x - rp.x) < (alongX ? rp.len / 2 : rp.hw) && Math.abs(z - rp.z) < (alongX ? rp.hw : rp.len / 2); }
@@ -48,6 +50,7 @@ export const airHeight = (c: { airT: number; airDur: number; airFrom: number; ai
 export const onDeck = (d: Deck, x: number, z: number, m = 0) => Math.abs(x - d.x) < d.hx - m && Math.abs(z - d.z) < d.hz - m;
 export interface Cycle {
   fallen?:FallenRider;
+  /** Seconds after climbing back on in which a wall turns the bike instead of breaking it. */ guardT?: number;
   id: number; isPlayer: boolean; model: string; alive: boolean; /** seconds of flight left after a ramp */ airT: number;
   /** flight shape: total time, start and end height */ airDur: number; airFrom: number; airTo: number;
   /** 0 on the grid, 1 on a raised deck; trailLvl holds the level each trail vertex was laid on */ lvl: number; trailLvl: number[]; discCd: number;
@@ -267,7 +270,7 @@ export class CombatSim {
       if (c.isPlayer && this.cfg.modifiers.includes('adaptive')) this.turnBias = this.turnBias * 0.65 + t * 0.35;
       this.events.push({ type: 'turn', id: c.id, dir: c.dir, turn: t, x: c.x, z: c.z });
     }
-    c.phaseT = Math.max(0, c.phaseT - dt); c.shockT = Math.max(0, c.shockT - dt);
+    c.guardT = Math.max(0, (c.guardT ?? 0) - dt); c.phaseT = Math.max(0, c.phaseT - dt); c.shockT = Math.max(0, c.shockT - dt);
     if (it.ability && c.power) this.usePower(c);
     // tactical speed control
     const canBoost = it.boost && c.boost > 0.02;
@@ -300,7 +303,7 @@ export class CombatSim {
     if (ion !== c.ion) { c.ion = ion; if (c.isPlayer) this.events.push({ type: 'ion', on: ion }); }
     if (ion) c.boost = Math.min(1, c.boost + 0.22 * dt);
     const target = this.cfg.speed * (it.accel > 0.2 ? 1.28 : it.accel < -0.2 ? 0.66 : 1) * (c.boosting ? 1.8 : 1) * (c.shockT > 0 ? 0.6 : 1) * (ion ? 1.35 : 1);
-    c.speed = approach(c.speed, target, 34 * dt);
+    c.speed = approach(c.speed, target, ((c.guardT ?? 0) > 0 ? 9 : 34) * dt); // pulls away gently after a remount
     const [dx, dz] = DIRS[c.dir]; const dist = c.speed * dt;
     const nx = c.x + dx * dist, nz = c.z + dz * dist;
     // ramps: up one in its launch direction and the cycle leaves the grid; the trail breaks here and resumes on landing
@@ -378,7 +381,7 @@ export class CombatSim {
       // not the wall just behind it
       let victim: Cycle | null = null;
       for (const o of this.cycles) {
-        if (!o.alive || o.fallen || o.id === d.owner || o.airT > 0 || o.lvl !== d.lvl || o.phaseT > 0) continue;
+        if (!o.alive || o.fallen || (o.guardT ?? 0) > 0 || o.id === d.owner || o.airT > 0 || o.lvl !== d.lvl || o.phaseT > 0) continue;
         const along = (o.x - d.x) * d.dx + (o.z - d.z) * d.dz, across = Math.abs((o.x - d.x) * d.dz - (o.z - d.z) * d.dx);
         if (along > -1.1 && along < CDISC_SPEED * dt + 1.1 && across < 1.1) { victim = o; break; }
       }
@@ -485,8 +488,42 @@ export class CombatSim {
     const [dx, dz] = DIRS[c.dir]; this.dropTrail(c);
     if (kind !== 'disc') for (let i = 0; i < 8 && (i < 3 || this.solid(c.x, c.z)); i++) { c.x -= dx; c.z -= dz; }
     const edge = this.half - 3; c.x = c.px = clamp(c.x, -edge, edge); c.z = c.pz = clamp(c.z, -edge, edge); c.trail = [c.x, c.z]; c.trailLvl = [c.lvl];
-    c.speed = 0; c.boosting = c.grind = false; c.queue.length = 0; c.phaseT = c.shockT = 0; c.fallen = throwRider(c.x, c.lvl * DECK_H, c.z, tx * 9, tz * 9);
+    const fx = c.x, fz = c.z; if (!c.lvl) this.park(c);
+    c.speed = 0; c.boosting = c.grind = false; c.queue.length = 0; c.phaseT = c.shockT = 0; c.fallen = throwRider(fx, c.lvl * DECK_H, fz, tx * 9, tz * 9);
     this.events.push({ type: 'spill', id: c.id, kind, by, x: c.x, z: c.z, left: this.spills });
+  }
+  /** The bike slides clear of the wreck: to open floor within a short run, with a long straight to leave by. */
+  private park(c: Cycle) {
+    const x0 = c.x, z0 = c.z, seen = (x: number, z: number) => { const n = Math.ceil(Math.hypot(x - x0, z - z0)); for (let i = 2; i < n; i++) if (this.solid(x0 + (x - x0) * i / n, z0 + (z - z0) * i / n)) return false; return true; };
+    let best = -Infinity, bx = x0, bz = z0;
+    for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) {
+      const x = x0 + i * 2, z = z0 + j * 2, off = Math.hypot(i, j) * 2; if (off > 14 || this.solid(x, z) || !seen(x, z)) continue;
+      const runs = [0, 1, 2, 3].map((k) => this.freeDist(x, z, k, 44)), score = Math.max(...runs) + 4 * Math.min(6, ...runs) - off * 0.8; if (score > best) { best = score; bx = x; bz = z; }
+    }
+    c.x = c.px = bx; c.z = c.pz = bz; c.trail = [bx, bz];
+  }
+  /** Heading with the longest clear run from here. */
+  private openDir(c: Cycle, skip = -1) { let dir = c.dir, best = -1; for (let k = 0; k < 4; k++) { if (k === skip) continue; const d = this.freeDist(c.x, c.z, k, 60) + (k === c.dir ? 4 : 0); if (d > best) { best = d; dir = k; } } return dir; }
+  /** Light walls around the bike and down its way out are wiped, so climbing back on always leads somewhere. */
+  private clearLane(c: Cycle) {
+    const [dx, dz] = DIRS[c.dir]; this.eraseWalls(c.x, c.z, 7, 7); this.eraseWalls(c.x + dx * 18, c.z + dz * 18, dx ? 18 : 3.5, dz ? 18 : 3.5); this.events.push({ type: 'wallsCut' });
+  }
+  /** Erase the light walls on the grid level inside a rectangle, leaving gaps in the trails. */
+  private eraseWalls(x: number, z: number, hx: number, hz: number) {
+    const lo = [x - hx, z - hz], hi = [x + hx, z + hz];
+    for (const c of this.cycles) {
+      if (c.trailGone) continue; const t = c.trail, n = t.length / 2, pts = Array.from({ length: n }, (_, i) => [t[i * 2], t[i * 2 + 1], c.trailLvl[i] ?? 0]); if (c.alive && c.airT <= 0) pts.push([c.x, c.z, c.lvl]);
+      const out: number[] = [], lv: number[] = [], put = (p: number[], l: number) => { out.push(p[0], p[1]); lv.push(l); }, gap = () => { if (out.length && !isGap(out[out.length - 2])) put([NaN, NaN], 0); };
+      pts.forEach((p, i) => {
+        if (i === n) return; const q = pts[i + 1]; if (!q || isGap(p[0]) || p[2] || isGap(q[0])) { put(p, p[2]); return; }
+        const k = Math.abs(q[0] - p[0]) >= Math.abs(q[1] - p[1]) ? 0 : 1, o = 1 - k, s = q[k] >= p[k] ? 1 : -1, from = Math.max(lo[k], Math.min(p[k], q[k])), to = Math.min(hi[k], Math.max(p[k], q[k]));
+        if (p[o] <= lo[o] || p[o] >= hi[o] || from >= to) { put(p, 0); return; }
+        const at = (v: number) => (k ? [p[0], v] : [v, p[1]]), a = s > 0 ? from : to, b = s > 0 ? to : from;
+        if (Math.abs(a - p[k]) > 1e-6) { put(p, 0); put(at(a), 0); } gap(); if (Math.abs(b - q[k]) > 1e-6) put(at(b), 0);
+      });
+      if (!out.length || isGap(out[out.length - 2])) put([c.x, c.z], c.lvl); c.trail = out; c.trailLvl = lv;
+    }
+    for (let u = Math.floor(lo[0]); u < hi[0]; u++) for (let v = Math.floor(lo[1]); v < hi[1]; v++) { const i = this.cell(u, v); if (i >= 0 && this.grid[i] !== 255) this.grid[i] = 0; }
   }
   private dropTrail(c: Cycle) { c.trail = [c.x, c.z]; c.trailLvl = [c.lvl]; for (let i = 0; i < this.grid.length; i++) if (this.grid[i] === c.id) this.grid[i] = 0; }
   private walkRider(c: Cycle, w: Walk, dt: number, input: FootInput) {
@@ -502,8 +539,7 @@ export class CombatSim {
     } });
     if (!back) return;
     // ride off down the longest clear run, able to cross walls for a moment
-    let dir = c.dir, best = -1; for (let k = 0; k < 4; k++) { const d = this.freeDist(c.x, c.z, k, 60) + (k === c.dir ? 4 : 0); if (d > best) { best = d; dir = k; } }
-    c.dir = dir; c.fallen = undefined; c.speed = this.cfg.speed * 0.8; c.phaseT = 1.6; c.boost = Math.min(1, c.boost + 0.4); c.trail = [c.x, c.z]; c.trailLvl = [lvl]; c.sinceTurn = 99;
+    c.dir = this.openDir(c); c.fallen = undefined; c.speed = this.cfg.speed * 0.3; c.phaseT = 1.6; c.guardT = REMOUNT_GUARD; c.boost = Math.min(1, c.boost + 0.4); c.trail = [c.x, c.z]; c.trailLvl = [lvl]; c.sinceTurn = 99; if (!lvl) this.clearLane(c);
     this.events.push({ type: 'remount', id: c.id, x: c.x, z: c.z });
   }
   strafe: Strafe | null = null; private strafeT = 11; private strafeId = 0; private strafeAxis = 0; private strafeAt = 0;
@@ -523,7 +559,7 @@ export class CombatSim {
     if (was < s.warn + s.fire && s.t >= s.warn + s.fire) this.cutWalls(s.hw);
     for (const c of this.cycles) {
       if (!c.alive || c.airT > 0 || c.lvl || s.hit.has(c.id)) continue; const w = c.fallen?.walk, x = w ? c.fallen!.x : c.x, z = w ? c.fallen!.z : c.z;
-      if ((c.fallen && !w) || !strafeHits(s, along(x, z), across(x, z))) continue; s.hit.add(c.id);
+      if ((c.fallen && !w) || (c.guardT ?? 0) > 0 || !strafeHits(s, along(x, z), across(x, z))) continue; s.hit.add(c.id);
       this.events.push({ type: 'strafeHit', id: c.id, player: c.isPlayer, x, y: 0, z });
       if (w) { if (w.safe <= 0) knock(c.fallen!, w, across(x, z) * this.strafeAxis, across(x, z) * (1 - this.strafeAxis), 99); }
       else if (c.isPlayer && this.freeFoot) { const [dx, dz] = DIRS[c.dir]; this.unseat(c, 'disc', 0, dx, dz); }
@@ -559,6 +595,10 @@ export class CombatSim {
 
   private crash(c: Cycle, kind: string, by: number) {
     if (!c.alive) return;
+    if ((c.guardT ?? 0) > 0 && !c.fallen && kind !== 'rider' && kind !== 'head') { // just back on: bounce off and swing to the open side
+      c.x = c.px; c.z = c.pz; this.vtx(c, c.x, c.z); c.dir = this.openDir(c, c.dir); c.sinceTurn = 0; c.turnT = 0; c.queue.length = 0; c.speed *= 0.6; c.phaseT = Math.max(c.phaseT, 0.7);
+      this.events.push({ type: 'guardTurn', id: c.id, x: c.x, z: c.z }); return;
+    }
     if (this.freeFoot && c.isPlayer && !c.fallen && kind !== 'rider' && c.airT <= 0 && this.spills > 0) {
       const [dx, dz] = DIRS[c.dir], right = this.freeDist(c.x - dx * 3, c.z - dz * 3, (c.dir + 1) % 4, 12), left = this.freeDist(c.x - dx * 3, c.z - dz * 3, (c.dir + 3) % 4, 12), [sx, sz] = DIRS[(c.dir + (right >= left ? 1 : 3)) % 4];
       this.spills--; this.unseat(c, kind, by, sx - dx * .5, sz - dz * .5); return;

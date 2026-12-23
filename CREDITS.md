@@ -51,7 +51,7 @@ Per-file provenance (source file, hashes, modifications) is in `assets/audio/voi
 - Outer region skies (`public/game-assets/panoramas/city/{foundry,glacier,abyss,helios,dominion,horizon}.webp`):
   AI-generated for this game with Google's Nano Banana, through the owner's ElevenLabs account. The scenes are original.
 - Street furniture, reactor, tram, cargo pod, weapon pod and the rest of `public/game-assets/environments/props/`, the
-  staff, lance, cleaver and launcher in `weapons/`, and the gunship `vehicles/air/gunship.glb`: original designs, modelled
+  staff, lance, cleaver, launcher and trident in `weapons/`, and the gunship `vehicles/air/gunship.glb`: original designs, modelled
   in Blender by `scripts/blender/build_props.py`.
 - Shopfront, facade, panel and hologram textures (`shopfronts`, `facade`, `panels`, `holo-ads` `.webp`): AI-generated for
   this game with Google's Nano Banana, through the owner's ElevenLabs account.

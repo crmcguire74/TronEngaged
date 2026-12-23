@@ -33,6 +33,7 @@ export class XRManager {
   private cycleThrow = new CycleThrow();
   get discHeld() { return this.cycleThrow.held; }
   discGesture = false;
+  /** Disc tiers with a staff on your back: a tap of the menu button swaps weapons, as it throws a disc from a cycle. */ swapTap = false;
   private hv = new THREE.Vector3();
   /** Raw stick readings after calibration, for the in-headset input readout. */
   readonly sticks = { lx: 0, ly: 0, rx: 0, ry: 0 };
@@ -86,7 +87,7 @@ export class XRManager {
       r.xr.setFoveation(profile.foveation);
       await r.xr.setSession(session);
       session.addEventListener('end', () => {
-        this.presenting = false; this.clearEdges();
+        this.presenting = false; this.lastPose = null; this.clearEdges();
         this.engine.camera.position.set(0,0,0);
         this.engine.camera.quaternion.identity();
         this.engine.applySettings(this.settings);
@@ -104,6 +105,8 @@ export class XRManager {
       this.presenting = true; this.onStart();
     } catch (e: any) { this.onError(e?.name === 'SecurityError' || e?.name === 'NotAllowedError' ? 'VR permission was denied.' : 'Could not start VR: ' + (e?.message ?? e)); }
   }
+  /** Either trigger is pulled. */
+  get triggerDown() { return [this.hands.left, this.hands.right].some((h) => (h.gamepad?.buttons[0]?.value ?? 0) > 0.2); }
   exit() { void this.engine.renderer.xr.getSession()?.end(); }
 
   pulse(side: 'left' | 'right' | 'both', intensity: number, ms: number) {
@@ -123,7 +126,10 @@ export class XRManager {
   // The viewer pose is read from the XR frame itself (reference space = rig-local) and carried through the rig. three's
   // own cameras are only valid for this at certain points of the frame: its XR camera flips between local and world
   // values, and the rig-parented camera is not written until the first XR render.
-  private viewer(): XRRigidTransform | null {
+  private lastPose: XRRigidTransform | null = null;
+  /** The head this frame. If the headset loses tracking for a moment, the last pose it gave: anything placed from it still lands in reach. */
+  private viewer(): XRRigidTransform | null { const t = this.posed(); if (t) this.lastPose = t; return this.engine.renderer.xr.isPresenting ? t ?? this.lastPose : null; }
+  private posed(): XRRigidTransform | null {
     const xr = this.engine.renderer.xr; if (!xr.isPresenting) return null;
     try { const f = xr.getFrame() as XRFrame | null, rs = xr.getReferenceSpace(); return (f && rs && f.getViewerPose(rs)?.transform) || null; } catch { return null; }
   }
@@ -182,7 +188,7 @@ export class XRManager {
     }
     const hold = btn(S, 5); this.menuHeld = hold ? this.menuHeld + dt : 0; this.menuEdge = hold && this.menuHeld >= MENU_HOLD && this.menuHeld - dt < MENU_HOLD; a.pause = this.menuEdge; this.menuProgress = hold ? Math.min(1, this.menuHeld / MENU_HOLD) : 0;
     const held = this.discHeld;
-    a.disc = this.cycleThrow.sample(this.discGesture, squeeze, behind, hold, edge(S,5), this.menuHeld >= MENU_HOLD);
+    a.disc = this.cycleThrow.sample(this.discGesture || this.swapTap, squeeze, this.discGesture && behind, hold, edge(S,5), this.menuHeld >= MENU_HOLD);
     if (!held && this.discHeld) this.pulse(this.dominant,.6,60);
     // 90° turns: flick either stick
     const G = 0.55, p = this.stickPrev;

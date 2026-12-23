@@ -21,7 +21,7 @@ import { RACE_PLACE_POINTS } from '../progression/scoring';
 import { medalResult, starCount, type Goal } from '../progression/medals';
 import type { BaseSession, Ctx, SessionResult } from './context';
 import { createSession, sessionAssets } from './sessions';
-import { briefingScreen, cycleScreen, mainScreen, pauseScreen, resultsScreen, trialsScreen } from './screens';
+import { briefingScreen, cycleScreen, mainScreen, pauseScreen, resultsScreen, loadFailed, trialsScreen } from './screens';
 
 type State = 'boot' | 'splash' | 'menu' | 'loading' | 'play' | 'paused' | 'results';
 export interface Current { trial?: number; carried?: number; track: TrackId | 'endless'; tier: TierDefinition; stage: number; stagePoints: number; salt: number; endless?: { mode: GameMode; wave: number; seed: number; score: number } }
@@ -152,16 +152,22 @@ export class App {
     this.progress(0);
     this.vr.launch = {sector, name:c.tier.name};
     const s = this.store.data.settings, diff = s.difficulty;
-    void this.assets.load(sessionAssets(c.tier, s), (d, n) => this.progress(d / n)).then(() => {
+    const run = ++this.launchId; let settled = false, moved = performance.now();
+    const fail = (why: string) => { if (settled || run !== this.launchId) return; settled = true; this.assets.dropPending(); this.vr.launch = null; this.loadingEl.style.display = 'none'; this.toMenu(); this.menu.reset(() => loadFailed(this, c.tier.name, why)); };
+    // no progress for this long means a download has stalled, not that it is slow
+    const watch = setInterval(() => { if (settled || run !== this.launchId) clearInterval(watch); else if (performance.now() - moved > 20000 && !document.hidden) { clearInterval(watch); fail('The download stalled. Check the connection and try again.'); } }, 1000);
+    void this.assets.load(sessionAssets(c.tier, s), (d, n) => { moved = performance.now(); if (run === this.launchId) this.progress(d / n); }).then(() => {
+      if (settled || run !== this.launchId) return; settled = true;
       this.vr.launch = null;
       this.session?.dispose(); this.session = null; this.engine.derez = this.engine.derezTarget = 0; this.menuScene = null;
-      try { this.session = createSession(this.ctx, c.tier, diff, c.salt, c.stage); } catch (e) { console.error(e); this.note('This tier failed to initialise. Returning to the command centre.'); this.loadingEl.style.display = 'none'; this.toMenu(); return; }
+      try { this.session = createSession(this.ctx, c.tier, diff, c.salt, c.stage); } catch (e) { console.error(e); this.loadingEl.style.display = 'none'; this.toMenu(); this.menu.reset(() => loadFailed(this, c.tier.name, 'This tier failed to start.')); return; }
       this.prewarm();
       this.loadingEl.style.display = 'none'; this.state = 'play'; this.playClock = 0;
       if (c.trial === undefined && c.track !== 'endless') { this.store.data.last = { game: c.tier.mode === 'discs' ? 'discs' : 'cycles', track: c.track, tier: c.tier.id }; this.store.save(); }
       if (this.assets.errors.length) this.note('Some assets failed to load; placeholders are in use.');
-    });
+    }).catch((e) => { console.error(e); settled = false; fail('Something went wrong while loading.'); });
   }
+  private launchId = 0; private backdropFailed = false;
   /**
    * Compiles every shader the new scene can use before the first frame, hidden objects included (cockpit, effects
    * pools, LOD copies). Otherwise each one compiles the first time it appears, mid-race, as a dropped frame: on a
@@ -250,7 +256,7 @@ export class App {
       if (a.pause && this.session.phase !== 'done') this.pause();
       else { this.session.update(dt, a); if (this.session.phase === 'done') this.finishSession(); }
     } else if (this.state === 'paused') { if (xr) this.xr.update(dt, false); this.menu.handle(a); if (a.pause) this.resume(); }
-    else if (this.state === 'results' && this.session) { this.session.update(dt, a); this.menu.handle(a); }
+    else if (this.state === 'results' && this.session) { try { this.session.update(dt, a); } catch (e) { if (!this.backdropFailed) { this.backdropFailed = true; console.error(e); } } this.menu.handle(a); } // the scene behind the results never blocks them
     this.vr.showInput = this.state === 'paused'; this.vr.update(dt, this.state === 'play');
     // Full-screen desktop artwork covers WebGL. Keep input responsive without drawing a hidden world.
     if (xr || (this.state==='menu' && this.arrival>=0) || !(this.state === 'boot' || this.state === 'loading' || this.menu.screen?.layout === 'home')) this.engine.render(dt);

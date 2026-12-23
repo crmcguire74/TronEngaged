@@ -4,14 +4,16 @@ import type { DiscSim, Fighter } from './sim';
 /**
  * Close combat and found weapons.
  *
- * Streets: light staffs stand in racks along the route. Walking over one arms you; a swing hits everything in front of
- * you, turns discs back at whoever threw them and knocks a duelist out of a wind-up.
- * Decks: drop pods land on your side with a few throws of a different weapon.
+ * One weapon is in the hand at a time, and it stays there until it is spent or put away.
+ * Streets: a light staff stands at the first and the last district. Walking over it draws it; a swing hits everything in
+ * front of you and turns discs back at whoever threw them, and a charged swing sends a blade of light down the street.
+ * Each hit costs a charge. At zero the staff goes out and the discs come back.
+ * Decks: drop pods land on your side with a few throws of a different weapon, which replaces the disc until used up.
  */
 export interface Rack { x: number; z: number; /** seconds until it refills; 0 = ready */ wait: number }
 export type ArmsKind = 'javelin' | 'cleaver' | 'trident';
 export interface Pod { id: number; kind: ArmsKind; platform: number; ox: number; oz: number; x: number; y: number; z: number; /** seconds since it was dropped */ age: number }
-export const STAFF_HITS = 14, SWING_REACH = 3, STRIKE_WINDUP = 0.62, STRIKE_REACH = 2.9;
+export const STAFF_HITS = 12, WAVE_COST = 2, SWING_REACH = 3, STRIKE_WINDUP = 0.62, STRIKE_REACH = 2.9;
 export const ARMS: Readonly<Record<ArmsKind, { name: string; ammo: number; note: string }>> = {
   javelin: { name: 'JAVELIN', ammo: 4, note: 'STRAIGHT THROUGH SHIELDS' },
   cleaver: { name: 'CLEAVER', ammo: 3, note: 'HEAVY HIT · CUTS COVER' },
@@ -28,9 +30,9 @@ export class Melee {
     const s = this.sim, P = s.player;
     for (const r of this.racks) {
       r.wait = Math.max(0, r.wait - dt);
-      if (r.wait > 0 || (P.staff ?? 0) >= STAFF_HITS || Math.hypot(P.x - r.x, P.z - r.z) > 1.6) continue;
-      const first = !P.staff; P.staff = STAFF_HITS; r.wait = 20;
-      s.events.push({ type: 'staff', first, x: r.x, y: 1, z: r.z });
+      if (r.wait > 0 || P.staff || Math.hypot(P.x - r.x, P.z - r.z) > 1.6) continue;
+      P.staff = STAFF_HITS; P.staffOut = true; r.wait = 45;
+      s.events.push({ type: 'staff', x: r.x, y: 1, z: r.z });
     }
     for (const f of s.fighters) {
       if (!f.alive) continue;
@@ -67,8 +69,20 @@ export class Melee {
       Object.assign(d, { vx: tx / l * sp, vy: ty / l * sp, vz: tz / l * sp, team: 0, parried: true, bounces: 0, age: 0, homing: 0 }); d.hit.clear(); landed = true;
       s.events.push({ type: 'deflect', id: P.id, x: d.x, y: d.y, z: d.z }); s.award(80, 'Disc batted back');
     }
-    if (landed && --P.staff <= 0) s.events.push({ type: 'staffSpent' });
+    if (landed) this.spend(P, 1);
     return true;
+  }
+  private spend(P: Fighter, n: number) { P.staff = Math.max(0, (P.staff ?? 0) - n); if (!P.staff) { P.staffOut = false; this.sim.events.push({ type: 'staffSpent' }); } }
+  /** Swap between the staff and the discs. The staff keeps its charge on your back. */
+  stow() { const P = this.sim.player; if (!P.staff || P.winding) return; P.staffOut = !P.staffOut; this.sim.events.push({ type: 'staffStow', out: P.staffOut }); }
+  /** A charged swing: a crescent of light that flies straight down the aim line, through shields. */
+  wave(P: Fighter): boolean {
+    const s = this.sim, like = s.disc(P.discIds[0]);
+    if (!P.staff || !P.staffOut || !like || (P.swingCd ?? 0) > 0 || P.stagger > 0 || P.hop || P.falling) return false;
+    P.swingCd = 0.6; P.swingT = 0.24; P.combo = 2; P.lastSwing = s.time; const v = 34;
+    s.discs.push({ ...like, id: s.newId(), hit: new Set(), temp: true, dead: false, rail: false, amped: false, parried: false, state: 'flying', team: 0, bounces: 0, age: 0, homing: 0, target: 0, weapon: 'lance', arms: 'wave', light: 1.25,
+      x: P.x + P.ax * 0.9, y: P.y + 1.25, z: P.z + P.az * 0.9, px: P.x, py: P.y + 1.25, pz: P.z, vx: P.ax * v, vy: P.ay * v, vz: P.az * v });
+    s.stats.throws++; const w = s.discs[s.discs.length - 1]; s.events.push({ type: 'swing', id: P.id, combo: 2 }, { type: 'split', id: P.id, discs: [w.id], x: w.x, y: w.y, z: w.z }, { type: 'staffWave' }); this.spend(P, WAVE_COST); return true;
   }
 
   /** A duelist's blow, at the end of its wind-up. Step out of reach, dodge through it, block it, or parry it late. */

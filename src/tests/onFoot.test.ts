@@ -33,6 +33,19 @@ describe('thrown off the bike', () => {
   it('reaching the bike remounts, facing open ground', () => {
     const { sim, P } = crashed(); run(sim, 7); expect(P.fallen).toBeUndefined(); expect(P.alive).toBe(true); expect(P.dir).not.toBe(0);
   });
+  it('climbing back on never leads straight into another wall, in any combat tier', () => { // 🛡️
+    const rough: string[] = []; let tried = 0;
+    for (const [i, t] of COMBAT_TIERS.entries()) {
+      const sim = new CombatSim(buildCombatConfig(t, 'standard', 0)); sim.freeFoot = true; sim.spills = 9; const P = sim.player; let back = -1;
+      // ride straight into whatever comes first, then let the rider jog home and keep every hand off the controls
+      for (let n = 0; n < 40 / DT && sim.state === 'active' && P.alive; n++) {
+        sim.step(DT, idle); if (back < 0 && sim.events.some((e) => e.type === 'remount' && e.id === P.id)) { back = sim.time; tried++; }
+        if (back >= 0 && P.fallen) { rough.push(`${i + 1}: ${(sim.time - back).toFixed(2)}s`); break; }
+        if (back >= 0 && sim.time - back > 3) break;
+      }
+    }
+    expect(tried).toBeGreaterThan(COMBAT_TIERS.length * 0.6); expect(rough).toEqual([]);
+  });
   it('crashes are survivable only so many times', () => {
     const { sim, P } = crashed(); sim.spills = 0; P.fallen = undefined; P.speed = 20; P.dir = 0; run(sim, 2); expect(P.alive).toBe(false);
   });

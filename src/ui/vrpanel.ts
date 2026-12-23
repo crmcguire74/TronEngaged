@@ -37,7 +37,7 @@ export class VRPanels {
 
   launch: {sector:string; name:string} | null = null;
   progress = 0;
-  private painted = -1;
+  private painted = -1; private gone = new THREE.Vector3(); private lostT = 0; private armed: object | null = null; private armT = 0;
 
   update(dt: number, playing: boolean) {
     if (!this.active) return; const s = this.menu.screen;
@@ -52,7 +52,10 @@ export class VRPanels {
     if (this.mapMesh.visible && seat && mo) { this.d.set(seat.x + mo[0], seat.y + mo[1], seat.z + mo[2]); this.mapMesh.position.copy(this.d); this.o.set(seat.x, seat.y, seat.z); this.mapMesh.quaternion.setFromRotationMatrix(this.m4.lookAt(this.o, this.d, THREE.Object3D.DEFAULT_UP)); }
     const page = s ?? this.launch;
     this.panel.visible = !!page; this.xr.showRays = !!s; if (!page) { this.placedFor = null; this.dot.visible = false; return; }
-    if (this.placedFor !== page && (this.placedFor === null || !s)) {
+    // the panel comes back to the player if it is ever out of reach, or has been out of sight for a second
+    const at = this.panel.getWorldPosition(this.gone), eye = this.xr.headWorld(this.o), look = this.xr.headYaw(), far = Math.hypot(at.x - eye.x, at.z - eye.z), aside = Math.abs(Math.atan2(Math.sin(Math.atan2(at.x - eye.x, at.z - eye.z) - look), Math.cos(Math.atan2(at.x - eye.x, at.z - eye.z) - look)));
+    this.lostT = far > 2.6 || Math.abs(at.y - eye.y) > 1.2 || aside > 1.35 ? this.lostT + dt : 0; const lost = this.lostT > (far > 6 ? 0.1 : 1); if (lost) this.lostT = 0;
+    if (lost || (this.placedFor !== page && (this.placedFor === null || !s))) {
       // place the panel at arm's-length-plus in front of where the user is looking, at eye height, in rig space
       const rig = this.engine.rig, head = this.xr.headWorld(this.o), yaw = this.xr.headYaw(), D = 1.45;
       this.d.set(head.x + Math.sin(yaw) * D, head.y - 0.08, head.z + Math.cos(yaw) * D); rig.worldToLocal(this.d); this.panel.position.copy(this.d);
@@ -80,6 +83,8 @@ export class VRPanels {
       return;
     }
     if (!s) return;
+    // straight out of a run the trigger is still the throttle: results take a selection only once it has been let go
+    if (this.armed !== s) { this.armed = s; this.armT = s.id === 'results' ? 0.7 : 0; } if (this.armT > 0) this.armT = this.xr.triggerDown ? Math.max(this.armT - dt, 0.05) : this.armT - dt;
     this.placedFor = s;
     // while paused the footer shows live stick readings, so a drifting controller can be seen for what it is
     if (this.showInput) { this.inputT -= dt; if (this.inputT <= 0) { this.inputT = 0.2; this.dirty = true; } }
@@ -91,7 +96,7 @@ export class VRPanels {
     const px = hit.uv.x * W, py = (1 - hit.uv.y) * H; this.dot.position.set((hit.uv.x - 0.5) * PW, (hit.uv.y - 0.5) * PH, 0.002);
     const r = this.rects.find((k) => px >= k.x && px <= k.x + k.w && py >= k.y && py <= k.y + k.h);
     if (r && r.i >= 0 && r.i !== this.menu.focus) { this.menu.setFocus(r.i); this.xr.pulse(side, 0.2, 15); }
-    if (this.xr.uiTriggerEdge && r) {
+    if (this.xr.uiTriggerEdge && r && this.armT <= 0) {
       this.xr.pulse(side, 0.6, 30);
       if (r.i === -4 || r.i === -5) {
         this.page += r.i === -4 ? -1 : 1;

@@ -18,7 +18,7 @@ export interface DiscIntent {
   mx: number; mz: number;
   /** Normalised aim / throw direction in world space. */
   ax: number; ay: number; az: number;
-  throwHeld: boolean; shield: boolean; jump: boolean; dodge: boolean; recall: boolean; /** swing a held staff */ swing?: boolean;
+  throwHeld: boolean; shield: boolean; jump: boolean; dodge: boolean; recall: boolean; /** swing a held staff */ swing?: boolean; /** a charged swing */ wave?: boolean;
   /** Optional throw speed multiplier (VR gesture throws). */
   power?: number;
   /** Optional world-space release point (tracked hand in VR); clamped to arm's reach. */
@@ -44,14 +44,14 @@ export interface Fighter {
   alive: boolean; falling: boolean; fallT: number; spawnT: number; /** seconds until the shield can be raised again after a throw */ guardLock: number;
   winding: boolean; wind: number; throwCd: number; lastThrowHeld: boolean;
   discIds: number[]; ai: AiState | null; phase: number; moving: number;
-  /** Close combat: staff hits left, swing in progress, recovery, a rival's strike wind-up, and the combo step. */ staff?: number; swingT?: number; swingCd?: number; strike?: number; combo?: number; lastSwing?: number;
+  /** Close combat: staff hits left, swing in progress, recovery, a rival's strike wind-up, and the combo step. */ staff?: number; /** the staff, not a disc, is in hand */ staffOut?: boolean; swingT?: number; swingCd?: number; strike?: number; combo?: number; lastSwing?: number;
   /** A weapon from a drop pod and the throws left in it. */ arms?: { kind: ArmsKind; ammo: number } | null;
 }
 export interface Disc {
   id: number; owner: number; team: 0 | 1; kind: string; state: 'held' | 'flying' | 'returning';
   x: number; y: number; z: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number;
   bounces: number; age: number; homing: number; target: number; hit: Set<number>; parried: boolean; /** passed through an amplifier ring this flight */ amped?: boolean;
-  /** Damage scale: swarm blades are light. */ light?: number;
+  /** Damage scale: swarm blades are light. */ light?: number; /** a found weapon in flight, so it looks like itself */ arms?: ArmsKind | 'wave';
   /** What was thrown: a ricocheting disc, an unparryable straight lance, or a heavy arc blade. */ weapon?: Weapon;
   /** A split-throw copy: it derezzes instead of returning, and is removed from the list. */ temp?: boolean; dead?: boolean; rail?: boolean;
   /** Cutter tiers: the hardlight beam a rival disc leaves behind it, flat [x, y, z, t, ...], newest last. */ beam?: number[];
@@ -289,7 +289,7 @@ export class DiscSim {
     this.stepNodes(dt); if (this.core) { this.core.rot += this.core.spin * dt; this.core.flash = Math.max(0, this.core.flash - dt); }
     if (this.ordnance.focusOn) this.ordnance.trigger(playerIntent.recall);
     const slow = dt * this.ordnance.rate;
-    if (playerIntent.swing) this.melee.swing(this.player);
+    if (playerIntent.swing) this.melee.swing(this.player); if (playerIntent.wave) this.melee.wave(this.player);
     for (const f of this.fighters) {
       if (!f.alive) continue;
       f.px = f.x; f.py = f.y; f.pz = f.z;
@@ -600,6 +600,7 @@ export class DiscSim {
     this.events.push({ type: 'respawn', id: f.id });
   }
 
+  newId() { return this.nextId++; }
   award(points: number, label: string) { this.addScore(points, label); }
   throwDisc(f: Fighter, charge: number, power = 1, it?: DiscIntent) {
     if (!f.isPlayer && this.ordnance.launch(f)) { f.throwCd = 0.22; return; }
@@ -624,7 +625,7 @@ export class DiscSim {
     const pierce = !d.rail && f.isPlayer && this.buff === 'pierce'; if (pierce) this.buff = '';
     const arms = !d.rail && !pierce && f.isPlayer ? f.arms?.kind : undefined;
     if (arms && --f.arms!.ammo <= 0) { f.arms = null; this.events.push({ type: 'armsSpent' }); }
-    d.light = arms === 'cleaver' ? 1.7 : arms === 'javelin' ? 1.35 : undefined;
+    d.arms = arms; d.light = arms === 'cleaver' ? 1.7 : arms === 'javelin' ? 1.35 : undefined;
     const w = (d.weapon = pierce || d.rail || arms === 'javelin' ? 'lance' : arms === 'cleaver' ? 'arc' : f.arch.weapon ?? 'disc');
     const vk = w === 'lance' ? 1.55 : w === 'arc' ? 0.62 : 1;
     d.vx = f.ax * speed * vk; d.vy = f.ay * speed * vk; d.vz = f.az * speed * vk;

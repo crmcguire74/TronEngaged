@@ -68,7 +68,7 @@ export class Hud implements HudApi {
       this.set('ability','','html');
       const segs = 10, on = Math.ceil((Math.max(0, d.hp) / d.maxHp) * segs); let h = ''; for (let i = 0; i < segs; i++) h += `<i class="${i < on ? 'on' : ''}"></i>`; this.set('hp', h, 'html'); this.style('hp', '--low', on <= 3 ? '1' : '0');
       this.style('shield', 'width', Math.max(0, (d.shield / d.maxShield) * 100).toFixed(1) + '%'); this.set('shieldLabel', d.shieldLock ? 'SHIELD OFFLINE' : d.shieldUp ? 'SHIELD ▣ UP' : 'SHIELD'); this.set('shieldLabel', d.shieldLock ? 'lock' : d.shieldUp ? 'up' : '', 'data-s');
-      this.set('discs', (d.discs as string[]).map((s) => `<i class="disc ${s}"><b></b></i>`).join(''), 'html');
+      this.set('discs', (d.weapon ? `<span class="arm${d.weapon.left / d.weapon.max < .26 ? ' low' : ''}"><em>${d.weapon.name}</em>${Array.from({ length: d.weapon.max }, (_, i) => `<s class="${i < d.weapon.left ? 'on' : ''}"></s>`).join('')}</span>` : '') + (d.discs as string[]).map((s) => `<i class="disc ${s}"><b></b></i>`).join(''), 'html');
       this.set('objLabel', d.street ? `DISTRICT ${d.wave} · RIVALS` : d.wave ? `RIVALS · WAVE ${d.wave}` : 'RIVALS'); this.set('pips', '<i></i>'.repeat(Math.min(12, d.enemies)), 'html');
       this.set('combo', d.combo > 1 ? `×${Math.min(3, 1 + 0.25 * (d.combo - 1)).toFixed(2)} COMBO` : ''); this.set('laps', '');
       this.style('charge', 'stroke-dasharray', `${(d.charge * 100).toFixed(0)} 100`);
@@ -191,7 +191,8 @@ export class Hud implements HudApi {
       stat(d.shieldLock ? 'SHIELD OFFLINE' : 'SHIELD', String(Math.max(0, Math.round(d.shield))), 380, 76, d.shieldLock ? '#ff4d5e' : '#bfe9ff'); bar(380, 206, 260, 16, d.shield / d.maxShield, '#bfe9ff');
       stat('RIVALS', String(d.enemies), 700, 76, '#ffb62e');
       const reserve = (d.discs as string[]).filter(s=>s==='held').length;
-      stat('DISCS READY', reserve+' / '+d.discs.length,28,250,reserve ? '#7df6ff' : '#ffb62e',75);
+      if (d.weapon && d.weapon.name !== 'STAFF STOWED') { stat(d.weapon.name, `${d.weapon.left} / ${d.weapon.max}`, 28, 250, d.weapon.left / d.weapon.max < .26 ? '#ff4d5e' : '#ffc23a', 75); }
+      else stat('DISCS READY', reserve+' / '+d.discs.length,28,250,reserve ? '#7df6ff' : '#ffb62e',75);
       if (d.boss) { c.fillStyle = '#fff'; c.font = F(30); c.fillText(`${d.boss.name} · PHASE ${d.boss.phase}/${d.boss.phases}`, 380, 262); bar(380, 306, 600, 18, d.boss.frac, '#ff4d5e'); }
       if (d.strike) warn=d.strike;
       else if (d.interfere) warn = 'PLATFORM TRANSFER JAMMED';

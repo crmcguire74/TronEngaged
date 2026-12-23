@@ -191,7 +191,8 @@ function roamArena(spec: ArenaSpec, rng: Rng): ArenaDef {
       pads: zone === 'club' ? at([[-5, 6, 0], [5, 6, 0], [5, -5, 0], [-5, -5, 0]]) : zone === 'reactor' ? at([[0, 4, 0], [3.5, -2, 0], [-3.5, -7, 0], [9, 0, 0], [-10, -3, 0]]) : undefined,
       trees: zone === 'garden' || zone === 'plaza' ? layout.filter(([p]) => p === 'light-tree').map(([, x, dz]) => ({ x, z: z + dz })) : undefined,
     });
-    racks.push({ x: flip * 4.2, z: z + 12.4 });
+    // one staff where the walk begins, one before the duelist at the end
+    if (i === 0 || i === count - 1) racks.push({ x: flip * 4.2, z: z + 12.4 });
     // buildings stand flush with the kerb; open districts end at a balustrade you see over
     for (const s of [-1, 1]) block('tower', s * (STREET_HALF + 5), z, 5, BLOCK / 2, openZone(zone) ? 1.1 : 20);
     if (i < count - 1) {

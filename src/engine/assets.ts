@@ -18,7 +18,7 @@ export const ASSET_PATHS: Record<string, string> = {
   'disc:azure': 'weapons/discs/disc-azure.glb', 'disc:ivory': 'weapons/discs/disc-ivory.glb', 'disc:crimson': 'weapons/discs/disc-crimson.glb', 'disc:identity': 'weapons/discs/disc-identity.glb', sword: 'weapons/melee/arc-sword.glb',
   hands: 'characters/player/glove-hands.glb', pedestal: 'environments/disc-arenas/pedestal.glb', coliseum: 'environments/disc-arenas/coliseum.glb', frame: 'environments/disc-arenas/arena-frame.glb', gantry: 'environments/cycle-arenas/start-gantry.glb', sentry: 'environments/cycle-arenas/sentry.glb', city: 'environments/cycle-arenas/city.glb',
   ...Object.fromEntries(['cargo-pod', 'parked-flyer', 'kiosk', 'vending', 'tram', 'reactor', 'light-tree', 'monument', 'dj-booth', 'crash-rail', 'weapon-pod'].map((k) => ['prop:' + k, `environments/props/${k}.glb`])),
-  ...Object.fromEntries(['staff', 'lance', 'cleaver', 'launcher'].map((k) => ['arm:' + k, `weapons/${k}.glb`])), gunship: 'vehicles/air/gunship.glb',
+  ...Object.fromEntries(['staff', 'lance', 'cleaver', 'launcher', 'trident'].map((k) => ['arm:' + k, `weapons/${k}.glb`])), gunship: 'vehicles/air/gunship.glb',
 };
 /** Low-detail copies built by scripts/build-lods.mjs (geometry only: they borrow the full model's materials). */
 for (const m of ['ember', 'jade', 'wraith', 'argon', 'moto', 'agile', 'flynn', 'azure', 'violet', 'monolith', 'halberd', 'solstice']) ASSET_PATHS['lod:' + m] = ASSET_PATHS['cycle:' + m].replace(/\.glb$/, '.lod.glb');
@@ -69,6 +69,8 @@ export class Assets {
     let done = 0; const uniq = [...new Set(keys.map(sourceKey))];
     return Promise.all(uniq.map((k) => this.one(k).then(() => onProgress?.(++done, uniq.length)))).then(() => undefined);
   }
+  /** Forget downloads that never finished, so the next attempt asks for them again. */
+  dropPending() { for (const k of [...this.cache.keys()]) if (!this.ready.has(k)) this.cache.delete(k); }
   private one(key: string): Promise<GLTF | null> {
     let p = this.cache.get(key);
     if (!p) {

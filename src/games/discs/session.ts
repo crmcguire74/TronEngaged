@@ -10,14 +10,15 @@ import { equipArmor, armorProfile, suitLight } from '../../engine/regalia';
 import { cityStreet, type StreetView } from './city';
 import { STREET_ASSETS } from './streetKit';
 import { FallShaft, deckCracks, fallFade } from './fallView';
-import { WeaponsView, armFighter, heldWeapon } from './weaponsView';
+import { WeaponsView, armFighter, flyingArms, heldWeapon, toolModel, type Tool } from './weaponsView';
 import { descentVenue, expressVenue, type MovingVenue } from './movingVenue';
-import { ARMS, STAFF_HITS } from './melee';
+import { ARMS, STAFF_HITS, WAVE_COST } from './melee';
 import { CONTACT } from './arena';
 import { fitDisc, poseHeldDisc } from './discModel';
 import { eventLabel } from '../../progression/types';
 import { DiscHands } from './discHands';
 import { mergeStatic } from '../../engine/merge';
+import { disposeTree } from '../../engine/engine';
 import * as THREE from 'three';
 import { BaseSession, ctl, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
@@ -93,7 +94,9 @@ export function revealMaterials(root: THREE.Object3D, uni: { value: number }, gl
 }
 
 interface FighterView { arm?: THREE.Group | null; armKey?: string; fracture: THREE.Vector2; detail?: (distance:number,scale:number)=>void; crystal?: THREE.Group; hitShell?: THREE.Mesh; hitFlash?: number; travel?: boolean; id: number; inst: Instance; root: THREE.Group; reveal: { value: number }; marker: THREE.Sprite | null; markerCtx: CanvasRenderingContext2D | null; markerTex: THREE.CanvasTexture | null; hpShown: number; shield: THREE.Mesh; tell: THREE.Mesh; tellT: number; tellDur: number; throwT: number; hitT: number; props: { hand?: THREE.Object3D; back?: THREE.Object3D; shield?: THREE.Object3D }; ring: THREE.Mesh; height: number; late: boolean; hold: number; greeted: boolean; yaw?: number; dead?: boolean; deathT: number; deathDur?: number; burst?: boolean; baseY?: number; hx?: number; hz?: number; popT?: number; scrub?: boolean; run?: boolean; lean?: number }
-interface DiscView { id: number; root: THREE.Group; model: THREE.Object3D; /** alternate bodies for re-armed rivals */ lance: THREE.Object3D | null; arc: THREE.Object3D | null; ribbon: Ribbon; rise: Ribbon | null; glow: THREE.Mesh; rim: THREE.MeshBasicMaterial | null; mark: THREE.Sprite | null; color: number; hostile: boolean; shown: number }
+/** Seconds a staff swing is held back before it throws a blade of light. */
+const WAVE_HOLD = 0.45;
+interface DiscView { id: number; root: THREE.Group; model: THREE.Object3D; /** alternate bodies for re-armed rivals */ lance: THREE.Object3D | null; arc: THREE.Object3D | null; found?: { kind: string; g: THREE.Group }; ribbon: Ribbon; rise: Ribbon | null; glow: THREE.Mesh; rim: THREE.MeshBasicMaterial | null; mark: THREE.Sprite | null; color: number; hostile: boolean; shown: number }
 /** Rival discs are always this colour, whatever the rival's own colour: red means "this one can hurt you". */
 const HOSTILE = 0xff4018, HOMING = 0xff2bd0, AMP = 0xffc23a;
 let reticleTex: THREE.CanvasTexture | null = null;
@@ -196,14 +199,15 @@ export class DiscSession extends BaseSession {
 
   private hangar?: Patrol;
   private street?: StreetView; private venue?: MovingVenue; private shaft?: FallShaft; private hole = new THREE.Vector3(); private weapons!: WeaponsView;
-  /** True while the staff, not the disc, is in hand: a rival is within reach. */ private closeIn = false; private swingHeld = false; private fallPitch = 0;
+  /** The found weapon in the player's hand, or null for a disc. */ private get tool(): Tool | null { const P = this.sim.player; return P.staffOut && P.staff ? 'staff' : P.arms?.kind ?? null; }
+  private swingHeld = false; /** seconds the swing has been held back */ private waveT = 0; private waveWas = 0; private staffTaught = 0; private fallPitch = 0;
   private contactTime = 0;
   private edgeAlert = false;
   private target?: THREE.Group;
   private sweep?: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private spin = new THREE.Quaternion();
   private drawSiege?: ReturnType<typeof siegeView>;
-  static assets(tier: TierDefinition, skin: string): string[] { return ['char:' + skin, 'char:ivory', 'char:crimson', 'lodchar:ivory', 'lodchar:crimson', 'disc:azure', 'disc:ivory', 'disc:crimson', 'disc:identity', 'sword', 'hands', 'drone', ...(tier.modifiers.includes('roam') ? ['craft', 'arm:staff', ...STREET_ASSETS] : ['arm:staff', 'prop:weapon-pod', ...(tier.modifiers.includes('express') || tier.modifiers.includes('descent') ? ['prop:tram', 'prop:cargo-pod'] : [])]), 'arm:lance', 'arm:cleaver', 'arm:launcher']; }
+  static assets(tier: TierDefinition, skin: string): string[] { return ['char:' + skin, 'char:ivory', 'char:crimson', 'lodchar:ivory', 'lodchar:crimson', 'disc:azure', 'disc:ivory', 'disc:crimson', 'disc:identity', 'sword', 'hands', 'drone', ...(tier.modifiers.includes('roam') ? ['craft', 'arm:staff', ...STREET_ASSETS] : ['arm:staff', 'prop:weapon-pod', ...(tier.modifiers.includes('express') || tier.modifiers.includes('descent') ? ['prop:tram', 'prop:cargo-pod'] : [])]), 'arm:lance', 'arm:cleaver', 'arm:launcher', 'arm:trident']; }
 
   constructor(ctx: Ctx, tier: TierDefinition, diff: DifficultyId, seedSalt = 0) {
     super(ctx, tier, diff);
@@ -653,13 +657,16 @@ export class DiscSession extends BaseSession {
     // in a headset the same squeeze that grips the next disc would also recall one in flight, so recall waits for an empty hand
     it.throwHeld = a.throwHeld; it.shield = a.shieldHeld; it.jump = first && a.jump; it.dodge = first && a.dodge; it.recall = first && a.recall && (!this.xr || this.sim.heldDiscs(P) === 0 || (a.shieldHeld && this.sim.ordnance.focus >= 1));
     if (this.ctx.settings.autoRecall && first && this.sim.heldDiscs(P) === 0 && this.sim.discs.some((d) => d.owner === P.id && d.state === 'flying' && d.age > 1.8)) it.recall = true;
-    // staff in hand and a rival close: the throw button, or a real swing of the hand, is a strike
-    let close = 1e9; if (this.sim.player.staff) for (const f of this.sim.fighters) if (f.team === 1 && f.alive && f.spawnT <= 0) close = Math.min(close, Math.hypot(f.x - P.x, f.z - P.z));
-    this.closeIn = !!P.staff && !P.falling && (close < (this.closeIn ? 6 : 4.8) || (this.sim.heldDiscs(P) === 0 && close < 12)); it.swing = false;
-    if (this.closeIn && !P.winding) {
-      if (this.xr) { it.swing = first && xr.handVel.length() > 2.3; it.ax = Math.sin(fy); it.ay = 0; it.az = Math.cos(fy); } else it.swing = a.throwHeld && !this.swingHeld;
-      it.throwHeld = false;
-    }
+    // the weapon in hand decides what the throw button does. It never changes by itself: only a pickup, a last charge or the swap button does that
+    if (first && a.disc) this.sim.melee.stow();
+    const staff = !!P.staffOut && !P.falling && this.phase === 'play'; it.swing = it.wave = false;
+    if (staff) {
+      this.waveT = a.throwHeld ? this.waveT + dt : 0; const armed = this.waveT > WAVE_HOLD;
+      if (this.xr) { // a real swing strikes; the same swing with the trigger held long enough lets the blade go
+        const hit = first && xr.handVel.length() > 2.3; it.ax = Math.sin(fy); it.az = Math.cos(fy); it.ay = 0; if (hit && armed) { it.wave = true; const g = xr.headForward(this.v2); it.ax = g.x; it.ay = g.y * .6; it.az = g.z; this.waveT = 0; } else it.swing = hit;
+      } else { it.swing = a.throwHeld && !this.swingHeld; if (!a.throwHeld && this.waveWas > WAVE_HOLD) it.wave = true; }
+      it.throwHeld = false; this.waveWas = this.waveT;
+    } else this.waveT = this.waveWas = 0;
     this.swingHeld = a.throwHeld;
     this.sim.step(dt, it);
     for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
@@ -767,8 +774,10 @@ export class DiscSession extends BaseSession {
         }
         hud.toast('ARC LINK · SECOND TARGET','good'); audio.sfx('power'); break;
       case 'strikeBlocked': hud.toast('BLAST BLOCKED · −30 SHIELD', 'good'); audio.sfx('block', e, 0.7); vfx.ring(e.x, e.y, e.z, 0xbfe9ff, .3, 3, .4); xr.pulse('both', .9, 160); break;
-      case 'staff': hud.toast(`LIGHT STAFF · ${this.xr ? 'SWING YOUR HAND AT CLOSE RANGE' : 'THROW BUTTON SWINGS AT CLOSE RANGE'}`, 'good'); audio.sfx('rearm'); audio.sfx('power'); vfx.ring(e.x, .1, e.z, ION, .4, 4, .5); vfx.motes(e.x, .2, e.z, ION, .6, 2.4, 40); xr.pulse('both', .8, 180); if (e.first) audio.say('Light staff acquired.'); break;
-      case 'staffSpent': hud.toast('STAFF SPENT · FIND ANOTHER RACK', 'warn'); audio.sfx('shieldBreak'); break;
+      case 'staff': hud.toast(`LIGHT STAFF · IN HAND UNTIL THE CHARGE RUNS OUT`, 'good'); this.staffTaught = this.sim.time; audio.sfx('rearm'); audio.sfx('power'); vfx.ring(e.x, .1, e.z, ION, .4, 4, .5); vfx.motes(e.x, .2, e.z, ION, .6, 2.4, 40); xr.pulse('both', .8, 180); audio.say('Light staff acquired.'); break;
+      case 'staffSpent': hud.toast('STAFF OUT OF CHARGE · DISCS BACK IN HAND', 'warn'); audio.sfx('shieldBreak'); this.drawT = 0; break;
+      case 'staffStow': hud.toast(e.out ? `STAFF IN HAND · ${P.staff} CHARGES` : 'STAFF STOWED · DISCS IN HAND', 'info'); audio.sfx('rearm'); this.drawT = 0; xr.pulse(xr.dominant, .4, 60); break;
+      case 'staffWave': audio.sfx('lanceFire'); audio.sfx('power'); engine.addShake(.15); vfx.flash(P.x, P.y + 1.2, P.z, suitLight(this.ctx.settings.skin), 14); xr.pulse('both', 1, 160); input.rumble(.6, .8, 160); break;
       case 'swing': if (f) { const own = !!mine, col = own ? suitLight(this.ctx.settings.skin) : f.arch.tint; audio.sfx('arcBlade', pos, own ? 1.4 : 1); this.weapons.slash(f.x, f.y + 1.15, f.z, Math.atan2(f.ax, f.az), e.combo, col, own); if (v) { v.tell.visible = false; if (v.inst.actions.Throw) { v.inst.play('Throw', .04, true); v.inst.actions.Throw.paused = false; v.inst.actions.Throw.timeScale = 2.6; v.hold = .34; } } if (own) { xr.pulse(xr.dominant, .7, 70); input.rumble(.2, .5, 70); } } break;
       case 'meleeTell': if (v) { v.tell.visible = true; v.tellT = 0; v.tellDur = e.dur; (v.tell.material as THREE.MeshBasicMaterial).color.setHex(HOSTILE); } audio.sfx('tellHoming', pos); this.teach('duelist', 'DUELIST · BLOCK LATE TO PARRY, OR STEP BACK'); break;
       case 'deflect': vfx.sparks(e.x, e.y, e.z, 0xffffff, 30, 12, .4); vfx.ring(e.x, e.y, e.z, 0xffffff, .2, 2.6, .3); audio.sfx('parry', e); hud.toast('DISC BATTED BACK', 'score'); xr.pulse(xr.dominant, 1, 90); break;
@@ -1028,9 +1037,9 @@ export class DiscSession extends BaseSession {
       else I.play(sim.heldDiscs(f) > 0 && !f.isPlayer && f.throwCd <= 0.6 ? 'HoldDisc' : 'Idle', 0.35);
       if (!f.winding && v.throwT <= 0) v.scrub = false;
       I.mixer?.update(dt);
-      const arm = f.isPlayer ? (f.staff ? 'arm:staff' : undefined) : heldWeapon(f);
+      const arm = f.isPlayer ? (this.tool ? toolModel(this.tool) : undefined) : heldWeapon(f);
       if (arm !== v.armKey) { v.armKey = arm; v.arm?.removeFromParent(); v.arm = arm ? armFighter(this.ctx.assets, v.inst.root, arm, f.isPlayer ? suitLight(this.ctx.settings.skin) : f.arch.tint) : null; }
-      if (v.arm) v.arm.visible = !self && (!f.isPlayer || this.closeIn);
+      if (v.arm) v.arm.visible = !self && (!f.isPlayer || this.tool === 'staff' || this.drawT > .5);
       const held = sim.heldDiscs(f); if (v.props.hand) v.props.hand.visible = f.winding && !v.arm?.visible; if (v.props.back) v.props.back.visible = held > (f.winding ? 1 : 0); if (v.props.shield) v.props.shield.visible = false;
       v.shield.visible = f.shieldUp; if (f.shieldUp) { if (self && this.xr) {
           // strapped to the off-hand forearm: its face lies along the arm and it goes wherever the arm goes
@@ -1059,6 +1068,10 @@ export class DiscSession extends BaseSession {
       v.root.visible = fly && launched; v.ribbon.mesh.visible = fly && (!ownXR || (d.age > .09 && d.state === 'flying')); if (v.rise) v.rise.mesh.visible = fly; if (!fly) { v.shown = 0; continue; }
       // show the body that matches what was actually thrown
       if (v.lance || v.arc) { const w = d.weapon ?? 'disc'; v.model.visible = w === 'disc'; if (v.lance) v.lance.visible = w === 'lance'; if (v.arc) v.arc.visible = w === 'arc'; }
+      if (!v.hostile) { // a found weapon flies as itself, not as a disc
+        if (d.arms !== v.found?.kind) { if (v.found) { v.found.g.removeFromParent(); disposeTree(v.found.g); } v.found = d.arms ? { kind: d.arms, g: flyingArms(this.ctx.assets, d.arms, d.arms === 'wave' ? suitLight(this.ctx.settings.skin) : AMP) } : undefined; if (v.found) v.root.add(v.found.g); }
+        v.model.visible = !v.found; if (v.found) { v.found.g.rotation.y = d.arms === 'cleaver' ? t * 20 : Math.atan2(d.vx, d.vz); v.glow.visible = false; }
+      }
       const x = lerp(d.px, d.x, alpha), y = lerp(d.py, d.y, alpha), z = lerp(d.pz, d.z, alpha);
       // Entering or leaving XR during a round must not retain the spectator-size disc.
       if (!v.hostile) v.model.scale.setScalar(this.xr ? 1 : .51 / .28);
@@ -1091,8 +1104,8 @@ export class DiscSession extends BaseSession {
     if (this.xr) {
       xr.showRays = false;
       // the held disc sits in the glove, edge-forward. A throw empties the hand; the next disc is drawn a beat later.
-      const palm = xr.handAnchor(xr.dominant), vd = this.vrDisc!; this.weapons.update(dt, t, cam, true, this.closeIn, palm); if (vd.parent !== palm) palm.add(vd); this.drawT += dt;
-      const draw = clamp((this.drawT - 0.55) / 0.22, 0, 1); vd.visible = sim.heldDiscs(P) > 0 && draw > 0 && !this.closeIn;
+      const palm = xr.handAnchor(xr.dominant), vd = this.vrDisc!; if (vd.parent !== palm) palm.add(vd); this.drawT += dt;
+      const draw = clamp((this.drawT - 0.55) / 0.22, 0, 1); vd.visible = sim.heldDiscs(P) > 0 && draw > 0 && !this.tool; this.weapons.update(dt, t, cam, true, this.tool, sim.heldDiscs(P) > 0 ? draw : 0, clamp(this.waveT / WAVE_HOLD, 0, 1), palm); xr.swapTap = !!P.staff;
       poseHeldDisc(vd, xr.dominant, draw, P.winding ? t * 24 : 0); xr.showHands = true;
       if (!this.recentred) { this.recentred = true; this.offset.copy(cam.position).setY(0); engine.rig.rotation.set(0, 0, 0); }
       const rig = engine.rig, off = this.v.copy(this.offset).applyQuaternion(rig.quaternion);
@@ -1128,9 +1141,9 @@ export class DiscSession extends BaseSession {
       if (this.fallCam > 0 && !first) { if (this.fallCam < 0.05) this.fallFrom.copy(cam.position); this.fallCam += dt; const dive = smooth(clamp((this.fallCam - 0.18) / 0.7, 0, 1)); cam.position.set(lerp(this.fallFrom.x, P.x + (this.fallFrom.x - P.x) * 0.42, dive), lerp(this.fallFrom.y, P.y + 4.6, dive), lerp(this.fallFrom.z, P.z + (this.fallFrom.z - P.z) * 0.42, dive)); cam.lookAt(P.x, P.y - 1.2 * dive + 0.9, P.z); }
       if (first) {
         this.drawT += dt;
-        this.hands.update(cam, dt, this.drawT, sim.heldDiscs(P) > 0 && !this.closeIn, P.winding, P.shieldUp, sim.counterUntil > sim.time);
+        this.hands.update(cam, dt, this.drawT, sim.heldDiscs(P) > 0 && !this.tool, P.winding, P.shieldUp, sim.counterUntil > sim.time, this.tool ? this.weapons.grip : null);
       }
-      this.weapons.update(dt, t, cam, first, this.closeIn, null);
+      this.weapons.update(dt, t, cam, first, this.tool, sim.heldDiscs(P) > 0 ? clamp((this.drawT - .4) / .25, 0, 1) : 0, clamp(this.waveT / WAVE_HOLD, 0, 1), null);
       const tf = P.falling ? 78 : first ? (P.winding && !engine.reducedMotion ? 59 : 64) : P.winding ? 50 : 56; if (Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 8, dt); cam.updateProjectionMatrix(); }
     }
     this.shaft?.update(P.falling ? P.fallT : 0, P.x, lerp(P.py, P.y, alpha), P.z, t); if (P.falling && !engine.reducedMotion && fallFade(P.fallT) > 0) engine.fadeTo(1, 4);
@@ -1145,6 +1158,8 @@ export class DiscSession extends BaseSession {
     const danger = sim.drones.length && sim.drones.find(o=>Math.hypot(P.x-o.tx,P.z-o.tz)<o.radius);
     const strike = danger && this.phase==='play' ? (danger.warden ? 'WARDEN BLAST · STEP OUT OR SHOOT IT · ' : 'DRONE BLAST · STEP OUT OR HOLD SHIELD · ')+(danger.start+danger.duration-sim.time).toFixed(1)+'s' : '';
     if (failing) hud.coach('THIS PLATFORM IS ABOUT TO DROP — ' + ctl(dev, 'MOVE TOWARD ANOTHER AND PRESS SPACE', 'PUSH TOWARD ANOTHER AND PRESS A', 'LOOK AT ANOTHER AND PRESS ' + xr.labels.jump));
+    // the staff explains itself while it is new in the hand, one idea at a time
+    else if (this.phase === 'play' && this.tool === 'staff' && sim.time - this.staffTaught < 14) hud.coach(sim.time - this.staffTaught < 5 ? 'LIGHT STAFF:  ' + ctl(dev, 'LEFT CLICK strikes anyone in reach and bats discs back', 'RT strikes anyone in reach and bats discs back', 'SWING YOUR HAND to strike and to bat discs back') : sim.time - this.staffTaught < 10 ? `LIGHT BLADE (${WAVE_COST} CHARGES):  ` + ctl(dev, 'HOLD left click until it flares, then let go', 'HOLD RT until it flares, then let go', 'HOLD THE TRIGGER until it flares, then SWING') : 'SWAP WITH YOUR DISCS:  ' + ctl(dev, 'Q', 'Y', 'TAP ' + xr.labels.menu));
     else if (this.phase === 'play' && sim.gantryIn > 0) hud.coach('LOW GANTRY · ' + ctl(dev, 'SPACE', 'A', xr.labels.jump) + ' TO JUMP · ' + sim.gantryIn.toFixed(1) + 's');
     else if (this.phase==='play' && atEdge) hud.coach('OPEN EDGE · MOVE BACK TOWARD THE CENTRE');
     else if (this.phase==='play' && sim.strikeZone)
@@ -1190,9 +1205,9 @@ export class DiscSession extends BaseSession {
     const threats: { a: number; homing: boolean; near: number }[] = [], cy = this.xr ? xr.headYaw() : this.yaw;
     for (const d of sim.discs) if (d.state === 'flying' && d.team === 1) { const rx = P.x - d.x, rz = P.z - d.z, dist = Math.hypot(rx, rz), sp = Math.hypot(d.vx, d.vz) || 1; if ((d.vx * rx + d.vz * rz) / (sp * (dist || 1)) > 0.8 && dist < 40) threats.push({ a: Math.atan2(-rx, -rz) - cy, homing: d.homing > 0, near: clamp(1 - dist / 40, 0, 1) }); }
     let boss: any = null; for (const f of sim.fighters) if (f.arch.boss && f.alive) boss = { name: f.arch.boss.title, frac: f.hp / f.maxHp, phase: f.phase + 1, phases: f.arch.boss.phases.length, phaseName: f.arch.boss.phases[Math.max(0, f.phase)].name };
-    hud.update({ contract: this.contractRun.update(this.sim.stats), tier: this.tier, rail:sim.railReady, strike, link: Math.ceil(Math.max(0,sim.linkUntil-sim.time)), echo: sim.echo, focus: sim.ordnance.focusOn ? sim.ordnance.focusT > 0 ? -sim.ordnance.focusT : sim.ordnance.focus : null, hp: P.hp, maxHp: P.maxHp, shield: P.shield, maxShield: P.maxShield, shieldLock: P.shieldLock > 0, shieldUp: P.shieldUp, discs: P.discIds.map((id) => sim.disc(id)!.state), enemies: sim.enemiesRemaining(), score: Math.round(sim.stats.score), combo: sim.combo, charge: P.winding ? clamp(P.wind / 0.5, 0, 1) : 0, interfere: this.interfere, threats, boss, locked: this.ctx.input.locked || this.xr || a.device === 'pad', phase: this.phase, street: sim.roam, wave: sim.cfg.waves.length > 1 ? `${sim.wave + 1}/${sim.cfg.waves.length}` : '' });
+    hud.update({ contract: this.contractRun.update(this.sim.stats), tier: this.tier, rail:sim.railReady, strike, link: Math.ceil(Math.max(0,sim.linkUntil-sim.time)), echo: sim.echo, focus: sim.ordnance.focusOn ? sim.ordnance.focusT > 0 ? -sim.ordnance.focusT : sim.ordnance.focus : null, hp: P.hp, maxHp: P.maxHp, shield: P.shield, maxShield: P.maxShield, shieldLock: P.shieldLock > 0, shieldUp: P.shieldUp, discs: P.discIds.map((id) => sim.disc(id)!.state), weapon: this.tool === 'staff' ? { name: 'LIGHT STAFF', left: P.staff, max: STAFF_HITS } : P.arms ? { name: ARMS[P.arms.kind].name, left: P.arms.ammo, max: ARMS[P.arms.kind].ammo } : P.staff ? { name: 'STAFF STOWED', left: P.staff, max: STAFF_HITS } : null, enemies: sim.enemiesRemaining(), score: Math.round(sim.stats.score), combo: sim.combo, charge: P.winding ? clamp(P.wind / 0.5, 0, 1) : 0, interfere: this.interfere, threats, boss, locked: this.ctx.input.locked || this.xr || a.device === 'pad', phase: this.phase, street: sim.roam, wave: sim.cfg.waves.length > 1 ? `${sim.wave + 1}/${sim.cfg.waves.length}` : '' });
     hud.drawVR(dt);
   }
 
-  dispose() { this.ctx.engine.calm = 0; this.vrDisc?.removeFromParent(); this.vrDisc?.scale.setScalar(1); for (const m of this.arrows) { m.removeFromParent(); m.geometry.dispose(); } this.ctx.xr.showRays = false; this.ctx.input.setPointerLock(false); this.ctx.audio.hums([]); this.ctx.engine.fadeTo(0); this.ctx.engine.derez = 0; this.ctx.engine.derezTo(0); const c = this.ctx.engine.camera; c.fov = 62; c.updateProjectionMatrix(); this.world.remove(this.ctx.vfx.group); }
+  dispose() { this.weapons.dispose(); this.ctx.xr.swapTap = false; this.ctx.engine.calm = 0; this.vrDisc?.removeFromParent(); this.vrDisc?.scale.setScalar(1); for (const m of this.arrows) { m.removeFromParent(); m.geometry.dispose(); } this.ctx.xr.showRays = false; this.ctx.input.setPointerLock(false); this.ctx.audio.hums([]); this.ctx.engine.fadeTo(0); this.ctx.engine.derez = 0; this.ctx.engine.derezTo(0); const c = this.ctx.engine.camera; c.fov = 62; c.updateProjectionMatrix(); this.world.remove(this.ctx.vfx.group); }
 }

@@ -49,7 +49,7 @@ export class DiscHands {
     this.root.add(mergeStatic(this.disc));
   }
 
-  update(cam: THREE.Camera, dt: number, age: number, loaded: boolean, winding: boolean, guard: boolean, amplified: boolean) {
+  update(cam: THREE.Camera, dt: number, age: number, loaded: boolean, winding: boolean, guard: boolean, amplified: boolean, /** where a found weapon's handle is, relative to the eye */ grip: THREE.Vector3 | null = null) {
     this.root.position.copy(cam.position);
     this.root.quaternion.copy(cam.quaternion);
     this.wind = damp(this.wind, winding ? 1 : 0, 12, dt);
@@ -60,6 +60,7 @@ export class DiscHands {
     left.rotation.set(.36, -.48, -.3 - this.block * .6); this.left.pose(.14 + this.block * .55);
     right.position.set(.282 + k * .035 - follow * .19, -.172 + k * .062 + follow * .1, -.38 + k * .045 - follow * .2);
     right.rotation.set(.45 + follow * .2, .42, -.32 - k * .45); this.right.pose(loaded ? .74 : .18);
+    if (grip) { right.position.copy(grip).sub(forward); right.rotation.set(.62, .3, -.3); this.right.pose(.96); }
     this.disc.visible = loaded && age > .4;
     this.disc.scale.setScalar(clamp((age - .4) * 6, 0, 1));
     this.disc.position.copy(right.position).addScaledVector(forward, 1);

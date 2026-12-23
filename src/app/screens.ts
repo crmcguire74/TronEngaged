@@ -36,6 +36,12 @@ export function mainScreen(app: App): Screen {
   };
 }
 
+/** A tier that would not load: try it again, or go anywhere else. */
+export function loadFailed(app: App, name: string, why: string): Screen {
+  return { id: 'loadfailed', kicker: 'Link lost', title: name, text: why, noBack: true, items: [
+    { kind: 'button', label: 'Try again', primary: true, action: () => app.launch() }, { kind: 'button', label: 'Main menu', action: () => app.toMenu() } ] };
+}
+
 export function trialsScreen(app: App): Screen {
   return {
     id: 'trials', kicker: 'Arcade  /  Open to all', title: 'Eclipse Trials',
