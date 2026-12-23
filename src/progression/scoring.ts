@@ -37,7 +37,7 @@ export function cycleFinalScore(s: CycleStats, won: boolean, tierMul: number, di
   return { total: Math.round(base * tierMul * diffMul), lines };
 }
 
-export interface RaceStats { arches?: number; breaches?: number; place: number; field: number; time: number; parTime: number; overtakes: number; cleanSections: number; sections: number; scrapes: number; driftMeters: number; bestLap: number; /** disc tiers: discs that struck a rival */ discHits?: number; takedowns?: number }
+export interface RaceStats { arches?: number; /** breaks cleared and freighters launched off */ jumps?: number; breaches?: number; place: number; field: number; time: number; parTime: number; overtakes: number; cleanSections: number; sections: number; scrapes: number; driftMeters: number; bestLap: number; /** disc tiers: discs that struck a rival */ discHits?: number; takedowns?: number }
 export const RACE_PLACE_POINTS = [1000, 700, 500, 350, 250, 180, 120, 80];
 export function raceFinalScore(s: RaceStats, passed: boolean, tierMul: number, diffMul: number): { total: number; lines: [string, number][] } {
   const lines: [string, number][] = [
@@ -46,6 +46,7 @@ export function raceFinalScore(s: RaceStats, passed: boolean, tierMul: number, d
     ['Clean sectors ' + s.cleanSections + '/' + s.sections, s.cleanSections * 60],
     ['Boost cuts ×' + (s.breaches ?? 0), (s.breaches ?? 0)*100],
     ['Overtakes ×' + s.overtakes, s.overtakes * 90],
+    ...(s.jumps ? [['Jumps ×' + s.jumps, s.jumps * 60] as [string, number]] : []),
     ['Drift ' + Math.round(s.driftMeters) + ' m', Math.round(s.driftMeters * 0.8)],
     ['Takedowns ×' + (s.takedowns ?? 0), (s.takedowns ?? 0) * 220],
   ];

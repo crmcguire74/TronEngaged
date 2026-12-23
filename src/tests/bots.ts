@@ -48,6 +48,14 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
     if (sim.sweepZ!==null && P.z-sim.sweepZ<3 && P.z>sim.sweepZ && sim.sweepAge>=4.5) it.jump=true;
     if (p && p.surgeArmed && p.surge < 0.25) it.jump = true;
     if (p && p.state === 'warn') { it.jump = true; it.mx = sd; }
+    // outer regions: walk out of a shell's ring and off burning deck, jump tethers and the pendulum, spend Focus
+    const o = sim.ordnance;
+    for (const h of [...o.shells.map((h) => ({ x: h.tx, z: h.tz, r: 2.9 })), ...o.fires]) { const dx = P.x - h.x, dz = P.z - h.z, l = Math.hypot(dx, dz) || 1; if (l > h.r + 0.3) continue; const cx = p.x - h.x, cz = p.z - h.z, side = dx * cz - dz * cx > 0 ? -1 : 1, edge = Math.hypot(P.x - p.x, P.z - p.z) > p.r * 0.62; it.mx = edge ? (p.x - P.x) / p.r + (dz / l) * side : dx / l; it.mz = edge ? (p.z - P.z) / p.r - (dx / l) * side : dz / l; }
+    if (skill >= 1 && P.jumpT <= 0 && !P.hop) {
+      for (const b of o.bolas) { const v = Math.hypot(b.vx, b.vz), d = ((P.x - b.x) * b.vx + (P.z - b.z) * b.vz) / v; if (d > 0 && d / v < 0.2) { it.jump = true; it.mx = it.mz = 0; } }
+      if (o.blade && sim.time > 4) { const w = Math.PI / 2 - 1.3 * Math.cos((sim.time - 4 + 0.2) * 0.66 * Math.sqrt(sim.cfg.hazardMul)), a = Math.atan2(P.z, P.x); if ((a - o.blade.a) * (a - w) <= 0 && a !== w) { it.jump = true; it.mx = it.mz = 0; } }
+    }
+    if (o.focus >= 1 && sim.heldDiscs(P) === P.discIds.length && !it.throwHeld) it.recall = true;
     if (sim.heldDiscs(P) === 0 && sim.discs.some((d) => d.owner === P.id && d.state === 'flying' && d.age > 1.4)) it.recall = true;
     sim.step(DT, it);
     sim.events.length = 0;

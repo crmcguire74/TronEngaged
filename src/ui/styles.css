@@ -34,7 +34,7 @@ kbd { font-family: var(--mono); font-size: 0.82em; border: 1px solid var(--line-
 .hud-tc { left: 50%; top: calc(var(--pad) + var(--safe-t)); transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; width: min(520px, 46vw); }
 .boss { width: 100%; display: none; } .boss[data-on='1'] { display: block; }
 .boss-name { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
-.boss-name b { font-family: var(--display); font-size: 14px; letter-spacing: 0.3em; color: #fff; } .boss-name span { font-size: 12px; color: var(--amber); }
+.boss-name b { font-family: var(--display); font-size: 14px; letter-spacing: 0.3em; color: #fff; } .boss-name { padding: 3px 12px; background: linear-gradient(90deg, #030a14d9, #030a1499 60%, #030a14d9); } .boss-name span { font-size: 13px; letter-spacing: 0.08em; color: #ffd48a; text-shadow: 0 1px 3px #000; }
 .boss-bar { height: 8px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line-strong); transform: skewX(-24deg); overflow: hidden; }
 .boss-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff4d5e, #ffb62e); box-shadow: 0 0 16px #ff4d5e; transition: width 0.25s; }
 .race-pos { display: none; align-items: baseline; gap: 8px; } .race-pos[data-on='1'] { display: flex; }
@@ -102,7 +102,7 @@ kbd { font-family: var(--mono); font-size: 0.82em; border: 1px solid var(--line-
 /* captions and coaching sit in the upper third: the lower middle of the screen is where your own runner or cycle is */
 .hud-sub { left: 50%; top: 38%; transform: translateX(-50%); padding: 5px 16px; background: rgba(4, 6, 11, 0.78); border: 1px solid var(--line); font-size: 17px; text-transform: none; letter-spacing: 0.04em; opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
 .hud-sub.on { opacity: 1; }
-.hud-coach { left: 50%; top: 19%; transform: translateX(-50%); padding: 8px 20px; background: rgba(4, 6, 11, 0.82); border: 1px solid var(--ion); box-shadow: 0 0 18px rgba(79, 227, 255, 0.18); font-size: clamp(15px, 1.7vw, 21px); font-weight: 600; letter-spacing: 0.12em; color: #fff; text-align: center; max-width: 86vw; opacity: 0; transition: opacity 0.3s; }
+.hud-coach { left: 50%; top: 28%; max-width: min(620px, 44vw); text-align: center; transform: translateX(-50%); padding: 8px 20px; background: rgba(4, 6, 11, 0.82); border: 1px solid var(--ion); box-shadow: 0 0 18px rgba(79, 227, 255, 0.18); font-size: clamp(15px, 1.7vw, 21px); font-weight: 600; letter-spacing: 0.12em; color: #fff; text-align: center; max-width: 86vw; opacity: 0; transition: opacity 0.3s; }
 .hud-coach.on { opacity: 1; }
 .hud-flash { inset: 0; opacity: 0; } .hud-flash.hurt { animation: flash 0.5s ease-out; box-shadow: inset 0 0 180px 40px rgba(255, 60, 80, 0.75); } .hud-flash.good { animation: flash 0.4s ease-out; box-shadow: inset 0 0 140px 20px rgba(79, 227, 255, 0.5); } .hud-flash.warn { animation: flash 0.5s ease-out; box-shadow: inset 0 0 140px 20px rgba(255, 182, 46, 0.5); }
 body.reduced-flashes .hud-flash { display: none; }

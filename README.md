@@ -9,7 +9,28 @@ and in VR (WebXR):
 - **Light Cycles — Racing** — fluid steering, drifting, boost and checkpoints over hills, through bores, across
   suspension spans and down tower canyons; seven race formats and an air interceptor.
 
-**168 campaign tiers** across Disc Arena (84) and Light Cycles (42 combat arenas and 42 races). Combat and Racing share their tier records with the alternating Cycle Campaign. Endless still opens after the original 42 Disc tiers or the original 21 events in each cycle discipline. Existing saves keep their progress.
+**240 campaign tiers** across Disc Arena (120) and Light Cycles (60 combat arenas and 60 races). Combat and Racing share their tier records with the alternating Cycle Campaign. Endless still opens after the original 42 Disc tiers or the original 21 events in each cycle discipline. Existing saves keep their progress.
+
+### The outer regions (tiers 85-120)
+
+Six new regions run through both ladders: Ember Foundry, Glacier, the Abyss, Helios Array, Crimson Dominion and Event
+Horizon. Each has its own sky, skyline and palette, and each Disc region ends in a boss.
+
+- **Disc weapons and rivals.** Bombard lobs shells that mark their landing and leave fire. Weaver throws tethers to jump
+  or cut. Hive launches three seekers. Flicker blinks between decks. Bastion shields its allies. The bosses are the
+  Marshal, the Loom, the Mirage, the Chorus, the Keystone and Helion.
+- **Focus** (Disc tier 43 up): parries, close dodges and hits fill a meter. Recall with every disc in hand spends it to
+  slow the room for three seconds. **Nova** (Disc 90) makes a parry clear the air around you. **Overdrive** (Disc 108)
+  fills Focus faster.
+- **Arenas**: a pendulum blade that sweeps your decks, and rival decks that ride a carousel.
+- **Racing**: jumps over breaks in the road, drop-out panels, freighters with a tail ramp, three tunnel linings and more
+  bridge spans. Jumps are also cut into earlier circuits.
+- **Combat**: paired gates, a grid pulse that erases every wall, and hunting mines.
+- **Machines**: Halberd and Solstice, built by `node scripts/build-machines.mjs`.
+
+The simulation for all of this lives in `src/games/discs/ordnance.ts`, `src/games/cycles/gridHazards.ts` and
+`src/games/cycles/obstacles.ts`. The desktop image has a final colour grade (`src/engine/engine.ts`). That pass must
+not swap the composer's buffers; the comment there says why. VR skips the whole post chain.
 
 ### Launch and combat upgrades
 

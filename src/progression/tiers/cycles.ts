@@ -42,7 +42,7 @@ function race(name: string, brief: string, rivals: number, skill: number, modifi
     if (!modifiers.includes('charge-gates')) modifiers.push('charge-gates');
     brief += ' Vault two different gates in 15 seconds for four seconds of free boost.';
   }
-  if ([4,8,12,16,22,26,30,34,38,42,44,48,52,56,60,64,68,72,76,80,84].includes(n)) {
+  if ([4,8,12,16,22,26,30,34,38,42,44,48,52,56,60,64,68,72,76,80,84,86,92,98,104,106,110,116,120].includes(n)) {
     modifiers.push('slalom');
     brief = 'Thread three cyan arches in a row for free boost. ' + brief;
   }
@@ -50,7 +50,7 @@ function race(name: string, brief: string, rivals: number, skill: number, modifi
   return { id: n, mode: 'cycle-race', name, brief, environment: env, enemies: [r('racer', rivals, skill)], modifiers, objective: format, unlocks, params: { format: 'circuit', laps: 2, radius: 190, wobble: 0.3, elevation: 0, width: 16, knots: 9, hazards: 0, pads: 3, passPlace: 3, stages: 1, seed: 1000 + n * 37, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 
-/** 84 Cycle tiers alternating Combat and Racing. Combat and Racing also keep independent unlock progress. */
+/** 120 Cycle tiers alternating Combat and Racing. Combat and Racing also keep independent unlock progress. */
 export const CYCLE_TIERS: readonly TierDefinition[] = [
   combat('First Circuit', 'One rival. Turn at right angles to trap it with your trail. Leave room to escape.', [r('evader', 1, 0.06)], [], { half: 72, speed: 15 }, 'classic-grid'),
   race('Skyline Rush', 'Finish in the top two. Boost through the gold hoops to go airborne and recharge your light wall.', 2, 0.3, ['vault', 'charge-gates', 'charge-gates-4', 'launch-gate'], { laps: 2, wobble: 0.22, width: 18, passPlace: 2, lobes: 2, depth: 0.26, hills: 3.5, hillCount: 2, bank: 0.05, canyons: 1 }, 'neon-circuit'),
@@ -151,13 +151,57 @@ export const CYCLE_TIERS: readonly TierDefinition[] = [
   run('No Reserves', 'outlands', 'circuit', 'vault endurance storm interceptor', 'Endure five laps under air cover. Lead only when you can defend.'),
   duel('Crown Lattice', 'championship', 'two-level shrink discs power-ups ion-lanes', 'Beat the final pack across two levels as the boundary closes.'),
   run('Zenith Grand Prix', 'championship', 'elimination', 'vault aggressive discs interceptor sweepers', 'Survive every cut across the elevated circuit and reach the finish.', ['trail:zenith']),
+
+  // ---------------------------------------------------------------- Beyond the Zenith: six new regions, 85-120
+  duel('Slag Gate', 'ember-foundry', 'portals discs power-ups', 'Ride through a lit gate to leave by its twin, still facing the same way. Your wall breaks at the gate.'),
+  run('Smelter Run', 'ember-foundry', 'circuit', 'vault phase-road discs', 'Solid light panels fill half the road, then drop. Take the open side or wait for the blink.'),
+  duel('Crucible', 'ember-foundry', 'seekers ramps discs', 'Seeker mines hunt the nearest machine. Lead one into a wall, or into a rival.'),
+  run('Pour Line', 'ember-foundry', 'sprint', 'vault haulers', 'Slow freighters hold a lane each. Read the gap early and tuck in behind one for the draft.'),
+  duel('Clean Sweep', 'ember-foundry', 'grid-wipe two-level discs', 'Every wall in the arena clears on the pulse. Build your trap to close before the count ends.'),
+  run('Foundry Grand Prix', 'ember-foundry', 'elimination', 'vault haulers phase-road aggressive discs', 'Freight and phase panels on one course. Last place goes at every cut.', ['cycle:halberd']),
+
+  duel('White Silence', 'glacier', 'portals ion-lanes survival', 'Use the gates to break a chase. Hunters follow you through.'),
+  run('Icefall', 'glacier', 'timetrial', 'vault phase-road', 'The panels run on a fixed clock. Learn the beat and carry speed through it.'),
+  duel('Cold Pursuit', 'glacier', 'seekers shrink discs', 'Less room every second and mines inside it.'),
+  run('Black Ice', 'glacier', 'pursuit', 'vault haulers discs', 'The runner hides among freighters. Close the gap in the draft, then throw.'),
+  duel('Shear', 'glacier', 'grid-wipe collapse power-ups discs', 'Walls clear and the floor falls. Hold open ground when the count reaches zero.'),
+  run('Whiteout', 'glacier', 'gauntlet', 'vault sweepers phase-road storm', 'A crowded road in poor light. Keep your integrity and pick one line.'),
+
+  duel('Undertow', 'abyss', 'portals seekers discs', 'Mines ride the gates too. Watch both ends before you cross.'),
+  run('Trench Line', 'abyss', 'circuit', 'vault bores haulers discs', 'Four tunnels with freight inside. Choose a lane before the mouth.'),
+  duel('Pressure Drop', 'abyss', 'grid-wipe shrink ramps discs', 'Fly the last wall before the pulse clears the rest.'),
+  run('Lantern Road', 'abyss', 'elimination', 'vault bores phase-road discs', 'Panels blink inside the bores. Do not follow the rider ahead blindly.'),
+  duel('Leviathan', 'abyss', 'two-level portals survival discs', 'Gates on the grid, decks above. Keep a route open on both.'),
+  run('Deep Endurance', 'abyss', 'circuit', 'vault endurance bores haulers aggressive', 'Five laps underground. Save a boost for the exits.', ['cycle:solstice']),
+
+  duel('Perihelion', 'helios', 'grid-wipe ion-lanes discs power-ups', 'Bank boost on the lanes and spend it as the walls clear.'),
+  run('Corona Sprint', 'helios', 'sprint', 'vault spans haulers phase-road', 'Long spans over open space. The breaks in the road are wider here, so arrive with speed.'),
+  duel('Solar Wind', 'helios', 'seekers portals survival power-ups', 'Shock a mine at close range and it dies with the pulse.'),
+  run('Collector Row', 'helios', 'pursuit', 'vault spans phase-road discs', 'Catch the champion on the panels, where the road is half as wide.'),
+  duel('Eclipse Court', 'helios', 'decks ramps seekers grid-wipe', 'Take the deck when a mine locks on. It cannot climb.'),
+  run('Solar Series', 'helios', 'circuit', 'vault series spans haulers discs', 'Three stages over the array. Bank podium points in the first two.'),
+
+  duel('Iron Verdict', 'crimson-dominion', 'portals shrink discs seekers', 'The boundary closes on the gates. Leave them before it arrives.'),
+  run('Red Mile', 'crimson-dominion', 'circuit', 'vault haulers sweepers interceptor discs', 'Freight below, interceptor above. Do not lead into the second gap.'),
+  duel('No Quarter', 'crimson-dominion', 'two-level grid-wipe discs power-ups', 'Champions change level before the pulse. Follow them.'),
+  run('Curfew', 'crimson-dominion', 'elimination', 'town haulers phase-road aggressive discs', 'Street corners, freight and panels. Brake late and stay off the wall.'),
+  duel('Last Warrant', 'crimson-dominion', 'seekers collapse ramps discs survival', 'Three mines, a failing floor and the pack behind you.'),
+  run('Dominion Run', 'crimson-dominion', 'gauntlet', 'vault sweepers haulers phase-road storm', 'Every road hazard on one course. Finish with something left.'),
+
+  duel('Edge of Light', 'event-horizon', 'portals grid-wipe seekers discs', 'Gates, mines and the pulse together. Keep your turns short.'),
+  run('Spiral Road', 'event-horizon', 'timetrial', 'vault spans phase-road haulers', 'Chain the gates to fly the freight and beat par.'),
+  duel('Fold', 'event-horizon', 'two-level portals shrink discs power-ups', 'Two levels linked by gates. Lose the pack on one and trap it on the other.'),
+  run('Singularity Cup', 'event-horizon', 'circuit', 'vault series bores haulers phase-road discs', 'Three stages. The last is the longest road in the ladder.'),
+  duel('Final Lattice', 'event-horizon', 'two-level shrink seekers grid-wipe discs', 'Every rider here is a champion. Survive the pulse, then strike first.'),
+  run('The Infinite Mile', 'event-horizon', 'elimination', 'vault bores spans haulers phase-road interceptor aggressive discs', 'The last race. Cuts, freight, panels, bores and the widest gaps on the grid.', ['trail:singularity']),
 ];
 export const COMBAT_TIERS = CYCLE_TIERS.filter((t) => t.mode === 'cycle-combat');
 export const RACE_TIERS = CYCLE_TIERS.filter((t) => t.mode === 'cycle-race');
 
-// Seven sectors of three duels and three races. Each course also receives a unique seed.
+// Sectors of three duels and three races. Each course also receives a unique seed. Rival skill, field size and arena
+// speed stop growing after the seventh sector: past tier 84 the challenge comes from new rules, not bigger numbers.
 function duel(name: string, env: string, rules: string, brief: string, unlocks: string[] = []) {
-  const k = (n - 42) / 2, sector = Math.floor(k / 3), skill = 0.78 + sector * 0.026;
+  const k = (n - 42) / 2, sector = Math.min(6, Math.floor(k / 3)), skill = 0.78 + sector * 0.026;
   const mods = ['adaptive', 'close-call', ...rules.split(' ')];
   const seconds = mods.includes('survival') ? 25 + sector * 4 : 0;
   const enemies = [r('champion', sector >= 4 ? 2 : 1, skill + 0.05),
@@ -168,20 +212,20 @@ function duel(name: string, env: string, rules: string, brief: string, unlocks: 
 }
 
 function run(name: string, env: string, format: string, rules: string, brief: string, unlocks: string[] = []) {
-  const k = (n - 43) / 2, sector = Math.floor(k / 3);
+  const k = (n - 43) / 2, sector = Math.min(6, Math.floor(k / 3)), late = n >= 85, span = Math.min(k, 21);
   const mods = ['elite', 'clean-run', ...rules.split(' ')], town = mods.includes('town'), solo = ['gauntlet', 'timetrial'].includes(format);
   const rivals = solo ? 0 : format === 'pursuit' ? 1 : 4 + Math.floor(sector / 2);
   if (mods.includes('vault')) mods.push('charge-gates', 'charge-gates-4');
   if (!solo) mods.push('lightwalls');
-  return race(name, brief, rivals, 0.76 + sector * 0.028, mods, {
+  return race(name, brief, rivals, late ? 0.82 : 0.76 + sector * 0.028, mods, {
     // Course variants selected during the Apprentice playthrough.
     seed: 1000 + (n + 1) * 37 + ([48, 62, 82].includes(n + 1) ? 1 : 0),
     format, laps: mods.includes('endurance') ? 5 : format === 'elimination' ? 4 : format === 'sprint' ? 1 : 2 + k % 2,
     stages: mods.includes('series') ? (sector < 4 ? 2 : 3) : 1,
-    width: 16 - k % 3, radius: 186 + 4 * (k % 8), length: 1900 + k * 32,
-    town: town ? 102 + k : 0, lobes: 2 + k % 3, depth: 0.28 + 0.012 * sector,
+    width: 16 - k % 3, radius: 186 + 4 * (k % 8), length: 1900 + span * 32,
+    town: town ? 102 + span : 0, lobes: 2 + k % 3, depth: 0.28 + 0.012 * sector,
     hills: town ? 2 : 7 + k % 6, hillCount: town ? 2 : 3 + k % 2, bank: town ? 0.04 : 0.105,
-    bridges: town ? 0 : 2, tunnels: town ? 0 : 1, canyons: town ? 5 : 1,
+    bridges: town ? 0 : mods.includes('spans') ? 3 : 2, tunnels: town ? 0 : mods.includes('bores') ? 4 : late ? 2 : 1, canyons: town ? 5 : 1,
     hazards: format === 'gauntlet' ? 12 : 3 + Math.floor(sector / 2), pads: 5 + k % 3,
   }, env, unlocks);
 }

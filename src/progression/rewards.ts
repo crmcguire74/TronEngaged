@@ -28,6 +28,8 @@ export function endlessUnlocked(s: SaveData, mode: GameMode) {
 export const abilities = [
   { id: 'counterflow', label: 'Counterflow', effect: 'Parry, then throw within 3s for an amplified hit', discs: true },
   { id: 'rebound', label: 'Rebound', effect: 'Perfect dodge restores 10 shield and cuts dash recovery', discs: true },
+  { id: 'nova', label: 'Nova', effect: 'A perfect parry clears hostile fire near you and breaks wind-ups', discs: true },
+  { id: 'overdrive', label: 'Overdrive', effect: 'Focus fills 40% faster', discs: true },
   { id: 'capacitor', label: 'Capacitor', effect: 'Faster boost recovery while riding without boost', discs: false },
 ];
 export function withAbilities(t: TierDefinition, unlocks: readonly string[]): TierDefinition {
@@ -45,6 +47,10 @@ export const COSMETICS: Cosmetic[] = [
   { id: 'cycle:wraith', kind: 'cycle', label: 'Wraith' },
   { id: 'trail:eclipse', kind: 'trail', label: 'Eclipse', color: 0xd766ff },
   { id: 'trail:zenith', kind: 'trail', label: 'Zenith', color: 0x88ffcf },
+  { id: 'skin:abyss', kind: 'skin', label: 'Abyssal Runner' }, { id: 'skin:dominion', kind: 'skin', label: 'Dominion Runner' },
+  { id: 'trail:mirage', kind: 'trail', label: 'Mirage', color: 0x5affd2 },
+  { id: 'trail:singularity', kind: 'trail', label: 'Singularity', color: 0xcdbcff }, { id: 'trail:helion', kind: 'trail', label: 'Helion', color: 0xffe2a0 },
+  { id: 'cycle:halberd', kind: 'cycle', label: 'Halberd' }, { id: 'cycle:solstice', kind: 'cycle', label: 'Solstice' },
   { id: 'skin:azure', kind: 'skin', label: 'Azure Runner' }, { id: 'skin:cobalt', kind: 'skin', label: 'Cobalt Runner' }, { id: 'skin:ivory', kind: 'skin', label: 'Ivory Runner' }, { id: 'skin:crimson', kind: 'skin', label: 'Crimson Runner' },
   { id: 'cycle:blade', kind: 'cycle', label: 'Blade' }, { id: 'cycle:azure', kind: 'cycle', label: 'Azure Mk I' }, { id: 'cycle:jade', kind: 'cycle', label: 'Jade Lancer' }, { id: 'cycle:ember', kind: 'cycle', label: 'Ember Rush' }, { id: 'cycle:violet', kind: 'cycle', label: 'Violet Apex' }, { id: 'cycle:argon', kind: 'cycle', label: 'Argon Runner' }, { id: 'cycle:moto', kind: 'cycle', label: 'Moto Bulk' }, { id: 'cycle:agile', kind: 'cycle', label: 'Agile' }, { id: 'cycle:monolith', kind: 'cycle', label: 'Monolith' }, { id: 'cycle:flynn', kind: 'cycle', label: "Flynn's" },
   { id: 'disc:azure', kind: 'disc', label: 'Standard Disc' }, { id: 'disc:identity', kind: 'disc', label: 'Identity Disc' },
@@ -59,8 +65,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'regent', label: 'Kingslayer', hint: 'Defeat the Glass Regent', test: s => !!s.completed['discs:48'] },
   { id: 'long-haul', label: 'Long Haul', hint: 'Clear all three endurance races', test: s => RACE_TIERS.filter(t => t.modifiers.includes('endurance')).every(t => isComplete(s, t)) },
   { id: 'survivor', label: 'Unbroken', hint: 'Clear every survival arena', test: s => COMBAT_TIERS.filter(t => t.objective === 'survival').every(t => isComplete(s, t)) },
-  { id: 'eclipse', label: 'Totality', hint: 'Clear all 84 Disc tiers', test: s => trackComplete(s, 'discs') },
-  { id: 'zenith', label: 'Zenith', hint: 'Clear all 84 Cycle tiers', test: s => trackComplete(s, 'cycles') },
+  { id: 'eclipse', label: 'Totality', hint: 'Clear the first 84 Disc tiers', test: s => DISC_TIERS.every((t) => t.id > 84 || isComplete(s, t)) },
+  { id: 'zenith', label: 'Zenith', hint: 'Clear the first 84 Cycle tiers', test: s => CYCLE_TIERS.every((t) => t.id > 84 || isComplete(s, t)) },
+  { id: 'helion', label: 'Outlast the Sun', hint: 'Clear all 120 Disc tiers', test: s => trackComplete(s, 'discs') },
+  { id: 'infinite', label: 'The Infinite Mile', hint: 'Clear all 120 Cycle tiers', test: s => trackComplete(s, 'cycles') },
+  { id: 'marshal', label: 'Cold Iron', hint: 'Defeat the Forge Marshal', test: s => !!s.completed['discs:90'] },
   { id: 'first-disc', label: 'First Throw', hint: 'Clear a Disc Arena tier', test: (s) => done(s, 'discs', 1) },
   { id: 'first-cycle', label: 'First Ribbon', hint: 'Clear a Cycle tier', test: (s) => done(s, 'cycles', 1) },
   { id: 'guardian', label: 'Shieldbreaker', hint: 'Defeat the First Guardian', test: (s) => done(s, 'discs', 5) },

@@ -50,7 +50,7 @@ describe('cycle combat rules', () => {
   });
   it('all combat tiers build with safe spawns and terminate', () => {
     for (const t of COMBAT_TIERS) { const sim = new CombatSim(buildCombatConfig(t, 'standard')); for (const c of sim.cycles) expect(sim.freeDist(c.x, c.z, c.dir, 30), `tier ${t.id}`).toBeGreaterThan(20); for (let i = 0; i < 120 * 400 && sim.state === 'active'; i++) { sim.step(DT, idle); sim.events.length = 0; } expect(sim.state).not.toBe('active'); }
-  });
+  }, 30_000);
   it('is deterministic for a given seed', () => {
     const run = () => { const s = new CombatSim(buildCombatConfig(COMBAT_TIERS[4], 'standard')); for (let i = 0; i < 1500; i++) { s.step(DT, i === 200 ? { ...idle, turn: 1 } : idle); s.events.length = 0; } return s.cycles.map((c) => [c.x, c.z, c.dir, c.alive]); };
     expect(run()).toEqual(run());

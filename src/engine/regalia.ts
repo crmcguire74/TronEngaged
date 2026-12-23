@@ -33,17 +33,18 @@ type Profile = 'pilot'|'rider'|'guard'|'bulwark'|'specter'|'lance'|'crown'|'ecli
 
 export function suitLight(skin:string) {
   const colors:Record<string,number> = {
-    cobalt:0x45ffdf, crimson:0xff4226, ivory:0xd3edff, aurora:0x46ffbd, solar:0xffad3c,
+    cobalt:0x45ffdf, crimson:0xff4226, ivory:0xd3edff, aurora:0x46ffbd, solar:0xffad3c, abyss:0x38d8ff, dominion:0xff3a2c,
   };
   return colors[skin] ?? 0x5ddfff;
 }
 
 export function armorProfile(kind:string,boss:boolean):Profile {
   if (kind==='boss-eclipse' || kind==='boss-regent' || kind==='prism') return 'eclipse';
+  if (kind==='boss-helion' || kind==='boss-mirage' || kind==='boss-loom') return 'eclipse';
   if (boss || kind==='commander') return 'crown';
-  if (['specter','striker','hunter'].includes(kind)) return 'specter';
-  if (['guardian','breaker','vanguard'].includes(kind)) return 'bulwark';
-  if (['lancer','disruptor','siphon'].includes(kind)) return 'lance';
+  if (['specter','striker','hunter','flicker','weaver'].includes(kind)) return 'specter';
+  if (['guardian','breaker','vanguard','bombard','bastion'].includes(kind)) return 'bulwark';
+  if (['lancer','disruptor','siphon','hive'].includes(kind)) return 'lance';
   return 'guard';
 }
 

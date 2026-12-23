@@ -5,6 +5,8 @@ export interface PlatformDef {
   /** 0 = player side, 1 = rival side. Fighters only traverse platforms of their own side. */
   side: 0 | 1;
   move?: { ax: number; ay: number; az: number; period: number; phase: number };
+  /** Carousel decks: this deck rides a circle about (cx, cz). x and z are where it starts. */
+  ring?: { cx: number; cz: number; r: number; speed: number; phase: number };
   collapse?: { interval: number; down: number; phase: number };
   /** Alternate anchor used by topology shifts. */
   alt?: { x: number; y: number; z: number };
@@ -45,7 +47,7 @@ export interface ArenaSpec {
   heights: 'flat' | 'steps' | 'vertical';
   moving?: boolean; movingBoth?: boolean; collapsing?: boolean; shifting?: boolean;
   barriers?: number; rotating?: number; volatile?: number; cover?: number; midwall?: boolean;
-  sides?: number;
+  sides?: number; /** three decks a side, each trio turning about its own hub */ carousel?: boolean;
   /** 'decks' (floating discs, the default), 'open' (one wide deck per side), 'maze' (wide decks full of pillars) or 'roam' (a continuous city route). */ layout?: 'decks' | 'open' | 'maze' | 'roam';
 }
 
@@ -74,6 +76,13 @@ export function buildArena(spec: ArenaSpec, rng: Rng): ArenaDef {
   arc(front, er, arcR, -Math.PI / 2).forEach(([x, z], i) => platforms.push({ x, y: hs[i % hs.length], z, r: er, side: 1 }));
   arc(back, er, arcR + 9.6, -Math.PI / 2).forEach(([x, z], i) => platforms.push({ x, y: hs[(i + 3) % hs.length] + (spec.heights === 'flat' ? 0 : 0.8), z, r: er, side: 1 }));
 
+  if (spec.carousel) {
+    platforms.length = 0;
+    for (const side of [0, 1] as const) for (let i = 0; i < 3; i++) {
+      const cz = side ? -14.6 : 14.2, r = side ? 6.3 : 6.6, phase = i * Math.PI * 2 / 3 + (side ? Math.PI / 2 : -Math.PI / 2);
+      platforms.push({ x: Math.cos(phase) * r, y: spec.heights === 'flat' ? 0 : i * 0.7, z: cz + Math.sin(phase) * r, r: side ? er : pr, side, ring: { cx: 0, cz, r, speed: side ? -0.2 : 0.17, phase } });
+    }
+  }
   if (spec.moving) for (const p of platforms) if (p.side === 1 || spec.movingBoth) p.move = { ax: p.side === 1 ? 3.2 : 2.2, ay: 0, az: 0, period: p.side === 1 ? 9 : 11, phase: p.side * 0.5 };
   if (spec.collapsing) {
     for (const side of [0, 1] as const) {

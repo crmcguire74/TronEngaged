@@ -3,19 +3,25 @@ import { Rng, TAU, wrapAngle } from '../../engine/math';
 /** Built sections of trackside world. The simulation ignores them; they drive what gets built around the ribbon. */
 export type FeatureKind = 'tunnel' | 'bridge' | 'canyon';
 export interface TrackFeature { kind: FeatureKind; i0: number; i1: number }
+/** A break in the road: a kicker lifts riders off at sample i0 and the landing deck starts at i1. The simulation knows about these. */
+export interface Gap { i0: number; i1: number }
+export const KICKER = 18, KICKER_RISE = 2.1;
 
 export interface TrackSpec { seed: number; closed: boolean; radius: number; wobble: number; elevation: number; width: number; knots: number; length?: number;
   /** Closed circuits: number of inward bends (0 = plain oval), how deep they cut (0..0.5), and how far the loop is stretched. */ lobes?: number; depth?: number; stretch?: number;
   /** Rolling terrain: crest-to-dip height in metres and how many crests the lap carries. Smooth, unlike `elevation`. */ hills?: number; hillCount?: number;
   /** Trackside sections to build: enclosed tunnels, elevated bridge spans, and city canyons walled by towers. */ tunnels?: number; bridges?: number; canyons?: number;
   /** Corner banking: peak cross-slope (rise per metre of lateral offset) the outside of a corner is lifted by. */ bank?: number;
+  /** Jumps to cut into the straightest parts of the lap, and how wide each break is in metres. */ jumps?: number; gapLength?: number;
   /** Digital town: a street circuit traced round a carved grid of city blocks (right-angle corners), `town` = block size in metres. */ town?: number }
 export interface Track {
   spec: TrackSpec; closed: boolean; n: number; step: number; length: number; width: number;
   x: Float32Array; y: Float32Array; z: Float32Array; tx: Float32Array; tz: Float32Array; curv: Float32Array;
   /** Cross-slope at each sample: the surface height at lateral offset d is y[i] + bank[i] * d. */ bank: Float32Array;
-  features: TrackFeature[];
+  features: TrackFeature[]; gaps: Gap[];
 }
+/** The break sample i falls inside, if any. */
+export function gapAt(t: Track, i: number): Gap | undefined { for (const g of t.gaps) if (i > g.i0 && i < g.i1) return g; return undefined; }
 /** Surface height at a lateral offset, with the corner's cross-slope applied. */
 export function surfaceY(t: Track, i: number, d: number) { return t.y[i] + t.bank[i] * d; }
 /** True where sample i sits inside a built section of the given kind. */
@@ -50,7 +56,7 @@ function generate(spec: TrackSpec, wobble: number, relax = 1): Track {
   const m = dense.length / 3; const acc = [0];
   for (let i = 1; i <= (spec.closed ? m : m - 1); i++) { const a = (i - 1) * 3, b = (i % m) * 3; acc.push(acc[i - 1] + Math.hypot(dense[b] - dense[a], dense[b + 2] - dense[a + 2])); }
   const length = acc[acc.length - 1]; const n = Math.max(32, Math.round(length / 2)); const step = length / (spec.closed ? n : n - 1);
-  const t: Track = { spec, closed: spec.closed, n, step, length, width: spec.width, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), tx: new Float32Array(n), tz: new Float32Array(n), curv: new Float32Array(n), bank: new Float32Array(n), features: [] };
+  const t: Track = { spec, closed: spec.closed, n, step, length, width: spec.width, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), tx: new Float32Array(n), tz: new Float32Array(n), curv: new Float32Array(n), bank: new Float32Array(n), features: [], gaps: [] };
   let k = 0;
   for (let i = 0; i < n; i++) {
     const d = Math.min(length - 1e-4, i * step); while (k < acc.length - 2 && acc[k + 1] < d) k++;
@@ -87,7 +93,39 @@ function generate(spec: TrackSpec, wobble: number, relax = 1): Track {
     if (spec.closed) { const ramp = Math.min(n / 5, Math.round(70 / step)); for (let k = 0; k < ramp; k++) { const w = k / ramp; t.bank[k] *= w; t.bank[idx(-1 - k)] *= w; } }
   }
   t.features = placeFeatures(t, spec, rng);
+  if (spec.jumps) cutGaps(t, spec);
   return t;
+}
+
+/**
+ * Cuts jumps into the lap. Each one takes the straightest stretch in its share of the course (clear of the grid, the
+ * finish and the bores), so a rider always sees the lip coming and lands with road ahead. No random numbers are drawn:
+ * a course keeps the plan its seed gave it.
+ */
+function cutGaps(t: Track, spec: TrackSpec) {
+  const m = (metres: number) => Math.round(metres / t.step), len = m(spec.gapLength ?? 22), up = m(KICKER), run = m(48), out = m(62);
+  const lo = m(150), hi = t.n - m(130), jumps = spec.jumps!, share = (hi - lo) / jumps;
+  if (share < run + len + out) return;
+  const bore = (a: number, b: number) => t.features.some((f) => f.kind === 'tunnel' && b > f.i0 - m(12) && a < f.i1 + m(12));
+  for (let k = 0; k < jumps; k++) {
+    let best = -1, bend = 0.018;
+    const after = t.gaps.length ? t.gaps[t.gaps.length - 1].i1 + run + out : 0;
+    for (let i = Math.max(after, Math.round(lo + share * k)); i < lo + share * (k + 1) - len; i += 2) {
+      if (bore(i - up, i + len + m(70))) continue; // a big jump would meet the crown of a bore
+      let c = 0; for (let j = i - run; j <= i + len + out; j += 2) c = Math.max(c, Math.abs(t.curv[j]));
+      if (c < bend) { bend = c; best = i; }
+    }
+    if (best < 0) continue;
+    const i0 = best, i1 = best + len, a = i0 - run, b = i1 + out, ya = t.y[a], yb = t.y[b];
+    // level the approach and the landing onto one straight grade, blended into the terrain at both ends
+    const ease = (u: number) => u * u * (3 - 2 * u);
+    for (let j = a; j <= b; j++) {
+      const w = ease(Math.min(1, (j - a) / m(24), (b - j) / m(30)));
+      t.y[j] += (ya + (yb - ya) * (j - a) / (b - a) - t.y[j]) * w; t.bank[j] *= 1 - w;
+    }
+    for (let j = i0 - up; j <= i0; j++) { const u = (j - i0 + up) / up; t.y[j] += KICKER_RISE * u * u; }
+    t.gaps.push({ i0, i1 });
+  }
 }
 
 /**

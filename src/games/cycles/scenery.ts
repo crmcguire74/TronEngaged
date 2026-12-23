@@ -38,7 +38,7 @@ function towerMaterial(th: Theme, seed: number): THREE.ShaderMaterial {
         float joint = 1.-smoothstep(.012,.055,min(f.x,1.-f.x));
         float slit = smoothstep(.63,.7,f.y)*(1.-smoothstep(.8,.87,f.y));
         float lit = smoothstep(.75,.94,r)*slit*cut*detail;
-        vec3 metal = vec3(.016,.031,.052) + .045*uAcc;
+        vec3 metal = vec3(.02,.028,.04) + .06*uAcc;
         float spec = .5+.5*sin(7.*v.x+9.*v.z+v.y*3.);
         vec3 col = metal*(.18 + .38*spec + .48*glancing + .14*f.x);
         col += vec3(.14,.23,.3)*pow(spec,8.)*glancing;
@@ -54,7 +54,7 @@ function towerMaterial(th: Theme, seed: number): THREE.ShaderMaterial {
         col += mix(uAcc,vec3(.75,.92,1.),.48)*rail*(.55+.58*hot);
         col += uAcc*.21*(1.-smoothstep(0.,.039,strip));
         col += uAcc2*(1.-smoothstep(.002,.006,abs(lintel-.026)));
-        col = mix(col,vec3(.055,.114,.175),depth*depth*.68);
+        col = mix(col,mix(vec3(.05,.08,.11),uAcc*.16,.55),depth*depth*.68);
         gl_FragColor = vec4(col, 1.0); ${TONE} }`,
   });
 }
@@ -78,8 +78,10 @@ function tunnelShell(t: Track, f: TrackFeature, th: Theme, timed: THREE.ShaderMa
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx); geo.computeVertexNormals();
+  // three linings, so consecutive bores never look alike: ribbed vault, hexagonal cell wall, spiral conduit
+  const lining = t.features.filter((o) => o.kind === 'tunnel').indexOf(f) % 3;
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, uniforms: { uAcc: { value: new THREE.Color(th.accent) }, uAcc2: { value: new THREE.Color(th.accent2) }, uTime: { value: 0 } },
+    side: THREE.BackSide, defines: { LINING: lining }, uniforms: { uAcc: { value: new THREE.Color(th.accent) }, uAcc2: { value: new THREE.Color(th.accent2) }, uTime: { value: 0 } },
     vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `uniform vec3 uAcc, uAcc2; uniform float uTime; varying vec2 vUv; varying vec3 vW;
       void main(){
@@ -89,7 +91,20 @@ function tunnelShell(t: Track, f: TrackFeature, th: Theme, timed: THREE.ShaderMa
         float crown = 1.0 - smoothstep(0.02, 0.09, abs(round - 0.5));
         float haunch = (1.0 - smoothstep(0.015, 0.06, abs(round - 0.17))) + (1.0 - smoothstep(0.015, 0.06, abs(round - 0.83)));
         float run = smoothstep(0.86, 1.0, sin(along * 0.14 - uTime * 2.6) * 0.5 + 0.5);
-        vec3 col = vec3(0.006, 0.009, 0.015) + uAcc * (rib * 0.85 + crown * 0.5 + haunch * 0.6) + uAcc2 * crown * run * 1.6;
+        vec3 col = vec3(0.006, 0.009, 0.015);
+        #if LINING == 0
+        float panel = step(0.06, fract(along / 6.0 + 0.5)) * step(0.05, fract(round * 9.0)); col *= 0.6 + 0.9 * panel;
+        col += uAcc * (rib * 0.6 + crown * 0.42 + haunch * 0.5) + uAcc2 * crown * run * 1.5;
+        #elif LINING == 1
+        vec2 h = vec2(along * 0.42, round * 11.0), s = vec2(1.0, 1.732), a = mod(h, s) - s * 0.5, b = mod(h - s * 0.5, s) - s * 0.5, c = dot(a, a) < dot(b, b) ? a : b; vec2 id = h - c;
+        float d = max(abs(c.x), dot(abs(c), vec2(0.5, 0.866))), line = smoothstep(0.43, 0.49, d), seed = fract(sin(dot(floor(id * 7.0), vec2(12.99, 78.2))) * 43758.5);
+        float lit = smoothstep(0.72, 1.0, sin(uTime * 0.9 + seed * 6.28 + along * 0.05) * 0.5 + 0.5) * step(0.55, seed);
+        col += uAcc * line * 0.42 + mix(uAcc, uAcc2, step(0.85, seed)) * lit * 0.34 * (1.0 - line) + uAcc2 * crown * run * 1.2;
+        #else
+        float sp = fract(along / 26.0 + round * 1.5 - uTime * 0.22), sw = fract(along / 26.0 - round * 1.5 + uTime * 0.12);
+        float coil = smoothstep(0.1, 0.0, abs(sp - 0.5)), back = smoothstep(0.035, 0.0, abs(sw - 0.5));
+        col += uAcc * (coil * 0.62 + haunch * 0.3) + uAcc2 * back * 0.8 + uAcc * rib * 0.1;
+        #endif
         float fade = 1.0 - smoothstep(90.0, 320.0, length(vW - cameraPosition)); col *= 0.3 + 0.7 * fade;
         gl_FragColor = vec4(col, 1.0); ${TONE} }`,
   });
@@ -193,8 +208,9 @@ export function buildScenery(t: Track, th: Theme, opts: SceneryOpts): { group: T
   }
 
   // light posts: paired masts along everything that is not a tunnel, skipped inside bridge spans where the towers lead
+  const over = (i: number) => t.gaps.some((g) => i > g.i0 - 8 && i < g.i1 + 3);
   const every = 9, slots: number[] = [];
-  for (let i = 0; i < t.n; i += every) if (!inFeature(t, i, 'tunnel') && !inFeature(t, i, 'bridge')) slots.push(i);
+  for (let i = 0; i < t.n; i += every) if (!inFeature(t, i, 'tunnel') && !inFeature(t, i, 'bridge') && !over(i)) slots.push(i);
   if (slots.length) {
     const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 1, 0.16), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.5) }), slots.length * 2);
     slots.forEach((i, k) => {
@@ -208,7 +224,7 @@ export function buildScenery(t: Track, th: Theme, opts: SceneryOpts): { group: T
   }
   // support columns down to the ground, left out under bridge spans so their piers carry the deck instead
   const colIdx: number[] = [];
-  for (let i = 0; i < t.n; i += 26) if (!inFeature(t, i, 'bridge')) colIdx.push(i);
+  for (let i = 0; i < t.n; i += 26) if (!inFeature(t, i, 'bridge') && !over(i)) colIdx.push(i);
   if (colIdx.length) {
     const cols = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x070a10, roughness: 0.4, metalness: 0.8 }), colIdx.length);
     colIdx.forEach((i, k) => { const h = t.y[i] - opts.groundY; q.identity(); cols.setMatrixAt(k, mx.compose(v.set(t.x[i], opts.groundY + h / 2 - 0.4, t.z[i]), q, sc.set(1.6, h, 1.6))); });

@@ -48,6 +48,10 @@ Per-file provenance (source file, hashes, modifications) is in `assets/audio/voi
   through the owner's Higgsfield account), then scaled and recoloured per rider in code.
 - City backdrops (`assets/generated/panoramas/`): AI-generated images made by the game's author with ChatGPT and
   Nano Banana 2, converted to JPEG.
+- Outer region skies (`public/game-assets/panoramas/city/{foundry,glacier,abyss,helios,dominion,horizon}.webp`):
+  AI-generated for this game with Google's Nano Banana, through the owner's ElevenLabs account. The scenes are original.
+- Machines `cycle-halberd.glb` and `cycle-solstice.glb`: original designs, modelled in code by
+  `scripts/build-machines.mjs`.
 - Effects and music loops (`audio/sfx_*.mp3`, `audio/mus_*.m4a`): generated for the author's earlier project and reused
   here. Everything else is synthesised at runtime, and the synthesiser is the fallback if a clip fails to load.
 

@@ -7,19 +7,20 @@ import { inFeature, type Track } from '../games/cycles/track';
 /** A parallax layer between the playfield and the panorama. Each tower and
  * its stepped crown share one batch. Fade window detail before it aliases. */
 export function district(radius:number, th:Theme, seed:number, compact:boolean) {
+  const form=th.form ?? {sides:4,taper:.84,glass:1};
   const count=compact ? 32 : 56;
   const mat=new THREE.ShaderMaterial({
-    uniforms:{uTime:{value:0},ink:{value:new THREE.Color(th.accent)},rim:{value:new THREE.Color(th.accent2)}},
-    vertexShader:`varying vec2 face; varying float key, side;
+    uniforms:{uTime:{value:0},glass:{value:form.glass},ink:{value:new THREE.Color(th.accent)},rim:{value:new THREE.Color(th.accent2)}},
+    vertexShader:`varying vec2 face; varying float key, side, turned;
       void main(){
-        face=uv; side=abs(normal.z);
+        face=uv; side=abs(normal.z); turned=.5+.5*dot(normalize(normal.xz+1e-4),vec2(.6,.8));
         key=fract(float(gl_InstanceID)*.618034);
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
-    fragmentShader:`varying vec2 face; varying float key,side;
-      uniform vec3 ink,rim; uniform float uTime;
+    fragmentShader:`varying vec2 face; varying float key,side,turned;
+      uniform vec3 ink,rim; uniform float uTime,glass;
       void main(){
-        vec2 grid=face*vec2(8.,48.);
+        vec2 grid=face*vec2(13.,104.);
         vec2 cell=floor(grid);
         float random=fract(52.982*fract(dot(cell,vec2(.06711,.005838))+key));
         float edge=min(face.x,1.-face.x);
@@ -27,17 +28,18 @@ export function district(radius:number, th:Theme, seed:number, compact:boolean) 
         float spine=1.-smoothstep(.012,.012+aa,abs(edge-.09));
         float band=smoothstep(.92,.99,face.y);
         float detail=1.-smoothstep(.38,1.4,fwidth(grid.y));
-        float pane=step(.25,fract(grid.x))*step(.66,fract(grid.y))*step(.7,random);
+        float pane=step(.25,fract(grid.x))*step(.66,fract(grid.y))*step(.86-.3*step(.82,fract(key*7.3+floor(face.y*9.)*.37)),random);
         vec3 signal=mix(ink,rim,step(.75,key));
         float pulse=1.-smoothstep(.0,.075,abs(fract(face.y+key-uTime*.09)-.5));
-        vec3 col=mix(vec3(.007,.012,.026),vec3(.038,.066,.093),side*face.y);
-        col+=signal*(.05+spine*(.18+pulse*.53)+band*.14+detail*pane*.38);
-        col+=vec3(.06,.093,.13)*(1.-smoothstep(.27,.65,face.y));
+        // planes catch the sky unevenly, so a tower reads as a solid rather than a lit card
+        vec3 col=mix(vec3(.004,.006,.012),vec3(.02,.03,.044)+signal*.05,turned*turned*(.35+.65*face.y));
+        col+=signal*(spine*(.2+pulse*.9)+band*.16+detail*pane*.62*glass*(.35+.65*random));
+        col+=mix(vec3(.03,.05,.075),signal,.3)*.42*pow(1.-face.y,3.);
         gl_FragColor=vec4(col,1.);
         ${TONE}
       }`
   });
-  const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),mat,count*2);
+  const mesh=new THREE.InstancedMesh(towerForm(form.sides,form.taper),mat,count*2);
   const pose=new THREE.Object3D();
   for(let i=0;i<count;i++){
     const a=(i+.5)*Math.PI*2/count+seed*.073;
@@ -53,6 +55,18 @@ export function district(radius:number, th:Theme, seed:number, compact:boolean) 
     }
   }
   return mesh;
+}
+
+/** A unit prism with flat faces and its own 0..1 UVs on every face; `taper` is the width left at the top. */
+function towerForm(sides:number,taper:number) {
+  const g=new THREE.CylinderGeometry(.62*taper,.62,1,sides,1).toNonIndexed();
+  g.rotateY(Math.PI/sides);
+  g.computeVertexNormals();
+  const uv=g.attributes.uv, n=sides*6;
+  // the side wall comes first: six vertices a face
+  for(let i=0;i<n;i++) { const at=uv.getX(i)*sides-Math.floor(i/6); uv.setX(i,at); }
+  for(let i=n;i<uv.count;i++) uv.setXY(i,.5,.95);
+  return g;
 }
 
 function foundry(color:number) {

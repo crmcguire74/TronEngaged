@@ -13,14 +13,14 @@ export type EndlessBeat = (typeof ENDLESS_CYCLE)[number];
 export function endlessSkill(wave: number): number { return Math.min(0.97, 0.55 + 0.42 * (1 - Math.exp(-wave / 14))); }
 
 // Only combinations that have been validated to produce reachable, fair arenas are listed here.
-const DISC_MODS: string[][] = [['cover'], ['cover', 'barriers'], ['moving-platforms', 'cover'], ['collapsing'], ['rotating-shields', 'cover'], ['energy-surge', 'cover'], ['volatile', 'barriers'], ['shifting', 'cover'], ['midwall', 'cover'], ['interference', 'cover'], ['rapid-shift', 'collapsing'], ['energy-surge', 'volatile']];
-const DISC_SQUADS: string[][] = [['sentinel', 'striker'], ['striker', 'striker'], ['guardian', 'ricochet'], ['hunter', 'sentinel'], ['ricochet', 'ricochet', 'striker'], ['hunter', 'hunter', 'guardian'], ['commander', 'striker', 'guardian'], ['disruptor', 'striker', 'ricochet'], ['commander', 'hunter', 'striker', 'guardian'], ['commander', 'guardian', 'striker', 'hunter', 'ricochet']];
-const DISC_BOSSES = ['boss-enforcer', 'boss-architect', 'boss-overseer', 'boss-prime', 'boss-regent', 'boss-ferry', 'boss-eclipse'];
-const DISC_ENVS = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-lattice', 'corruption-zone', 'grand-colosseum'];
-const COMBAT_MODS: string[][] = [[], ['power-ups'], ['shrink'], ['anomaly'], ['collapse'], ['power-ups', 'shrink'], ['anomaly', 'power-ups'], ['collapse', 'shrink']];
-const COMBAT_ENVS = ['classic-grid', 'data-tunnel', 'core-reactor', 'fractured-grid', 'championship', 'infinite-grid'];
+const DISC_MODS: string[][] = [['cover'], ['cover', 'barriers'], ['moving-platforms', 'cover'], ['collapsing'], ['rotating-shields', 'cover'], ['energy-surge', 'cover'], ['volatile', 'barriers'], ['shifting', 'cover'], ['midwall', 'cover'], ['interference', 'cover'], ['rapid-shift', 'collapsing'], ['energy-surge', 'volatile'], ['pulsar', 'cover'], ['carousel', 'rotating-shields'], ['pulsar', 'rotating-shields']];
+const DISC_SQUADS: string[][] = [['sentinel', 'striker'], ['striker', 'striker'], ['guardian', 'ricochet'], ['hunter', 'sentinel'], ['ricochet', 'ricochet', 'striker'], ['hunter', 'hunter', 'guardian'], ['commander', 'striker', 'guardian'], ['disruptor', 'striker', 'ricochet'], ['commander', 'hunter', 'striker', 'guardian'], ['commander', 'guardian', 'striker', 'hunter', 'ricochet'], ['bombard', 'weaver', 'striker'], ['bastion', 'flicker', 'lancer'], ['hive', 'bombard', 'flicker'], ['bastion', 'weaver', 'hive', 'striker']];
+const DISC_BOSSES = ['boss-enforcer', 'boss-architect', 'boss-overseer', 'boss-prime', 'boss-regent', 'boss-ferry', 'boss-eclipse', 'boss-marshal', 'boss-mirage', 'boss-chorus', 'boss-helion'];
+const DISC_ENVS = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-lattice', 'corruption-zone', 'grand-colosseum', 'ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon'];
+const COMBAT_MODS: string[][] = [[], ['power-ups'], ['shrink'], ['anomaly'], ['collapse'], ['power-ups', 'shrink'], ['anomaly', 'power-ups'], ['collapse', 'shrink'], ['portals'], ['grid-wipe', 'power-ups'], ['portals', 'seekers']];
+const COMBAT_ENVS = ['classic-grid', 'data-tunnel', 'core-reactor', 'fractured-grid', 'championship', 'infinite-grid', 'ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon'];
 const RACE_FORMATS = ['circuit', 'sprint', 'elimination', 'timetrial', 'pursuit', 'gauntlet'];
-const RACE_ENVS = ['neon-circuit', 'skyway', 'metropolis', 'core-reactor', 'red-sector', 'infinite-grid', 'championship'];
+const RACE_ENVS = ['neon-circuit', 'skyway', 'metropolis', 'core-reactor', 'red-sector', 'infinite-grid', 'championship', 'ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon'];
 
 export function endlessTier(mode: GameMode, wave: number, runSeed: number): TierDefinition {
   const rng = new Rng(hashSeed('endless', mode, runSeed, wave));
@@ -36,7 +36,7 @@ export function endlessTier(mode: GameMode, wave: number, runSeed: number): Tier
     const mods = recovery ? ['cover'] : beat === 'skirmish' ? DISC_MODS[rng.int(0, 4)] : DISC_MODS[rng.int(0, DISC_MODS.length - 1)];
     const twists = recovery ? [] : ['adaptive', rng.pick(['rally', 'amp', 'pickups', 'counterflow'])];
     const ep = Math.min(6, Math.max(2, enemies.length + 1 + (boss ? 2 : 0)));
-    return { ...base, mode, name: `Endless ${wave} · ${title(beat)}`, brief: boss ? 'A returning boss, re-tuned.' : recovery ? 'Recovery wave. Breathe, then go again.' : 'Procedurally configured encounter.', environment: DISC_ENVS[(lap + wave) % DISC_ENVS.length], enemies, modifiers: ['hit-chain', ...twists, ...(boss ? ['cover'] : mods)], objective: boss ? 'defeat-boss' : 'eliminate-all-enemies', boss: boss ? enemies[0].type : undefined,
+    return { ...base, mode, name: `Endless ${wave} · ${title(beat)}`, brief: boss ? 'A returning boss, re-tuned.' : recovery ? 'Recovery wave. Breathe, then go again.' : 'Procedurally configured encounter.', environment: DISC_ENVS[(lap + wave) % DISC_ENVS.length], enemies, modifiers: ['hit-chain', 'focus', ...twists, ...(boss ? ['cover'] : mods)], objective: boss ? 'defeat-boss' : 'eliminate-all-enemies', boss: boss ? enemies[0].type : undefined,
       params: { playerPlatforms: 3, enemyPlatforms: ep, heights: rng.pick(['flat', 'steps', 'steps', 'vertical']), maxAttackers: Math.min(3, 1 + Math.floor(enemies.length / 2)), discSpeed: 1 + Math.min(0.25, lap * 0.03), barriers: 2 + rng.int(0, 1), rotating: 1 + rng.int(0, 1), volatile: 2 + rng.int(0, 2), shiftCapable: boss ? 1 : 0, collapseLater: boss ? 1 : 0 } };
   }
   if (mode === 'cycle-combat') {
@@ -50,6 +50,7 @@ export function endlessTier(mode: GameMode, wave: number, runSeed: number): Tier
   const mods: string[] = ['clean-run']; if (!recovery && lap > 0 && rng.chance(0.4)) mods.push('storm'); if (!recovery && lap > 1 && rng.chance(0.4)) mods.push('sweepers'); if (beat === 'elite') mods.push('aggressive');
   const solo = format === 'timetrial' || format === 'gauntlet';
   if (!recovery && rng.chance(0.5)) mods.push('vault', 'charge-gates');
+  if (!recovery && lap > 1 && rng.chance(0.5)) mods.push(rng.chance(0.5) ? 'phase-road' : 'haulers');
   // discs on most raced waves, gentle in the first lap of the cycle
   if (!recovery && !solo && rng.chance(lap === 0 ? 0.5 : 0.75)) mods.push(lap === 0 ? 'discs-lite' : 'discs');
   return { ...base, mode, name: `Endless ${wave} · ${title(beat)}`, brief: `Seeded ${format} event.`, environment: RACE_ENVS[(lap + wave) % RACE_ENVS.length], enemies: [{ type: 'racer', count: solo ? 0 : format === 'pursuit' ? 1 : Math.min(7, 3 + Math.floor(lap * 0.8)), difficulty: skill }], modifiers: mods, objective: format,

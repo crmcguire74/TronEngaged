@@ -17,12 +17,12 @@ import { runCombatBot, runDiscBot } from './bots';
 
 describe('tier configuration', () => {
   it('ships the authored tiers for each game with sequential ids', () => {
-    expect(DISC_TIERS.length).toBe(84); expect(CYCLE_TIERS.length).toBe(84); expect(COMBAT_TIERS.length).toBe(42); expect(RACE_TIERS.length).toBe(42);
+    expect(DISC_TIERS.length).toBe(120); expect(CYCLE_TIERS.length).toBe(120); expect(COMBAT_TIERS.length).toBe(60); expect(RACE_TIERS.length).toBe(60);
     DISC_TIERS.forEach((t, i) => { expect(t.id).toBe(i + 1); expect(t.mode).toBe('discs'); }); CYCLE_TIERS.forEach((t, i) => { expect(t.id).toBe(i + 1); expect(t.mode).toBe(i % 2 ? 'cycle-race' : 'cycle-combat'); });
   });
   it('every enemy type referenced by a tier exists, and bosses have authored phases', () => {
     for (const t of DISC_TIERS) for (const e of [t.enemies, ...(t.waves ?? [])].flat()) expect(ARCHETYPES[e.type], e.type).toBeTruthy();
-    const bosses = DISC_TIERS.filter((t) => t.boss); expect(bosses.map((t) => t.id)).toEqual([5, 10, 20, 25, 30, 36, 48, 54, 60, 66, 72, 78, 82, 84]);
+    const bosses = DISC_TIERS.filter((t) => t.boss); expect(bosses.map((t) => t.id)).toEqual([5, 10, 20, 25, 30, 36, 48, 54, 60, 66, 72, 78, 82, 84, 90, 96, 102, 108, 114, 120]);
     for (const t of bosses) expect(ARCHETYPES[t.boss!].boss!.phases.length).toBeGreaterThanOrEqual(2);
   });
   it('every tier names an environment that has a theme', () => {
@@ -69,7 +69,7 @@ describe('endless director', () => {
     for (let w = 1; w <= 200; w++) { const t = endlessTier('cycle-combat', w, 3); expect(Number(t.params.speed)).toBeLessThanOrEqual(30); expect(t.enemies.length).toBeLessThanOrEqual(6); }
   });
   it('only produces validated levels', () => {
-    for (let w = 1; w <= 60; w++) { expect(validateArena(buildDiscConfig(endlessTier('discs', w, 77), 'standard').arena), `disc wave ${w}`).toEqual([]); expect(validateTrack(buildRaceConfig(endlessTier('cycle-race', w, 77), 'standard', 'azure').track), `race wave ${w}`).toEqual([]); const c = new CombatSim(buildCombatConfig(endlessTier('cycle-combat', w, 77), 'standard')); for (const cy of c.cycles) expect(c.freeDist(cy.x, cy.z, cy.dir, 30)).toBeGreaterThan(20); }
+    for (const seed of [77, 5, 901, 4242]) for (let w = 1; w <= 60; w++) { expect(validateArena(buildDiscConfig(endlessTier('discs', w, seed), 'standard').arena), `seed ${seed} disc wave ${w}`).toEqual([]); expect(validateTrack(buildRaceConfig(endlessTier('cycle-race', w, seed), 'standard', 'azure').track), `race wave ${w}`).toEqual([]); const c = new CombatSim(buildCombatConfig(endlessTier('cycle-combat', w, seed), 'standard')); for (const cy of c.cycles) expect(c.freeDist(cy.x, cy.z, cy.dir, 30)).toBeGreaterThan(20); }
   });
 });
 

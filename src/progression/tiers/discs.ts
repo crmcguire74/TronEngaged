@@ -2,7 +2,7 @@ import type { EnemySpawn, TierDefinition } from '../types';
 
 type P = Record<string, number | string>;
 const e = (type: string, count: number, difficulty: number): EnemySpawn => ({ type, count, difficulty });
-const ENV = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-lattice', 'corruption-zone', 'grand-colosseum', 'null-sector'];
+const ENV = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-lattice', 'corruption-zone', 'grand-colosseum', 'null-sector', 'ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon'];
 let n = 0;
 function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: string[], params: P, extra: Partial<TierDefinition> = {}): TierDefinition {
   n++;
@@ -67,7 +67,7 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
     brief = (n >= 11 ? 'Bank off a moving blue target to guide your disc. ' : 'Bank off a blue target for a guided hit. ') + brief;
   }
   // The original ladder ends in Null Sector. Elite events supply their own environment.
-  return { id: n, mode: 'discs', name, brief, environment: ENV[Math.min(ENV.length - 1, Math.floor((n - 1) / 5))], enemies, modifiers, objective: extra.boss ? 'defeat-boss' : 'eliminate-all-enemies', unlocks: [], params: { playerPlatforms: 1, enemyPlatforms: 1, heights: 'flat', maxAttackers: 1, discSpeed: 1, ...params }, scoreMul: 1 + (n - 1) * 0.08, ...extra };
+  return { id: n, mode: 'discs', name, brief, environment: ENV[Math.min(6, Math.floor((n - 1) / 5))], enemies, modifiers, objective: extra.boss ? 'defeat-boss' : 'eliminate-all-enemies', unlocks: [], params: { playerPlatforms: 1, enemyPlatforms: 1, heights: 'flat', maxAttackers: 1, discSpeed: 1, ...params }, scoreMul: 1 + (n - 1) * 0.08, ...extra };
 }
 
 /**
@@ -181,23 +181,67 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   elite('Crown of Ash', 'boss-null', 'rally', 'Use rally to keep pace with five weapon changes.'),
   elite('Last Firewall', 'vanguard hunter commander disruptor', 'collapsing rapid-shift cutter pickups', 'The floor reforms. Move before the warning rings close.'),
   elite('Eclipse Protocol', 'boss-eclipse', 'amp rally', 'Five phases. Break the escort, read the shifts and save your counters for totality.', ['trail:eclipse']),
+
+  // ---------------------------------------------------------------- Beyond the Eclipse: six new regions, 85-120
+  elite('Open Flame', 'bombard', 'barriers', 'A ring on your deck marks where the shell lands. Step out of it, or shoot the shell down.'),
+  elite('Turntable', 'striker guardian', 'carousel amp', 'Both sides ride turning decks. Lead your throws and hop with the spin.'),
+  elite('Crossfire', 'bombard lancer', 'cover pickups', 'The shell moves you. The lance waits for you to move. Change deck, do not back up.'),
+  elite('Pendulum', 'ricochet hunter', 'pulsar rally', 'A blade of light swings across your half. Jump as it reaches your feet.'),
+  elite('Smelting Floor', 'bombard breaker / bombard striker', 'fragile-platforms rotating-shields', 'Fire denies ground and arcs break it. Keep a deck in reserve.'),
+  elite('The Forge Marshal', 'boss-marshal', 'amp volatile', 'It pours fire, then hammers the deck. Shoot shells early to fill Focus.', ['ability:nova']),
+
+  elite('Trip Line', 'weaver', 'counterflow', 'The tether skims at shin height. Jump it, or cut the beam with a disc.'),
+  elite('Cold Orbit', 'weaver guardian', 'carousel', 'Jump the tether, but look first. Your deck has moved.'),
+  elite('Thin Ice', 'weaver breaker', 'fragile-platforms cover', 'Two threats at your feet: one to jump, one to leave.'),
+  elite('Metronome', 'weaver hunter', 'pulsar pickups', 'Tether and pendulum share one answer and never the same beat.'),
+  elite('Hanging Garden', 'bombard weaver / weaver lancer', 'moving-both rally', 'Fire herds you into the line. Cut it before you need the jump.'),
+  elite('The Loom', 'boss-loom', 'rotating-shields energy-surge', 'It weaves tethers, then a swarm, then both sides of the room. Cut every line you can reach.', ['skin:abyss']),
+
+  elite('Swarm Logic', 'hive', 'cover counterflow', 'Three light seekers at once. Parry the first and Nova clears the rest, or put cover between you.'),
+  elite('Blind Step', 'flicker', 'rally', 'Light gathers where it will land. Aim there, not at where it stands.'),
+  elite('Undertow', 'hive flicker', 'carousel pickups', 'Seekers from one side, a sudden throw from the other. Spend Focus when both commit.'),
+  elite('Pressure Hull', 'hive bombard', 'pulsar barriers', 'Hold still for nothing. The pendulum counts for you.'),
+  elite('Lights Out', 'flicker weaver / flicker hive', 'interference amp', 'Hops fail while the systems jam. Fight from the deck you have.'),
+  elite('Mirage', 'boss-mirage', 'amp cover', 'It throws, steps and throws again. Read the glow and have a disc in the air before it lands.', ['trail:mirage']),
+
+  elite('Solar Tide', 'flicker lancer', 'carousel amp-3 amp', 'Three gold rings over a turning court. Thread one as your target steps in.'),
+  elite('Collector Array', 'hive bombard', 'core rotating-shields', 'Six hits through the gap end it. Everything here exists to stop you standing still.'),
+  elite('High Noon', 'bombard flicker / striker lancer', 'pulsar rally', 'Shoot the shells down to build Focus, then open up while the room is slow.'),
+  elite('Glass Furnace', 'weaver hive', 'volatile moving-platforms', 'Volatile cells drift between the sides. Time a throw to take one with two rivals beside it.'),
+  elite('Flare Season', 'bombard hive / weaver flicker', 'energy-surge pickups cutter', 'Trails cut, decks surge, shells burn. Keep moving and keep one disc back.'),
+  elite('Chorus', 'boss-chorus', 'pulsar amp', 'It calls every voice at once. Focus on the call, not after it.', ['ability:overdrive']),
+
+  elite('Shield Wall', 'bastion striker', 'rally', 'While Bastion stands its allies take less than half damage. Follow the red line and drop it first.'),
+  elite('Chain of Command', 'bastion commander', 'carousel pickups', 'Bank behind the Bastion shield. Head-on throws only feed it time.'),
+  elite('No Man\u2019s Land', 'bastion bombard lancer', 'fragile-platforms midwall', 'A wall through the middle and fire over the top of it. Use the side panels.'),
+  elite('Execution Yard', 'bastion flicker / bombard weaver', 'pulsar barriers', 'Take the shield, then the ghost. The pendulum never stops.'),
+  elite('Red Quarter', 'bastion hive / bastion breaker', 'collapsing pickups', 'Decks fall on a cycle. Grab a node on the way across.'),
+  elite('Keystone', 'boss-keystone', 'rotating-shields volatile', 'It guards everything it summons. Hit it through the gaps and ignore the rest.', ['skin:dominion']),
+
+  elite('Event Line', 'flicker hive lancer', 'carousel rally', 'Three rivals who punish three different habits. Break yours.'),
+  elite('Slow Light', 'bombard weaver flicker', 'pulsar pickups', 'Ring, line, blade. Name each one and answer it in order.'),
+  elite('Accretion', 'bastion hive / weaver bombard striker', 'cutter amp', 'Trails close the lanes. Focus opens them for three seconds.'),
+  elite('Zero Horizon', 'flicker flicker', 'open-floor cutter rally', 'Two ghosts on one wide floor. There is no gap to hide behind.'),
+  elite('Last Defence', 'bastion bombard / flicker weaver / hive lancer', 'fragile-platforms energy-surge pickups', 'Three waves with everything the outer regions taught you.'),
+  elite('Helion', 'boss-helion', 'amp pulsar rally', 'Five phases, every weapon. Nothing here is new. All of it is faster.', ['trail:helion']),
 ];
 
 // A slash separates waves. The factory keeps enemy budgets and arena dimensions bounded.
 function elite(name: string, roster: string, rules: string, brief: string, unlocks: string[] = []) {
-  const sector = Math.floor((n - 42) / 6);
+  const region = Math.floor((n - 42) / 6), sector = Math.min(6, region), outer = n > 84;
   const skill = 0.8 + 0.025 * sector;
   const [enemies, ...waves] = roster.split(' / ').map(group => group.split(' ').map(type => e(type, 1, skill)));
-  if (n%3 === 0 && enemies.length > 1) {
+  if (!outer && n%3 === 0 && enemies.length > 1) {
     const i = enemies.findIndex(e => ['striker','ricochet','hunter','sentinel'].includes(e.type));
     if (i>=0) { enemies[i] = e('specter',1,skill); brief += ' Watch for the Specter fan.'; }
   }
   const boss = roster.startsWith('boss-') ? roster : undefined;
-  const modifiers = ['adaptive', ...rules.split(' ')];
+  // Focus opens with the elite ladder: Recall with every disc in hand spends a full meter to slow the room
+  const modifiers = ['adaptive', 'focus', ...rules.split(' ')];
   return tier(name, brief, enemies, modifiers, {
     playerPlatforms: 3, enemyPlatforms: boss ? 6 : Math.max(4, enemies.length + 1),
     heights: n % 3 === 0 ? 'vertical' : 'steps', maxAttackers: sector < 3 ? 2 : 3,
     discSpeed: 1 + sector * 0.012, platformHp: 6, rotating: 2,
     shiftCapable: boss ? 1 : 0, collapseLater: boss && boss !== 'boss-regent' ? 1 : 0,
-  }, { boss, waves, environment: ENV[sector], unlocks });
+  }, { boss, waves, environment: ENV[region], unlocks });
 }

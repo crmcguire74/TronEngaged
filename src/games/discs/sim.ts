@@ -4,6 +4,7 @@ import type { EnemySpawn } from '../../progression/types';
 import { DISC_POINTS, discHitScore, type DiscStats } from '../../progression/scoring';
 import { ARCHETYPES, type Archetype, type Weapon } from './archetypes';
 import { CONTACT, HOP_GAP, HOP_RISE, wallNormals, type ArenaDef, type BarrierDef, type PlatformDef } from './arena';
+import { Ordnance } from './ordnance';
 import { aiThink, initAi, type AiState } from './ai';
 
 export interface StrikeDrone {
@@ -46,6 +47,7 @@ export interface Disc {
   id: number; owner: number; team: 0 | 1; kind: string; state: 'held' | 'flying' | 'returning';
   x: number; y: number; z: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number;
   bounces: number; age: number; homing: number; target: number; hit: Set<number>; parried: boolean; /** passed through an amplifier ring this flight */ amped?: boolean;
+  /** Damage scale: swarm blades are light. */ light?: number;
   /** What was thrown: a ricocheting disc, an unparryable straight lance, or a heavy arc blade. */ weapon?: Weapon;
   /** A split-throw copy: it derezzes instead of returning, and is removed from the list. */ temp?: boolean; dead?: boolean; rail?: boolean;
   /** Cutter tiers: the hardlight beam a rival disc leaves behind it, flat [x, y, z, t, ...], newest last. */ beam?: number[];
@@ -83,6 +85,7 @@ export class DiscSim {
   /** Rally ('rally' tiers): parries and hits raise it (to 1.6); it speeds the player's throws and adds damage. A hit taken resets it. */ rally = 1;
   /** Power nodes ('pickups' tiers) and the charge the next throw carries. */ nodes: PowerNode[] = []; nodeT = 6; buff: '' | 'split' | 'pierce' = '';
   readonly drones: StrikeDrone[] = [];
+  readonly ordnance: Ordnance;
   railReady = false;
   private nextStrike = 3.5;
   private strikeCount = 0;
@@ -135,7 +138,7 @@ export class DiscSim {
 
   constructor(cfg: DiscSimConfig) {
     this.cfg = cfg; this.rng = new Rng(cfg.seed);
-    this.walls = wallNormals(cfg.arena);
+    this.walls = wallNormals(cfg.arena); this.ordnance = new Ordnance(this);
     const deckHp = cfg.modifiers.includes('fragile-platforms') ? Math.max(2, cfg.platformHp ?? 4) : 0;
     for (const def of cfg.arena.platforms) this.platforms.push({ def, x: def.x, y: def.y, z: def.z, dx: 0, dy: 0, dz: 0, bx: def.x, by: def.y, bz: def.z, tx: def.x, ty: def.y, tz: def.z, state: 'up', surge: 0, surgeArmed: false, r: def.r, side: def.side, integrity: deckHp, gone: false, breakT: 0 });
     for (const def of cfg.arena.barriers) this.addBarrier(def);
@@ -236,11 +239,13 @@ export class DiscSim {
       if (this.iris) a.r=1.25-.72*Math.pow(.5-.5*Math.cos(this.time*1.85+a.phase),2);
       a.x = a.bx + Math.sin(this.time * 0.42 + a.phase) * a.sway; a.flash = Math.max(0, a.flash - dt); }
     this.stepNodes(dt); if (this.core) { this.core.rot += this.core.spin * dt; this.core.flash = Math.max(0, this.core.flash - dt); }
+    if (this.ordnance.focusOn) this.ordnance.trigger(playerIntent.recall);
+    const slow = dt * this.ordnance.rate;
     for (const f of this.fighters) {
       if (!f.alive) continue;
       f.px = f.x; f.py = f.y; f.pz = f.z;
-      const intent = f.isPlayer ? playerIntent : aiThink(this, f, dt);
-      this.stepFighter(f, intent, dt);
+      const own = f.isPlayer ? dt : slow, intent = f.isPlayer ? playerIntent : aiThink(this, f, own);
+      this.stepFighter(f, intent, own);
     }
     // on a shared floor bodies are solid to each other: overlapping fighters are pushed apart
     if (this.roam) for (let i = 0; i < this.fighters.length; i++) for (let j = i + 1; j < this.fighters.length; j++) {
@@ -249,7 +254,7 @@ export class DiscSim {
       const push = (min - d) / 2, nx = dx / d, nz = dz / d; a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
     }
     if (this.cfg.modifiers.includes('siege')) this.stepSiege();
-    this.stepDiscs(dt); if (this.cutter) this.stepBeams(dt);
+    this.stepDiscs(dt); this.ordnance.step(dt); if (this.cutter) this.stepBeams(dt);
     if (this.discs.some((d) => d.dead)) this.discs = this.discs.filter((d) => !d.dead);
     this.stepUpgrades();
     this.checkBoss();
@@ -290,6 +295,7 @@ export class DiscSim {
       const ox = p.x, oy = p.y, oz = p.z;
       p.bx += clamp(p.tx - p.bx, -3 * dt, 3 * dt); p.by += clamp(p.ty - p.by, -2 * dt, 2 * dt); p.bz += clamp(p.tz - p.bz, -3 * dt, 3 * dt);
       let mx = 0, my = 0, mz = 0;
+      if (d.ring) { const g = d.ring, a = g.phase + g.speed * this.time; mx = g.cx + Math.cos(a) * g.r - d.x; mz = g.cz + Math.sin(a) * g.r - d.z; }
       if (d.move) { const s = Math.sin((this.time / d.move.period + d.move.phase) * Math.PI * 2); mx = d.move.ax * s; my = d.move.ay * s; mz = d.move.az * s; }
       p.x = p.bx + mx; p.y = p.by + my; p.z = p.bz + mz;
       p.dx = p.x - ox; p.dy = p.y - oy; p.dz = p.z - oz;
@@ -539,7 +545,9 @@ export class DiscSim {
     this.events.push({ type: 'respawn', id: f.id });
   }
 
+  award(points: number, label: string) { this.addScore(points, label); }
   throwDisc(f: Fighter, charge: number, power = 1, it?: DiscIntent) {
+    if (!f.isPlayer && this.ordnance.launch(f)) { f.throwCd = 0.22; return; }
     let d: Disc | undefined; for (const id of f.discIds) { const c = this.disc(id)!; if (c.state === 'held') { d = c; break; } }
     if (!d) return;
     const speed = (f.arch.throwSpeed * (0.82 + 0.3 * charge)) * power * (f.isPlayer ? 1 + (this.rally - 1) * 0.6 : this.cfg.discSpeedMul);
@@ -595,7 +603,12 @@ export class DiscSim {
     f.throwCd = 0.22;
     if (f.isPlayer) this.stats.throws++;
     this.events.push({ type: 'throw', id: f.id, disc: d.id, x: d.x, y: d.y, z: d.z, homing: d.homing > 0, charge, weapon: w });
-    if (split || f.kind === 'specter') {
+    if (d.weapon === 'swarm') {
+      // the blade itself stays in hand; three light homing copies go out in a fan
+      const ids: number[] = [];
+      for (const a of [-0.42, 0, 0.42]) { const c = Math.cos(a), sn = Math.sin(a), t: Disc = { ...d, id: this.nextId++, hit: new Set(), temp: true, weapon: 'disc', light: 0.5, homing: Math.max(1.35, d.homing), vx: d.vx * c + d.vz * sn, vz: -d.vx * sn + d.vz * c, vy: d.vy + 1.2 }; this.discs.push(t); ids.push(t.id); }
+      d.state = 'held'; this.events.push({ type: 'split', id: f.id, discs: ids, x: d.x, y: d.y, z: d.z });
+    } else if (split || f.kind === 'specter' || f.arch.fan) {
       if (split) this.buff = '';
       const ids: number[] = [];
       for (const a of [-0.21, 0.21]) {
@@ -661,9 +674,10 @@ export class DiscSim {
   }
 
   // ---------------------------------------------------------------- discs
-  private stepDiscs(dt: number) {
-    const A = this.cfg.arena;
+  private stepDiscs(step: number) {
+    const A = this.cfg.arena, slow = this.ordnance.rate;
     for (const d of this.discs) {
+      const dt = d.team === 1 && d.state === 'flying' ? step * slow : step;
       const owner = this.fighter(d.owner);
       d.px = d.x; d.py = d.y; d.pz = d.z;
       if (d.temp && (!owner?.alive || d.state !== 'flying')) {
@@ -852,7 +866,7 @@ export class DiscSim {
         this.events.push({ type: 'rebound', id: f.id });
         return;
       }
-      if (f.dodgeT > 0 || f.dodgeCd > 0.5) this.events.push({ type: 'evade', id: f.id });
+      if (f.dodgeT > 0 || f.dodgeCd > 0.5) { this.events.push({ type: 'evade', id: f.id }); if (f.isPlayer) this.ordnance.charge(0.2); }
       return;
     }
     if (this.hasShell(f) && !d.parried && !d.amped && !d.bounces && d.weapon==='disc') {
@@ -887,7 +901,7 @@ export class DiscSim {
           this.counterUntil = Math.max(this.counterUntil, this.time + 3);
           this.events.push({ type: 'counterReady', id: f.id });
         }
-        if (f.isPlayer) { this.linkUntil=this.time+6; this.stats.parries++; this.addScore(DISC_POINTS.parry, 'Parry'); this.raiseRally(0.1); }
+        if (f.isPlayer) { this.linkUntil=this.time+6; this.stats.parries++; this.addScore(DISC_POINTS.parry, 'Parry'); this.raiseRally(0.1); this.ordnance.charge(0.34); if (this.cfg.modifiers.includes('nova')) this.ordnance.nova(); }
       } else {
         const dot = d.vx * f.ax + d.vy * f.ay + d.vz * f.az; d.vx -= 2 * dot * f.ax; d.vy -= 2 * dot * f.ay; d.vz -= 2 * dot * f.az; d.bounces++; d.homing = 0;
         const attacker = this.fighter(d.owner);
@@ -906,13 +920,13 @@ export class DiscSim {
     d.hit.add(f.id);
     const owner = this.fighter(d.owner);
     const mine = d.team === 0 && f.team === 1;
-    const dmg = DISC_DAMAGE * (1 + 0.25 * d.bounces) * (d.parried ? 1.3 : 1) * (d.amped ? AMP_DAMAGE : 1) * (mine ? this.rally : 1) * (f.isPlayer && !mine ? this.cfg.enemyDmgMul ?? 1 : 1);
+    const dmg = DISC_DAMAGE * (1 + 0.25 * d.bounces) * (d.parried ? 1.3 : 1) * (d.amped ? AMP_DAMAGE : 1) * (d.light ?? 1) * (mine ? this.rally : 1) * (f.isPlayer && !mine ? this.cfg.enemyDmgMul ?? 1 : 1);
     this.events.push({ type: 'hit', id: f.id, by: d.owner, x: d.x, y: d.y, z: d.z, dx, dz, bounces: d.bounces, parried: d.parried });
     const byPlayer = (owner?.isPlayer && !d.parried) || (d.parried && d.team === 0);
     if (byPlayer && f.team === 1) {
       if (!d.temp && this.echo < 2 && ++this.echo === 2) this.events.push({type:'echoReady'});
       this.stats.hits++; if (d.bounces > 0) this.stats.ricochetHits++;
-      this.combo++; this.comboT = DISC_POINTS.comboWindow; this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
+      this.ordnance.charge(0.12); this.combo++; this.comboT = DISC_POINTS.comboWindow; this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
       if (this.combo % 3 === 0 && this.cfg.modifiers.includes('hit-chain')) {
         this.counterUntil = this.time + 4;
         this.events.push({ type: 'chain', combo: this.combo });
@@ -938,9 +952,19 @@ export class DiscSim {
     if (!d.rail) d.state = 'returning';
   }
 
+  /** The living Bastion covering this rival, if any. A Bastion never covers itself. */
+  warder(f: Fighter): Fighter | undefined { return f.team === 1 && f.arch.special !== 'ward' ? this.fighters.find((o) => o.team === 1 && o.alive && !o.falling && o.spawnT <= 0 && o.arch.special === 'ward') : undefined; }
+  /** Moves a rival to another of its decks without crossing the gap. */
+  blink(f: Fighter, to: number) {
+    const q = this.platforms[to], a = this.rng.range(0, Math.PI * 2), r = q.r * 0.45, x0 = f.x, y0 = f.y, z0 = f.z;
+    f.hop = null; f.jumpT = f.dodgeT = 0; f.platform = to; f.x = f.px = q.x + Math.cos(a) * r; f.z = f.pz = q.z + Math.sin(a) * r; f.y = f.py = q.y; f.vx = f.vz = f.kx = f.kz = 0;
+    this.events.push({ type: 'blink', id: f.id, x0, y0, z0, x: f.x, y: f.y, z: f.z });
+  }
+
   damage(f: Fighter, amount: number, kx: number, kz: number, cause: string) {
     if (!f.alive || f.invuln > 0 && cause !== 'surge') return;
-    f.hp -= amount; f.stagger = Math.max(f.stagger, cause === 'surge' ? 0.3 : 0.38); f.kx += kx; f.kz += kz; f.winding = false; f.wind = 0;
+    if (this.warder(f)) { amount *= 0.45; this.events.push({ type: 'warded', id: f.id, x: f.x, y: f.y + 1, z: f.z }); }
+    f.hp -= amount; if (cause !== 'burn') { f.stagger = Math.max(f.stagger, cause === 'surge' ? 0.3 : 0.38); f.kx += kx; f.kz += kz; f.winding = false; f.wind = 0; }
     if (f.isPlayer) { this.stats.damageTaken += amount; this.combo = 0; if (this.rally > 1) { this.rally = 1; this.events.push({ type: 'rally', value: 1, broken: true }); } }
     this.events.push({ type: 'damage', id: f.id, amount, cause, hp: f.hp });
     if (f.hp <= 0) this.eliminate(f, cause);

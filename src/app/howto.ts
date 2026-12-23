@@ -1,6 +1,7 @@
 import type { App } from './app';
 import type { Item, Screen } from '../ui/menu';
 import type { TierDefinition } from '../progression/types';
+import { autoJumps } from '../progression/build';
 
 type Row = [string, string];
 /**
@@ -42,6 +43,16 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     if (has('interference')) know.push(['Violet platform ring', 'Hops are jammed. Defeat the Disruptor first.']);
     if (has('midwall')) know.push(['Centre barrier', 'There is no direct line. Bank your disc off the angled panels or the chamber walls.']);
     if (has('amp')) know.push(['Gold rings', 'Throw through one and your disc speeds up and hits much harder. Rival discs that pass through are amplified too.']);
+    const foes = [tier.enemies, ...(tier.waves ?? [])].flat().map((e) => e.type), foe = (...k: string[]) => foes.some((t) => k.includes(t));
+    if (has('focus')) know.push(['Focus', `Parries, close dodges and hits fill the meter. When it is full, ${pick('press R with every disc in hand', 'press RB with every disc in hand', 'hold the shield up and squeeze your empty hand')}: rivals, discs and shells slow down for three seconds and you do not.`]);
+    if (has('nova')) know.push(['Nova', 'A parry clears every shell, tether and side shard near you and staggers rivals in the middle of a throw.']);
+    if (foe('bombard', 'boss-marshal', 'boss-chorus', 'boss-helion')) know.push(['Shells', 'A ring on your deck marks the landing. Leave it, and stay off the fire it leaves behind. Hitting the shell in the air scores and fills Focus.']);
+    if (foe('weaver', 'boss-loom', 'boss-helion')) know.push(['Tethers', 'A beam between two weights skims your deck. Jump it, or cut the beam with a disc.']);
+    if (foe('hive', 'boss-loom', 'boss-chorus')) know.push(['Swarm', 'Three small seekers at once. Put cover between you or dodge across their path.']);
+    if (foe('flicker', 'boss-mirage')) know.push(['Blink', 'Light gathers on the deck where it will reappear. Throw there.']);
+    if (foe('bastion', 'boss-keystone')) know.push(['Bastion', 'While it stands, its allies take less than half damage. Red lines lead back to it.']);
+    if (has('pulsar')) know.push(['Pendulum', 'A blade of light swings across your side at knee height. Jump as it reaches you.']);
+    if (has('carousel')) know.push(['Carousel', 'The rival decks turn about a hub. Lead the throw.']);
     know.push(['Taking a hit', 'You hear the impact and a grunt, the screen edge flashes toward the thrower and the disc is shown striking you. Falling off a deck is a different death: a long fall, and a scream.']);
     if (has('rally')) know.push(['Rally', 'Every hit and parry makes your throws faster and harder, up to 1.6×. The meter resets when you are hit.']);
     if (has('pickups')) know.push(['Power nodes', 'Glowing nodes appear on your other decks. Hop over and walk into one: Split adds two side shards, Pierce goes through shields, Mend heals you.']);
@@ -61,6 +72,9 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     if (has('discs')) { controls.push(['Throw a disc', pick('Q', 'Y', `Tap ${L.menu} or reach back with your ${L.throwHand} hand, grip and release`)]); know.push(['Discs', 'Your disc flies straight down your line and crashes the first rider it reaches. Walls stop discs, so a wall is also a shield. An alarm sounds when a rival disc is on your line: turn off it. Wall ride for 18 m without a break to cut three seconds off your disc cooldown.']); }
     if (has('ramps') || has('decks')) know.push(['Jump ramps', 'Ride up a ramp to fly over walls. Gold boost arrows before a ramp throw you faster and further. Your wall has a gap where you flew.']);
     if (has('two-level')) know.push(['Two levels', 'A raised deck runs down each side, with the grid beneath and between them. Ride on either level or under a deck. Ramps in the centre strip launch you outward onto a deck, ramps at the edges launch you inward. Walls only stop riders on their own level; ride off an edge to drop back down.']);
+    if (has('portals')) know.push(['Paired gates', 'Ride into a gate and you leave by its twin on the same heading, airborne for a moment. Twins share a colour.']);
+    if (has('grid-wipe')) know.push(['Grid pulse', 'Every 16 seconds a pulse erases all walls. The floor warns three seconds ahead. Plan the trap for just after it.']);
+    if (has('seekers')) know.push(['Hunting mines', 'They chase the nearest rider and stall whoever they touch. They die on any wall, so lead one into yours, or into a rival.']);
     if (has('decks')) know.push(['Raised deck', 'Jump onto the deck from an inward ramp. Walls on the deck and on the grid never touch. Ride off the edge and you drop back to the grid.']);
   } else {
     const f = String(tier.params.format ?? 'circuit');
@@ -70,6 +84,9 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
       ['Super speed', pick('Shift', 'A', L.surge)], ['Light wall', pick('E', 'B', L.ability)], ['Cockpit / chase view', pick('C', 'RB', L.view)]);
     if (f !== 'timetrial' && f !== 'gauntlet') know.push(['Light wall', 'Lays a wall behind you for two seconds. Anyone who rides into a light wall, you included, is derezzed and re-forms a few seconds later, behind the pack. The dash shows when yours is on, ready or charging.'], ['Ramming', 'Ride alongside a rival and steer into it. A firm lean, a side swipe or super speed shoves it across the road; shoved into a rail, it is derezzed. Rivals can ram you too, but need a harder hit.']);
     know.push(['Drift boost', 'Hold a drift through a corner to bank extra boost.'], ['Slipstream', 'Sit behind a rider to gain speed and boost.']);
+    if (Number(tier.params.jumps ?? autoJumps(tier)) > 0) know.push(['Jumps', 'The road breaks at a gold kicker. Speed carries you across; the strip before it helps. Land straight for a boost refill. Fall short and you re-form behind the pack.']);
+    if (has('phase-road')) know.push(['Drop-out panels', 'Half the road flashes, then opens. The other half always holds.']);
+    if (has('haulers')) know.push(['Freighters', 'Slow, wide and in your lane. Hit the gold tail ramp to fly over, or pass on the open side.']);
     if (has('storm')) know.push(['Storm cells', 'Cut your speed and visibility while you are inside one.']);
     if (Number(tier.params.hazards)>0) know.push(['Red plates','Steer around the red crosses. Contact costs speed and, in Gauntlet, one integrity point.']);
     if (has('charge-gates') && !['timetrial', 'gauntlet'].includes(f)) know.push(['Gold hoops', 'Charge gates. Ride through the middle of one and your light wall is ready again at once.']);

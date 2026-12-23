@@ -4,6 +4,7 @@ import { FluxField } from './flux';
 import { Rng, clamp, approach } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import { CYCLE_POINTS, type CycleStats } from '../../progression/scoring';
+import { GridHazards, GATE_GHOST, GATE_HOP } from './gridHazards';
 import { aiDrive, type CycleAi } from './combatAi';
 
 /** Heading index: 0 = +x, 1 = +z, 2 = -x, 3 = -z. Left turn = dir-1, right turn = dir+1. */
@@ -72,6 +73,7 @@ export class CombatSim {
   time = 0; state: 'active' | 'won' | 'lost' = 'active';
   half: number; readonly half0: number; readonly gw: number; grid: Uint8Array; stamp: Uint32Array; stampId = 0;
   discGuard = false;
+  /** Gates, hunting mines and the wall-clearing pulse (tiers 85+). */ readonly hazards: GridHazards;
   readonly shutters: Shutter[] = [];
   readonly fields: FluxField[] = [];
   stats: CycleStats = { trapKills: 0, rivalsDown: 0, grindMeters: 0, nearMisses: 0, breaches: 0, time: 0, score: 0, pickups: 0 };
@@ -133,11 +135,12 @@ export class CombatSim {
       for (const rp of this.ramps.slice(-4)) { const [ddx, ddz] = DIRS[rp.dir]; this.arrows.push({ x: rp.x - ddx * 9, z: rp.z - ddz * 9, dir: rp.dir, hw: 2.2, len: 9 }); } }
     // ion lanes: a cross of fast strips (offset so they do not run down the spawn lanes)
     if (cfg.modifiers.includes('ion-lanes')) { const o = Math.round(H * 0.34); this.lanes.push({ x: 0, z: o, len: H * 0.82, hw: 2.2, axis: 0 }, { x: 0, z: -o, len: H * 0.82, hw: 2.2, axis: 0 }); if (cfg.modifiers.includes('ion-grid')) this.lanes.push({ x: o + 6, z: 0, len: H * 0.6, hw: 2.2, axis: 1 }, { x: -o - 6, z: 0, len: H * 0.6, hw: 2.2, axis: 1 }); }
+    this.hazards = new GridHazards(this);
     // static pillars, kept clear of spawn lanes
     for (let i = 0; i < cfg.pillars; i++) {
       for (let tries = 0; tries < 30; tries++) {
         const x = Math.round(this.rng.range(-H * 0.8, H * 0.8)), z = Math.round(this.rng.range(-H * 0.8, H * 0.8)), hx = this.rng.int(2, 5), hz = this.rng.int(2, 5);
-        if (this.clearOfSpawns(x, z, hx + 8, hz + 8) && !this.obstacles.some((o) => Math.abs(o.x - x) < o.hx + hx + 6 && Math.abs(o.z - z) < o.hz + hz + 6)) { this.addObstacle({ x, z, hx, hz, state: 'solid', t: 0, dyn: false, kind: 'pillar', breakable: cfg.modifiers.includes('breach') }); break; }
+        if (this.clearOfSpawns(x, z, hx + 8, hz + 8) && !this.hazards.gates.some((g) => Math.abs(g.x - x) < hx + 14 && Math.abs(g.z - z) < hz + 14) && !this.obstacles.some((o) => Math.abs(o.x - x) < o.hx + hx + 6 && Math.abs(o.z - z) < o.hz + hz + 6)) { this.addObstacle({ x, z, hx, hz, state: 'solid', t: 0, dyn: false, kind: 'pillar', breakable: cfg.modifiers.includes('breach') }); break; }
       }
     }
   }
@@ -187,6 +190,7 @@ export class CombatSim {
       }
       this.stepCycle(c, c.isPlayer ? intent : aiDrive(this, c, dt), dt);
     }
+    this.hazards.step(dt);
     if (this.discsOn) this.stepGridDiscs(dt);
     for (let i=0;i<this.cycles.length;i++) for (let j=i+1;j<this.cycles.length;j++) {
       const a=this.cycles[i], b=this.cycles[j];
@@ -306,6 +310,12 @@ export class CombatSim {
     const cause = this.sweep(c, c.x, c.z, nx, nz);
     c.x = nx; c.z = nz; c.sinceTurn += dist;
     if (cause) { this.crash(c, cause.kind, cause.by); return; }
+    const out = this.hazards.enter(c);
+    if (out) {
+      // the wall stops at the gate; the rider is thrown out of its twin, untouchable long enough to pick a line
+      const [gx, gz] = DIRS[c.dir]; takeoff(GATE_HOP, 0, 0, 'gate'); c.x = c.px = out.x + gx * 3; c.z = c.pz = out.z + gz * 3; c.phaseT = Math.max(c.phaseT, GATE_GHOST);
+      this.events.push({ type: 'gateOut', id: c.id, x: c.x, z: c.z, player: c.isPlayer }); return;
+    }
     if (c.airT<=0 && c.lvl===0 && c.phaseT<=0) for (const gate of this.shutters) {
       const result = gate.cross(c,this.time,c.isPlayer);
       if (!result) continue;
@@ -396,6 +406,7 @@ export class CombatSim {
         this.events.push({type:'cdiscSpent',disc:d.id,x:d.x,z:d.z});
         continue;
       }
+      if (d.lvl === 0 && this.hazards.burst(nx, nz, 1.8) && d.owner === this.player.id) this.stats.score += 80;
       d.x = nx; d.z = nz;
       if (d.life <= 0 && !(this.events as any[]).some((e) => e.disc === d.id)) this.events.push({ type: 'cdiscSpent', disc: d.id, x: d.x, z: d.z });
     }
@@ -470,11 +481,23 @@ export class CombatSim {
     }
   }
 
+  /** The clearing pulse: every wall in the arena goes, and riders still running start a fresh one. */
+  clearWalls() {
+    for (const c of this.cycles) {
+      if (c.trailGone) continue;
+      if (!c.alive) { c.trailGone = true; this.events.push({ type: 'trailGone', id: c.id }); continue; }
+      c.trail = c.airT > 0 ? [c.x, c.z, NaN, NaN] : [c.x, c.z]; c.trailLvl = c.airT > 0 ? [c.lvl, c.lvl] : [c.lvl];
+    }
+    for (let i = 0; i < this.grid.length; i++) if (this.grid[i] !== 255) this.grid[i] = 0;
+  }
+  /** True when a flat segment on the grid level meets a wall or a pillar. */
+  blocksDisc(x0: number, z0: number, x1: number, z1: number) { return !!this.segBlocked(x0, z0, x1, z1, 0); }
+
   private usePower(c: Cycle) {
     const k = c.power!; c.power = null;
     if (k === 'phase') c.phaseT = 1.3;
     else if (k === 'purge') { c.trail = [c.x, c.z]; c.trailLvl = [c.lvl]; for (let i = 0; i < this.grid.length; i++) if (this.grid[i] === c.id) this.grid[i] = 0; }
-    else if (k === 'shock') for (const o of this.cycles) if (o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 45) o.shockT = 3;
+    else if (k === 'shock') { this.hazards.burst(c.x, c.z, 45); for (const o of this.cycles) if (o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 45) o.shockT = 3; }
     this.events.push({ type: 'power', id: c.id, kind: k, x: c.x, z: c.z });
   }
 

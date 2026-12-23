@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Rng } from './math';
 
 export const TONE = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
-export interface Theme { label: string; top: number; horizon: number; accent: number; accent2: number; fog: number; fogDensity: number; pano: number; line: number; floor: number }
+export interface Theme { label: string; top: number; horizon: number; accent: number; accent2: number; fog: number; fogDensity: number; pano: number; line: number; floor: number;
+  /** Shape of the skyline towers: sides, width left at the top, and how brightly their windows burn. */ form?: { sides: number; taper: number; glass: number } }
 const T = (label: string, top: number, horizon: number, accent: number, accent2: number, fog: number, fogDensity: number, pano: number, line = accent, floor = 0x05070c): Theme => ({ label, top, horizon, accent, accent2, fog, fogDensity, pano, line, floor });
 
 /** Environment looks. Player ion-cyan is reserved for the player in every theme; rivals read warm. */
@@ -25,7 +26,15 @@ export const THEMES: Record<string, Theme> = {
   'fractured-grid': T('Fractured Grid', 0x040209, 0x211040, 0xb57bff, 0x5affc8, 0x06030c, 0.0036, 0),
   'infinite-grid': T('Infinite Grid', 0x000205, 0x04121e, 0xdff6ff, 0x4fe3ff, 0x01040a, 0.002, 0),
   'outlands': T('The Outlands', 0x030206, 0x1d0a24, 0xff6a1f, 0x5af0ff, 0x05030a, 0.004, 0),
+  // the six regions past tier 84, shared by both ladders
+  'ember-foundry': T('Ember Foundry', 0x060201, 0x3a1405, 0xffa040, 0xff5230, 0x0b0402, 0.0034, 0),
+  glacier: T('Glacier', 0x02060b, 0x12304a, 0xbfefff, 0xff6fcf, 0x050c14, 0.0032, 0),
+  abyss: T('The Abyss', 0x010608, 0x05302f, 0x38ffcf, 0xff9a4d, 0x02090b, 0.0042, 0),
+  helios: T('Helios Array', 0x040302, 0x33260c, 0xffdf94, 0xff6a3c, 0x070502, 0.0024, 0),
+  'crimson-dominion': T('Crimson Dominion', 0x070102, 0x3c070c, 0xff4a4a, 0xffc27a, 0x0b0203, 0.0036, 0),
+  'event-horizon': T('Event Horizon', 0x030208, 0x1c1238, 0xc9b4ff, 0xff9a5a, 0x05040c, 0.0026, 0),
 };
+for (const [id, sides, taper, glass] of [['ember-foundry', 4, 0.6, 0.5], ['glacier', 5, 0.12, 0.12], ['abyss', 8, 0.92, 0.6], ['helios', 6, 0.3, 0.35], ['crimson-dominion', 4, 0.42, 0.45], ['event-horizon', 3, 0.5, 0.25], ['outlands', 5, 0.2, 0.2], ['corruption-zone', 4, 0.45, 0.6], ['red-sector', 4, 0.5, 0.7], ['fractured-lattice', 3, 0.6, 0.6], ['fractured-grid', 3, 0.6, 0.6], ['null-sector', 6, 0.55, 0.5]] as const) THEMES[id].form = { sides, taper, glass };
 export const theme = (id: string) => THEMES[id] ?? THEMES['classic-grid'];
 
 /** Procedural sky dome: gradient, stars, horizon glow, far skyline silhouettes, with an optional equirect panorama blend. */
@@ -81,7 +90,10 @@ export function suppliedSky(th: Theme, assets: { envPano(env: string): string | 
   const band = assets.envPano(env + '-band'); return band ? skyDome(th, assets.texture(band), 1500, { lo: -28, hi: 42, gain: env === 'menu' ? 0.95 : 0.7, mix: 0.95 }) : null;
 }
 
+/** Regions with a sky of their own (panoramas/city/<venue>.webp). */
+export const REGIONS = { 'ember-foundry': 'foundry', glacier: 'glacier', abyss: 'abyss', helios: 'helios', 'crimson-dominion': 'dominion', 'event-horizon': 'horizon' } as const;
 export function venueFor(t: { id:number; environment:string; mode:string }) {
+  if (t.environment in REGIONS) return REGIONS[t.environment as keyof typeof REGIONS];
   const venues = ['tempest', 'orbit', 'rift', 'sundown', 'spire'] as const;
   if (t.id===1) return t.mode==='discs' ? 'vault' : 'umbra';
   if (t.id===2 && t.mode==='cycle-race') return 'aurora';
@@ -98,9 +110,9 @@ export function venueFor(t: { id:number; environment:string; mode:string }) {
 
 /** Angular sky band for the three play spaces. The same linear texture drives the floor and road. */
 export function arenaSky(th: Theme, assets: { texture(path: string): THREE.Texture }, venue: ReturnType<typeof venueFor>, turn = 0) {
-  const spire = venue === 'spire';
+  const spire = venue === 'spire', region = (Object.values(REGIONS) as string[]).includes(venue);
   const sky = skyDome(th, assets.texture('panoramas/city/' + venue + '.webp'), 1500,
-    venue !== 'sundown' && !spire ? { lo:-11, hi:34, gain:venue === 'orbit' ? .68 : .92, mix:.78, turn } :
+    region ? { lo:-17, hi:52, gain:1, mix:.9, turn } : venue !== 'sundown' && !spire ? { lo:-11, hi:34, gain:venue === 'orbit' ? .68 : .92, mix:.78, turn } :
     { lo: spire ? -15 : -14, hi: spire ? 45 : 46, gain: spire ? .88 : .62, mix: spire ? .86 : .65, turn });
   if (venue === 'aurora' || venue === 'vault') {
     (sky.material as THREE.ShaderMaterial).uniforms.uAcc.value.setHex(venue==='aurora'?0x56ffce:0xce61df);
@@ -112,7 +124,8 @@ export function arenaSky(th: Theme, assets: { texture(path: string): THREE.Textu
   // continuous disk so both eyes see the same sky, including straight overhead.
   const mat = sky.material as THREE.ShaderMaterial;
   const hues = { aurora:0x67ffcc, orbit:0x9dcaff, rift:0xff5040, spire:0x98dfff,
-    sundown:0xffad81, tempest:0x689bff, umbra:0xff8c46, vault:0xe07dff };
+    sundown:0xffad81, tempest:0x689bff, umbra:0xff8c46, vault:0xe07dff,
+    foundry:0xff8a3c, glacier:0xb8ecff, abyss:0x38e8c4, helios:0xffd58a, dominion:0xff4444, horizon:0xb79cff };
   const angle = turn * 2 * Math.PI + Object.keys(hues).indexOf(venue) * 1.37;
   mat.uniforms.uZenith = { value: assets.texture('panoramas/city/zenith.webp') };
   mat.uniforms.uHue = { value: new THREE.Color(hues[venue]) };

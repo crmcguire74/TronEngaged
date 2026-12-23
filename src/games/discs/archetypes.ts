@@ -2,9 +2,10 @@
 /**
  * What a fighter throws. `disc` ricochets and can be parried; `lance` is a fast straight bolt that spends itself on
  * the first surface and cannot be parried, but it is slow to wind up and easy to read; `arc` is a slow heavy blade
- * that cuts through barriers and breaks the deck it lands on.
+ * that cuts through barriers and breaks the deck it lands on. `mortar` lobs a marked round that leaves the deck burning,
+ * `tether` skims a beam at shin height that has to be jumped, `swarm` sends three light homing blades.
  */
-export type Weapon = 'disc' | 'lance' | 'arc';
+export type Weapon = 'disc' | 'lance' | 'arc' | 'mortar' | 'tether' | 'swarm';
 /** A weapon and stat change a rival escalates to once its health drops past `hpAbove`. */
 export interface Upgrade { hpAbove: number; name: string; weapon?: Weapon; over: Partial<Archetype> }
 
@@ -14,7 +15,8 @@ export interface Archetype {
   hp: number; speed: number; throwSpeed: number; cooldown: [number, number]; windup: number;
   shieldUse: number; dodgeUse: number; bankShot: number; homing: number; burst: number;
   aimError: number; lead: number; discs: number; hopRate: number;
-  special?: 'command' | 'disrupt';
+  special?: 'command' | 'disrupt' | 'blink' | 'ward';
+  /** Every throw goes out as three blades. */ fan?: boolean;
   weapon?: Weapon;
   /** Escalation ladder, highest hpAbove first. Rivals with one re-arm as the fight wears on. */ upgrades?: Upgrade[];
   boss?: BossDef;
@@ -68,6 +70,15 @@ export const ARCHETYPES: Record<string, Archetype> = {
       { hpAbove: 0.3, name: 'Arc Blades', weapon: 'arc', over: { throwSpeed: 16, windup: 0.95, burst: 2, cooldown: [2.4, 3.2], homing: 0.6 } },
     ],
   },
+
+  // ----- the outer regions (tiers 85+): each one asks for a different answer -----
+  bombard: { ...base, label: 'Bombard', role: 'Lobs shells at your feet. Leave the ring, or shoot the shell down', model: 'crimson', disc: 'crimson', tint: 0xff9a3c, scale: 1.12, hp: 92, speed: 2.4, weapon: 'mortar', throwSpeed: 18, cooldown: [3.4, 4.4], windup: 0.95, shieldUse: 0.3, dodgeUse: 0.08,
+    upgrades: [{ hpAbove: 0.45, name: 'Double Load', over: { burst: 2, discs: 2 } }] },
+  weaver: { ...base, label: 'Weaver', role: 'Throws a shin-high tether. Jump it or cut it with a disc', tint: 0xa8f4ff, hp: 68, speed: 4, weapon: 'tether', throwSpeed: 12.5, cooldown: [3, 4], windup: 0.95, shieldUse: 0.15, dodgeUse: 0.45, hopRate: 0.2,
+    upgrades: [{ hpAbove: 0.4, name: 'Taut Line', over: { throwSpeed: 15, cooldown: [2.4, 3.2] } }] },
+  hive: { ...base, label: 'Hive', role: 'Looses three light seekers. Parry one or break their line behind cover', model: 'crimson', disc: 'crimson', tint: 0x54ffc4, hp: 78, speed: 3, weapon: 'swarm', throwSpeed: 14, cooldown: [3.8, 4.8], windup: 1.1, shieldUse: 0.35, aimError: 0.03 },
+  flicker: { ...base, label: 'Flicker', role: 'Steps between decks in a blink. Watch where the light gathers', tint: 0xffe9a8, hp: 64, speed: 4.6, special: 'blink', throwSpeed: 23, cooldown: [2.3, 3.1], windup: 0.7, dodgeUse: 0.55, shieldUse: 0.1, lead: 0.6, aimError: 0.05 },
+  bastion: { ...base, label: 'Bastion', role: 'Shields its allies while it stands. Take it down first', model: 'crimson', disc: 'crimson', tint: 0xff4a4a, scale: 1.16, hp: 105, speed: 2.4, special: 'ward', shieldUse: 0.75, dodgeUse: 0.05, cooldown: [3.4, 4.4], windup: 0.95 },
 
   commander: { ...base, label: 'Commander', role: 'Calls synchronised volleys', model: 'crimson', disc: 'crimson', tint: 0xffb62e, scale: 1.08, hp: 110, special: 'command', shieldUse: 0.68, cooldown: [2.8, 3.6], aimError: 0.05, lead: 0.6 },
 
@@ -157,5 +168,57 @@ ARCHETYPES['boss-eclipse'] = {
     { hpAbove: 0.4, name: 'Umbra', over: { weapon: 'lance', bankShot: 0, windup: 0.95 }, onEnter: ['collapse:on', 'shift'] },
     { hpAbove: 0.2, name: 'Corona', over: { burst: 2, homing: 1.1 }, onEnter: ['summon:breaker:1', 'surge:on'] },
     { hpAbove: 0, name: 'Totality', over: { burst: 3, cooldown: [1.8, 2.2], bankShot: 0.8 }, onEnter: ['orbit:1', 'shift', 'interfere'] },
+  ] },
+};
+
+// The outer regions: one warden each. Every phase swaps the question the player has to answer.
+ARCHETYPES['boss-marshal'] = {
+  ...court, label: 'Forge Marshal', model: 'crimson', disc: 'crimson', tint: 0xff8a2c, hp: 430, scale: 1.44, speed: 3.2, dodgeUse: 0.2,
+  boss: { title: 'FORGE MARSHAL', phases: [
+    { hpAbove: 0.7, name: 'First Pour', over: { weapon: 'mortar', windup: 0.95 }, onEnter: [] },
+    { hpAbove: 0.4, name: 'Hammerfall', over: { weapon: 'arc', burst: 2 }, onEnter: ['summon:bombard:1', 'orbit:1'] },
+    { hpAbove: 0, name: 'Meltdown', over: { weapon: 'mortar', burst: 3, cooldown: [2.4, 3] }, onEnter: ['surge:on', 'shift'] },
+  ] },
+};
+ARCHETYPES['boss-loom'] = {
+  ...court, label: 'The Loom', tint: 0xb8f6ff, hp: 440, scale: 1.4, speed: 4.2,
+  boss: { title: 'THE LOOM', phases: [
+    { hpAbove: 0.7, name: 'Warp', over: { weapon: 'tether', throwSpeed: 13, windup: 0.9 }, onEnter: [] },
+    { hpAbove: 0.4, name: 'Weft', over: { weapon: 'swarm', throwSpeed: 15, windup: 1 }, onEnter: ['summon:weaver:1', 'shift'] },
+    { hpAbove: 0, name: 'Shroud', over: { weapon: 'tether', throwSpeed: 15.5, burst: 2, cooldown: [2.2, 2.9], shieldUse: 0.35 }, onEnter: ['interfere', 'orbit:1'] },
+  ] },
+};
+ARCHETYPES['boss-mirage'] = {
+  ...court, label: 'Mirage', tint: 0x5affd2, hp: 420, scale: 1.34, speed: 4.6, special: 'blink', shieldUse: 0.35,
+  boss: { title: 'MIRAGE', phases: [
+    { hpAbove: 0.7, name: 'Afterimage', over: {}, onEnter: [] },
+    { hpAbove: 0.4, name: 'Refraction', over: { fan: true, windup: 0.95 }, onEnter: ['summon:flicker:1'] },
+    { hpAbove: 0, name: 'Everywhere', over: { fan: true, burst: 2, homing: 0.6, cooldown: [2.2, 2.8] }, onEnter: ['shift', 'collapse:on'] },
+  ] },
+};
+ARCHETYPES['boss-chorus'] = {
+  ...court, label: 'Chorus', model: 'crimson', disc: 'crimson', tint: 0xffd98a, hp: 450, scale: 1.42, special: 'command',
+  boss: { title: 'CHORUS', phases: [
+    { hpAbove: 0.75, name: 'Prelude', over: {}, onEnter: ['summon:hive:1'] },
+    { hpAbove: 0.45, name: 'Canon', over: { weapon: 'swarm', throwSpeed: 15.5, windup: 1 }, onEnter: ['summon:striker:1', 'orbit:1'] },
+    { hpAbove: 0, name: 'Crescendo', over: { weapon: 'lance', burst: 2, bankShot: 0, windup: 0.95 }, onEnter: ['summon:hive:1', 'surge:on'] },
+  ] },
+};
+ARCHETYPES['boss-keystone'] = {
+  ...court, label: 'Keystone', model: 'crimson', disc: 'crimson', tint: 0xff3a3a, hp: 480, scale: 1.52, speed: 3, special: 'ward', shieldUse: 0.8, dodgeUse: 0.1,
+  boss: { title: 'KEYSTONE', phases: [
+    { hpAbove: 0.7, name: 'Foundation', over: {}, onEnter: ['summon:guardian:1', 'orbit:1'] },
+    { hpAbove: 0.4, name: 'Buttress', over: { weapon: 'arc', burst: 2 }, onEnter: ['summon:bombard:1', 'shift'] },
+    { hpAbove: 0, name: 'Cornerstone', over: { weapon: 'mortar', burst: 2, cooldown: [2.4, 3] }, onEnter: ['summon:lancer:1', 'orbit:1', 'surge:on'] },
+  ] },
+};
+ARCHETYPES['boss-helion'] = {
+  ...court, label: 'Helion', tint: 0xd9c4ff, hp: 560, scale: 1.55, speed: 4.4, aimError: 0.038,
+  boss: { title: 'HELION', phases: [
+    { hpAbove: 0.82, name: 'Dawn', over: {}, onEnter: ['orbit:1'] },
+    { hpAbove: 0.64, name: 'Zenith', over: { weapon: 'mortar', burst: 2 }, onEnter: ['summon:weaver:1'] },
+    { hpAbove: 0.46, name: 'Dusk', over: { special: 'blink', fan: true, windup: 0.95 }, onEnter: ['shift', 'interfere'] },
+    { hpAbove: 0.24, name: 'Midnight', over: { weapon: 'tether', throwSpeed: 15, burst: 2 }, onEnter: ['summon:hive:1', 'surge:on'] },
+    { hpAbove: 0, name: 'Last Light', over: { special: 'blink', weapon: 'swarm', throwSpeed: 16, burst: 2, cooldown: [2.2, 2.7], windup: 0.95 }, onEnter: ['orbit:1', 'collapse:on', 'shift'] },
   ] },
 };

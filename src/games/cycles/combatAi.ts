@@ -73,6 +73,7 @@ export function aiDrive(sim: CombatSim, c: Cycle, dt: number): CycleIntent {
     const offset = 14 * sk * Math.abs(sim.turnBias);
     tx += dx * offset; tz += dz * offset;
   }
+  if (w > 1 && sim.hazards.gates.length) [tx, tz] = sim.hazards.route(c, tx, tz);
   for (const pk of sim.pickups) if (pk.alive && Math.hypot(pk.x - c.x, pk.z - c.z) < 22 && sk > 0.35) { tx = pk.x; tz = pk.z; w = Math.max(w, 1.2); break; }
 
   const cap = Math.round(140 + 700 * sk);

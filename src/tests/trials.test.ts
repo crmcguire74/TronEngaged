@@ -9,7 +9,7 @@ import { runCombatBot, runDiscBot, runRaceBot } from './bots';
 import { concourse } from '../engine/concourse';
 
 test('arcade loans are available on a fresh save and never stack with earned abilities', () => {
-  expect(CAMPAIGN_SIZE).toBe(168);
+  expect(CAMPAIGN_SIZE).toBe(240);
   expect(TRIALS.map(t => t.mode)).toEqual(['cycle-race', 'cycle-combat', 'discs']);
   for (const t of TRIALS) {
     expect(t.unlocks).toEqual([]);

@@ -66,6 +66,13 @@ function layout(env: string, floor: number, rng: Rng, xr: boolean): Slot[] {
     case 'corruption-zone': for (let i = 0; i < n(12); i++) { const a = (i / n(12)) * Math.PI * 2, r = 34 + (i % 2) * 6, x = Math.cos(a) * r, z = Math.sin(a) * r; out.push({ x, y: floor - 4, z, yaw: facing(x, z), tiltX: rng.range(-0.15, 0.15), tiltZ: rng.range(-0.2, 0.2), s: 1.1, bob: { amp: 2.2, speed: 0.35 + rng.range(0, 0.2), phase: rng.range(0, 6.28) } }); } break;
     case 'grand-colosseum': ring(n(18), 35, floor, 1.25); ring(n(12), 47, floor - 1, 1.7, 0.13); break;
     case 'null-sector': for (let i = 0; i < n(10); i++) { const a = rng.range(0, Math.PI * 2), r = rng.range(36, 60), x = Math.cos(a) * r, z = Math.sin(a) * r; out.push({ x, y: floor + rng.range(-6, 10), z, yaw: rng.range(0, 6.28), tiltX: rng.range(-0.6, 0.6), tiltZ: rng.range(-0.6, 0.6), s: rng.range(0.8, 1.4), bob: { amp: 1.4, speed: 0.2 + rng.range(0, 0.15), phase: rng.range(0, 6.28) } }); } break;
+    // the outer regions
+    case 'ember-foundry': ring(n(10), 34, floor - 2, 1.5); for (let i = 0; i < n(8); i++) { const a = (i / n(8)) * 6.283 + 0.2, x = Math.cos(a) * 46, z = Math.sin(a) * 46; out.push({ x, y: floor + 6, z, yaw: facing(x, z), tiltX: 0.5, tiltZ: 0, s: 1.9 }); } break;
+    case 'glacier': for (let i = 0; i < n(18); i++) { const a = (i / n(18)) * 6.283, r = 34 + (i % 3) * 7, x = Math.cos(a) * r, z = Math.sin(a) * r; out.push({ x, y: floor - 3 + (i % 3) * 4, z, yaw: facing(x, z), tiltX: rng.range(-0.35, 0.05), tiltZ: rng.range(-0.3, 0.3), s: 1 + (i % 3) * 0.45 }); } break;
+    case 'abyss': for (let i = 0; i < n(16); i++) { const a = (i / n(16)) * 6.283, r = 35 + (i % 2) * 10, x = Math.cos(a) * r, z = Math.sin(a) * r; out.push({ x, y: floor + 2 + (i % 4) * 3, z, yaw: facing(x, z), tiltX: 0, tiltZ: rng.range(-0.2, 0.2), s: 1.1, bob: { amp: 1.6, speed: 0.35, phase: i * 1.3 } }); } break;
+    case 'helios': for (let r = 0; r < 2; r++) { const cnt = n(12); for (let i = 0; i < cnt; i++) out.push({ x: 0, y: floor + 6 + r * 9, z: 0, yaw: 0, tiltX: 0, tiltZ: 0, s: 1.25, spin: { ring: r, speed: (r ? -1 : 1) * 0.06, r: 38 + r * 7, a0: (i / cnt) * 6.283, tilt: 0.35 } }); } break;
+    case 'crimson-dominion': for (const side of [-1, 1]) for (let i = 0; i < n(9); i++) { const z = (i - (n(9) - 1) / 2) * 9, x = side * 36; out.push({ x, y: floor, z, yaw: facing(x, 0), tiltX: 0, tiltZ: 0, s: 1.7 + (i % 2) * 0.5 }); } break;
+    case 'event-horizon': for (let r = 0; r < 3; r++) { const cnt = n(9); for (let i = 0; i < cnt; i++) out.push({ x: 0, y: floor + 3 + r * 5, z: 0, yaw: 0, tiltX: 0, tiltZ: 0, s: 1.35 - r * 0.25, spin: { ring: r, speed: 0.05 + r * 0.05, r: 50 - r * 7, a0: (i / cnt) * 6.283, tilt: 0.6 } }); } break;
     default: ring(n(12), 34, floor, 1);
   }
   return out;

@@ -24,7 +24,7 @@ export class Hud implements HudApi {
         <div class="race-pos" data-q="racePos"><b data-q="pos"></b><span data-q="posOf"></span></div><div class="alert" data-q="alert"></div></div>
       <div class="hud-tr"><div class="score"><span data-q="scoreLabel">SCORE</span><b data-q="score">0</b></div><div class="combo" data-q="combo"></div><div class="laps" data-q="laps"></div></div>
       <div class="hud-bl"><div class="meter integrity"><label>INTEGRITY</label><div class="segs" data-q="hp"></div></div><div class="meter shield"><label data-q="shieldLabel">SHIELD</label><div class="bar"><i data-q="shield"></i></div></div><div class="ability" data-q="ability"></div></div>
-      <div class="hud-bc"><div class="echo" data-q="echo"></div><div class="discs" data-q="discs"></div><div class="speedo" data-q="speedo"><div class="tach"><i data-q="tach"></i></div><b data-q="speed">0</b><span>KM/H</span><div class="bar boost"><i data-q="boost"></i></div><label data-q="boostLabel">BOOST</label></div></div>
+      <div class="hud-bc"><div class="echo" data-q="echo"></div><div class="echo focus" data-q="focus"></div><div class="discs" data-q="discs"></div><div class="speedo" data-q="speedo"><div class="tach"><i data-q="tach"></i></div><b data-q="speed">0</b><span>KM/H</span><div class="bar boost"><i data-q="boost"></i></div><label data-q="boostLabel">BOOST</label></div></div>
       <div class="hud-br"><div class="radar"></div></div>
       <div class="hud-center"><svg class="reticle" viewBox="-40 -40 80 80" data-q="reticle"><circle r="15" class="r-ring"/><circle r="15" class="r-charge" data-q="charge" pathLength="100"/><circle r="1.6" class="r-dot"/><path d="M-26 0h-7M26 0h7M0 -26v-7M0 26v7" class="r-tick"/></svg><div class="threats" data-q="threats"></div><div class="hint" data-q="hint"></div></div>`;
     this.root.querySelectorAll<HTMLElement>('[data-q]').forEach((e) => (this.q[e.dataset.q!] = e));
@@ -59,6 +59,7 @@ export class Hud implements HudApi {
       this.style('fill','transform','scaleX(' + job.value/job.goal.target + ')');
     }
     this.set('echo', this.mode === 'discs' ? d.rail ? '◆ RAIL READY' : d.link ? 'ARC LINK  ' + d.link + 's' : d.echo === 2 ? '◆ ECHO READY' : 'ECHO  ' + d.echo + ' / 2' : '');
+    this.set('focus', this.mode !== 'discs' || d.focus == null ? '' : d.focus < 0 ? 'FOCUS  ' + (-d.focus).toFixed(1) + 's' : d.focus >= 1 ? '◈ FOCUS READY · RECALL' : 'FOCUS  ' + Math.round(d.focus * 100) + '%');
     if (this.mode !== 'discs') this.style('tach','transform','scaleX(' + Math.min(1, Math.round(d.speed*3.6)/(this.mode==='combat'?180:280)) + ')');
     this.set('scoreLabel', this.mode === 'race' ? 'SKILL PTS' : 'SCORE');
     this.set('score', String(d.score ?? 0).padStart(6, '0')); this.set('menuHint', this.menuHint);
@@ -181,6 +182,7 @@ export class Hud implements HudApi {
     if (this.mode === 'discs') {
       c.fillStyle = d.echo === 2 ? '#ffcb62' : '#70edff'; c.font=F(35,700);
       c.fillText(d.rail ? '◆ RAIL READY' : d.link ? 'ARC LINK  '+d.link+'s' : d.echo === 2 ? '◆ ECHO ARMED' : 'ECHO   ' + d.echo + ' / 2',710,14);
+      if (d.focus != null) { c.fillStyle = d.focus >= 1 || d.focus < 0 ? '#ffffff' : '#9fd8ff'; c.font = F(28, 700); c.fillText(d.focus < 0 ? 'FOCUS ' + (-d.focus).toFixed(1) + 's' : d.focus >= 1 ? '◈ FOCUS · RECALL' : 'FOCUS ' + Math.round(d.focus * 100) + '%', 710, 56); }
     }
     const now = performance.now(), msg = this.countText || this.bannerText || (now - this.lastToastT < 1800 ? this.lastToast : '');
     let warn = '';

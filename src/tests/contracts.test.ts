@@ -136,7 +136,10 @@ describe('moving shutters',()=>{
   it('scales with rank in both modes, leaving Apprentice clear',()=>{
     for(const tier of RACE_TIERS) {
       const race=new RaceSim(buildRaceConfig(tier,'standard','blade'));
-      expect(race.shutters.length).toBe(tier.id<3 ? 0 : 1+Math.floor((tier.id-1)/83*2.99));
+      const full=tier.id<3 ? 0 : 1+Math.floor(Math.min(1,(tier.id-1)/83)*2.99);
+      // a jump clears gates off its run-up and landing, so a circuit with gaps may carry fewer
+      if(!race.track.gaps.length) expect(race.shutters.length).toBe(full);
+      else expect(race.shutters.length).toBeLessThanOrEqual(full);
     }
     expect(new CombatSim(buildCombatConfig(COMBAT_TIERS[3],'standard')).shutters).toHaveLength(1);
     expect(new CombatSim(buildCombatConfig(COMBAT_TIERS.at(-1)!,'standard')).shutters).toHaveLength(2);

@@ -2,6 +2,7 @@ import { district, discRotors } from '../../engine/architecture';
 import { courtFrame, glassDeck, sideGlass } from './glassCourt';
 import { grandstand } from '../../engine/grandstand';
 import { meridianVault, vaultDeck } from './meridian';
+import { ordnanceView } from './ordnanceView';
 import { siegeView } from './siegeView';
 import { deckFace, deckTier } from './deck';
 import { skyline } from '../../engine/skyline';
@@ -29,7 +30,7 @@ import { DiscSim, emptyIntent, type Fighter } from './sim';
 import type { SimEvent } from '../../engine/events';
 
 const ION = 0x4fe3ff;
-const GLYPH: Record<string, string> = { sentinel: '▲', guardian: '■', striker: '◆', ricochet: '◣', hunter: '◎', disruptor: '✕', commander: '★' };
+const GLYPH: Record<string, string> = { sentinel: '▲', guardian: '■', striker: '◆', ricochet: '◣', hunter: '◎', disruptor: '✕', commander: '★', bombard: '●', weaver: '∞', hive: '⁂', flicker: '✦', bastion: '⬢' };
 
 /** Injects a world-height reveal into a model's materials: used for materialise / de-materialise sequences. */
 /**
@@ -200,6 +201,7 @@ export class DiscSession extends BaseSession {
     if (vault) this.th = {...this.th,accent:0x87e4ff,accent2:0xff5927};
     this.totalEnemies = this.sim.enemiesRemaining(); this.lastHp = this.sim.player.hp; this.early = !tier.endless && tier.id <= 4; ctx.hud.vrMode = 'belt';
     const A = this.sim.cfg.arena, W = this.world, th = this.th, eng = ctx.engine;
+    this.arms = ordnanceView(this.sim, W);
     if (tier.modifiers.includes('siege')) this.drawSiege = siegeView(W,tier.modifiers.includes('salvo') ? 2 : 1);
     this.sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(this.sky); this.timed.push(this.sky.material as THREE.ShaderMaterial);
     const L = lights(W, th, !A.districts && ctx.settings.quality === 'high' && !ctx.xr.presenting, 34); L.key.position.set(10, 34, 16);
@@ -628,7 +630,7 @@ export class DiscSession extends BaseSession {
     }
     if (first && a.jump && ml < 0.3 && this.hopTo >= 0) { it.mx = this.hopDir.x; it.mz = this.hopDir.z; }
     // in a headset the same squeeze that grips the next disc would also recall one in flight, so recall waits for an empty hand
-    it.throwHeld = a.throwHeld; it.shield = a.shieldHeld; it.jump = first && a.jump; it.dodge = first && a.dodge; it.recall = first && a.recall && (!this.xr || this.sim.heldDiscs(P) === 0);
+    it.throwHeld = a.throwHeld; it.shield = a.shieldHeld; it.jump = first && a.jump; it.dodge = first && a.dodge; it.recall = first && a.recall && (!this.xr || this.sim.heldDiscs(P) === 0 || (a.shieldHeld && this.sim.ordnance.focus >= 1));
     if (this.ctx.settings.autoRecall && first && this.sim.heldDiscs(P) === 0 && this.sim.discs.some((d) => d.owner === P.id && d.state === 'flying' && d.age > 1.8)) it.recall = true;
     this.sim.step(dt, it);
     for (const e of this.sim.events) this.onEvent(e); this.sim.events.length = 0;
@@ -677,6 +679,10 @@ export class DiscSession extends BaseSession {
     return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? 'SECTOR COMPLETE' : 'RUNNER OFFLINE', detail: won ? this.tier.name : 'Integrity lost — recompile and try again.',
       stats: [['Accuracy', s.throws ? Math.round(Math.min(1,s.hits / s.throws) * 100) + '%' : '—'], ['Ricochet hits', String(s.ricochetHits)], ['Parries', String(s.parries)], ['Best combo', '×' + s.maxCombo], ['Damage taken', String(Math.round(s.damageTaken))], ['Time', s.time.toFixed(1) + ' s']] };
   }
+
+  private arms: ReturnType<typeof ordnanceView>;
+  /** First-meeting tips already given this fight. */ private taught = new Set<string>();
+  private teach(key: string, text: string) { if (this.taught.has(key)) return; this.taught.add(key); this.ctx.hud.toast(text, 'warn'); }
 
   private onEvent(e: any) {
     const { vfx, audio, hud, xr, input, engine } = this.ctx, P = this.sim.player, f = e.id ? this.sim.fighter(e.id) : undefined, v = e.id ? this.fv.get(e.id) : undefined;
@@ -751,7 +757,7 @@ export class DiscSession extends BaseSession {
         const view=this.dv.get(id);
         view?.ribbon.reset(e.x,e.y,e.z);
         view?.rise?.reset(e.x,e.y,e.z);
-      } hud.toast(!mine ? 'SPECTER FAN' : 'SPLIT · TWO SHARDS', mine ? 'good' : 'warn'); audio.sfx('throw', pos); break; }
+      } hud.toast(!mine ? f?.arch.weapon === 'swarm' ? 'SEEKERS LOOSE' : 'FAN INCOMING' : 'SPLIT · TWO SHARDS', mine ? 'good' : 'warn'); audio.sfx('throw', pos); break; }
       case 'discGone': { const v = this.dv.get(e.disc); if (v && !this.sim.disc(e.disc)) { v.root.visible = v.ribbon.mesh.visible = false;
         if (v.rise) v.rise.mesh.visible = false;
         this.spareBlades.push(v); this.dv.delete(e.disc); vfx.sparks(e.x ?? 0, e.y ?? 0, e.z ?? 0, ION, 14, 5, 0.35); } break; }
@@ -782,7 +788,7 @@ export class DiscSession extends BaseSession {
       case 'deckHit': { vfx.sparks(e.x, e.y + 0.1, e.z, 0xffd9a0, 10, 5, 0.3); audio.sfx('scrape', e); audio.sfx('deckCrack', e); if (e.left <= 1 && this.sim.platforms[e.index].side === 0) hud.toast('DECK CRACKING', 'warn'); break; }
       case 'platformBreak': { const p = this.sim.platforms[e.index]; vfx.shatter(e.x, e.y, e.z, 0x9ad8ff, 90, p.r * 0.5); vfx.ring(e.x, e.y, e.z, 0x9ad8ff, 0.5, p.r * 2, 0.6); audio.sfx('shatter', e); audio.sfx('platformDown', e); audio.sfx('deckBreak', e); engine.addShake(0.5); if (p.side === 0) { hud.toast('DECK DESTROYED', 'danger'); audio.say('Deck destroyed.'); } else { hud.toast('ENEMY DECK DESTROYED', 'score'); audio.say('Their footing is gone.'); } break; }
       // a rival re-arming: the weapon change is announced so the counter-play can change with it
-      case 'rearm': { vfx.ring(e.x, e.y + 1, e.z, e.tint, 0.5, 4.5, 0.6); vfx.flash(e.x, e.y + 1.2, e.z, e.tint, 18); audio.sfx('power', e); audio.sfx('rearm', e); hud.toast(`${String(e.name).toUpperCase()} — ${e.weapon === 'lance' ? 'UNBLOCKABLE BOLTS' : e.weapon === 'arc' ? 'DECK-BREAKING BLADES' : 'RE-ARMED'}`, 'danger'); audio.say(e.weapon === 'lance' ? 'Lance array online.' : e.weapon === 'arc' ? 'Arc blades online.' : 'Opponent re-armed.'); break; }
+      case 'rearm': { vfx.ring(e.x, e.y + 1, e.z, e.tint, 0.5, 4.5, 0.6); vfx.flash(e.x, e.y + 1.2, e.z, e.tint, 18); audio.sfx('power', e); audio.sfx('rearm', e); hud.toast(`${String(e.name).toUpperCase()} — ${e.weapon === 'lance' ? 'UNBLOCKABLE BOLTS' : e.weapon === 'arc' ? 'DECK-BREAKING BLADES' : e.weapon === 'mortar' ? 'MORE SHELLS' : e.weapon === 'tether' ? 'FASTER TETHERS' : 'RE-ARMED'}`, 'danger'); audio.say(e.weapon === 'lance' ? 'Lance array online.' : e.weapon === 'arc' ? 'Arc blades online.' : 'Opponent re-armed.'); break; }
       case 'pierce': { vfx.sparks(e.x, e.y, e.z, 0x9fd8ff, 22, 9, 0.35); audio.sfx('hit', e); audio.sfx('lanceImpact', e); if (e.id === 0) { hud.flash('hurt'); hud.toast('LANCE PIERCED YOUR SHIELD — DODGE IT', 'danger'); engine.addShake(0.4); } break; }
       case 'platformDown': audio.sfx('platformDown', this.platPos(e.index)); break;
       case 'platformUp': audio.sfx('platformUp', this.platPos(e.index)); break;
@@ -802,6 +808,20 @@ export class DiscSession extends BaseSession {
         if (e.team===0) hud.toast('SHUTTER HIT · DISC RETURNING','danger');
         break;
       case 'amp': audio.sfx('boost', e, 1.2); vfx.ring(e.x, e.y, e.z, AMP, 0.6, 2.4, 0.35, { x: 0, y: 0, z: 1 }); vfx.sparks(e.x, e.y, e.z, AMP, 26, 9, 0.4); if (e.team === 0) { xr.pulse(xr.dominant, 0.4, 40); this.ampSeen=true; hud.toast(e.precision?'PRECISION · RAIL SHOT READY':this.sim.cfg.modifiers.includes('pulse-ring') ? '×1.6 DAMAGE · SHIELD RECHARGE' : '+30% SPEED · +60% DAMAGE','score'); } else hud.toast('RIVAL DISC AMPLIFIED', 'danger'); break;
+      // the outer regions
+      case 'shell': audio.sfx('arcBlade', e); vfx.sparks(e.x, e.y, e.z, 0xff9a3c, 16, 7, 0.4, { x: 0, y: 1.4, z: 0 }); this.teach('shell', 'SHELL · LEAVE THE RING OR SHOOT IT DOWN'); break;
+      case 'shellLand': audio.sfx('explosion', e); vfx.ring(e.x, e.y + 0.1, e.z, 0xff9a3c, 0.3, 3.4, 0.4); vfx.sparks(e.x, e.y + 0.2, e.z, 0xffb45a, 46, 9, 0.6, { x: 0, y: 1.5, z: 0 }); vfx.flash(e.x, e.y + 0.8, e.z, 0xff8a2c, 26); engine.addShake(0.35); break;
+      case 'shellBurst': audio.sfx('shatter', e); vfx.shatter(e.x, e.y, e.z, 0xff9a3c, 40, 0.8); vfx.ring(e.x, e.y, e.z, 0xffd08a, 0.3, 3, 0.35); audio.cheer(0.6); break;
+      case 'bolas': audio.sfx('whoosh', e, 1.2); this.teach('bolas', 'TETHER · JUMP IT OR CUT THE BEAM'); break;
+      case 'bolasGone': vfx.sparks(e.x, e.y, e.z, 0xa8f4ff, e.cut ? 40 : 14, 8, 0.4); audio.sfx(e.cut ? 'shatter' : 'shieldBreak', e); break;
+      case 'snared': vfx.ring(e.x, e.y + 0.5, e.z, 0xa8f4ff, 1.8, 0.4, 0.5); audio.sfx('interfere'); hud.toast('SNARED · JUMP THE NEXT ONE', 'danger'); break;
+      case 'bladeHit': vfx.sparks(e.x, e.y + 0.5, e.z, 0xff3a1a, 34, 9, 0.45); audio.sfx('surge', e); hud.toast('PENDULUM · JUMP AS IT REACHES YOU', 'danger'); break;
+      case 'blinkTell': this.arms.blinkMark(e.x, e.y, e.z); audio.sfx('tellHoming', e, 0.8); this.teach('blink', 'FLICKER MOVES TO THE LIGHT'); break;
+      case 'blink': vfx.motes(e.x0, e.y0, e.z0, 0xffe9a8, 0.7, 2.2, 34); vfx.flash(e.x, e.y + 1.2, e.z, 0xffe9a8, 20); vfx.sparks(e.x, e.y + 1, e.z, 0xffe9a8, 30, 7, 0.35); audio.sfx('whoosh', e); if (v) v.ring.visible = false; break;
+      case 'warded': vfx.ring(e.x, e.y, e.z, 0xff4a4a, 0.4, 1.7, 0.3); audio.sfx('block', e); this.teach('ward', 'SHIELDED BY BASTION · TAKE IT DOWN FIRST'); break;
+      case 'focusReady': hud.toast(`FOCUS READY · ${this.xr ? 'SHIELD + SQUEEZE' : 'RECALL WITH ALL DISCS IN HAND'}`, 'good'); audio.sfx('power'); xr.pulse('both', 0.3, 90); break;
+      case 'focus': if (e.on) { hud.toast('FOCUS', 'score'); audio.sfx('shift'); vfx.ring(P.x, P.y + 0.6, P.z, 0x9fe8ff, 0.5, 14, 0.8); xr.pulse('both', 0.6, 160); } else audio.sfx('shieldDown'); break;
+      case 'nova': vfx.ring(e.x, e.y, e.z, 0xffffff, 0.4, 9, 0.5); vfx.ring(e.x, e.y - 0.8, e.z, ION, 0.4, 9, 0.6); vfx.sparks(e.x, e.y, e.z, ION, 60, 14, 0.5); if (e.cleared) hud.toast(`NOVA · ${e.cleared} CLEARED`, 'score'); break;
       case 'explosion': vfx.ring(e.x, e.y, e.z, 0xff8844, 0.5, e.r, 0.5); vfx.sparks(e.x, e.y, e.z, 0xffaa55, 90, 16, 0.9); vfx.flash(e.x, e.y, e.z, 0xff8844, 60); engine.addShake(0.8); break;
     }
   }
@@ -809,7 +829,7 @@ export class DiscSession extends BaseSession {
 
   // ------------------------------------------------------------ presentation
   protected view(dt: number, alpha: number, a: Actions) {
-    this.drawSiege?.(this.sim.drones,this.sim.time);
+    this.drawSiege?.(this.sim.drones,this.sim.time); this.arms.update(this.sim.time, dt); this.ctx.engine.calm = this.sim.ordnance.focusT > 0 ? 1 : 0;
     this.animateObjectives(dt, a); this.beams?.update(this.sim.discs, this.sim.time);
     const { engine, hud, audio, vfx, xr } = this.ctx, sim = this.sim, P = sim.player, t = engine.elapsed, cam = engine.camera;
     if (!this.xr && a.camera && this.phase === 'play') this.ctx.settings.discCamera = this.ctx.settings.discCamera === 'first' ? 'chase' : 'first';
@@ -1110,9 +1130,9 @@ export class DiscSession extends BaseSession {
     const threats: { a: number; homing: boolean; near: number }[] = [], cy = this.xr ? xr.headYaw() : this.yaw;
     for (const d of sim.discs) if (d.state === 'flying' && d.team === 1) { const rx = P.x - d.x, rz = P.z - d.z, dist = Math.hypot(rx, rz), sp = Math.hypot(d.vx, d.vz) || 1; if ((d.vx * rx + d.vz * rz) / (sp * (dist || 1)) > 0.8 && dist < 40) threats.push({ a: Math.atan2(-rx, -rz) - cy, homing: d.homing > 0, near: clamp(1 - dist / 40, 0, 1) }); }
     let boss: any = null; for (const f of sim.fighters) if (f.arch.boss && f.alive) boss = { name: f.arch.boss.title, frac: f.hp / f.maxHp, phase: f.phase + 1, phases: f.arch.boss.phases.length, phaseName: f.arch.boss.phases[Math.max(0, f.phase)].name };
-    hud.update({ contract: this.contractRun.update(this.sim.stats), tier: this.tier, rail:sim.railReady, strike, link: Math.ceil(Math.max(0,sim.linkUntil-sim.time)), echo: sim.echo, hp: P.hp, maxHp: P.maxHp, shield: P.shield, maxShield: P.maxShield, shieldLock: P.shieldLock > 0, shieldUp: P.shieldUp, discs: P.discIds.map((id) => sim.disc(id)!.state), enemies: sim.enemiesRemaining(), score: Math.round(sim.stats.score), combo: sim.combo, charge: P.winding ? clamp(P.wind / 0.5, 0, 1) : 0, interfere: this.interfere, threats, boss, locked: this.ctx.input.locked || this.xr || a.device === 'pad', phase: this.phase, street: sim.roam, wave: sim.cfg.waves.length > 1 ? `${sim.wave + 1}/${sim.cfg.waves.length}` : '' });
+    hud.update({ contract: this.contractRun.update(this.sim.stats), tier: this.tier, rail:sim.railReady, strike, link: Math.ceil(Math.max(0,sim.linkUntil-sim.time)), echo: sim.echo, focus: sim.ordnance.focusOn ? sim.ordnance.focusT > 0 ? -sim.ordnance.focusT : sim.ordnance.focus : null, hp: P.hp, maxHp: P.maxHp, shield: P.shield, maxShield: P.maxShield, shieldLock: P.shieldLock > 0, shieldUp: P.shieldUp, discs: P.discIds.map((id) => sim.disc(id)!.state), enemies: sim.enemiesRemaining(), score: Math.round(sim.stats.score), combo: sim.combo, charge: P.winding ? clamp(P.wind / 0.5, 0, 1) : 0, interfere: this.interfere, threats, boss, locked: this.ctx.input.locked || this.xr || a.device === 'pad', phase: this.phase, street: sim.roam, wave: sim.cfg.waves.length > 1 ? `${sim.wave + 1}/${sim.cfg.waves.length}` : '' });
     hud.drawVR(dt);
   }
 
-  dispose() { this.vrDisc?.removeFromParent(); this.vrDisc?.scale.setScalar(1); for (const m of this.arrows) { m.removeFromParent(); m.geometry.dispose(); } this.ctx.xr.showRays = false; this.ctx.input.setPointerLock(false); this.ctx.audio.hums([]); this.ctx.engine.fadeTo(0); this.ctx.engine.derez = 0; this.ctx.engine.derezTo(0); const c = this.ctx.engine.camera; c.fov = 62; c.updateProjectionMatrix(); this.world.remove(this.ctx.vfx.group); }
+  dispose() { this.ctx.engine.calm = 0; this.vrDisc?.removeFromParent(); this.vrDisc?.scale.setScalar(1); for (const m of this.arrows) { m.removeFromParent(); m.geometry.dispose(); } this.ctx.xr.showRays = false; this.ctx.input.setPointerLock(false); this.ctx.audio.hums([]); this.ctx.engine.fadeTo(0); this.ctx.engine.derez = 0; this.ctx.engine.derezTo(0); const c = this.ctx.engine.camera; c.fov = 62; c.updateProjectionMatrix(); this.world.remove(this.ctx.vfx.group); }
 }

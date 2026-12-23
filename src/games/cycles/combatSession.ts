@@ -1,3 +1,4 @@
+import { gridHazardView } from './gridHazardView';
 import { recoveryHint } from './view';
 import { district, arenaFins } from '../../engine/architecture';
 import { breachPylon } from './structures';
@@ -31,6 +32,7 @@ const POWER_COLOR: Record<string, number> = { phase: 0xb57bff, purge: 0xffffff, 
 /** Cycle Combat: classic 90° hardlight-wall duels. Presentation over the shared CombatSim. */
 export class CombatSession extends BaseSession {
   private onFootDeath=false;
+  private mineCoached = false;
   private nextTaunt=3;
   private tauntIndex=0;
   private relayViews: THREE.Group[] = [];
@@ -47,7 +49,7 @@ export class CombatSession extends BaseSession {
     this.cockpit = ctx.settings.cycleCamera === 'cockpit'; this.vrFirst = ctx.settings.vr.cycleView !== 'chase'; this.early = !tier.endless && tier.id <= 5;
     if (sim.discsOn) this.discBatch = flightDiscs(W,4.1);
     this.drawShutters = shutterView(sim.shutters, W);
-    this.drawFlux = fluxView(sim.fields, W);
+    this.drawFlux = fluxView(sim.fields, W); this.hazardView = gridHazardView(sim.hazards, W, H);
     const sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
     if (tier.environment==='classic-grid' || tier.modifiers.includes('breach')) {
       const {bowl,audience}=grandstand(H*1.64,4);
@@ -195,6 +197,7 @@ export class CombatSession extends BaseSession {
   private handDisc = new HandDisc();
   private drawShutters: (time:number) => void;
   private drawFlux: (time:number) => void;
+  private hazardView: ReturnType<typeof gridHazardView>;
   protected finish(): SessionResult {
     const s = this.sim.stats, won = this.sim.state === 'won', fs = cycleFinalScore(s, won, this.tier.scoreMul, DIFFICULTIES[this.diff].scoreMul), { audio } = this.ctx;
     audio.engine(false); audio.intensity = 0.2;
@@ -285,6 +288,13 @@ export class CombatSession extends BaseSession {
       case 'obstacleWarn': this.addObstacle(e.index); audio.sfx('warn', this.sim.obstacles[e.index]); break;
       case 'obstacleUp': audio.sfx('platformUp', this.sim.obstacles[e.index]); break;
       case 'obstacleDown': audio.sfx('platformDown', this.sim.obstacles[e.index]); break;
+      case 'gate': audio.sfx('spawn', mine ? undefined : e); vfx.ring(e.x, 1.2, e.z, col, 0.6, 7, 0.5); break;
+      case 'gateOut': vfx.ring(e.x, 1.2, e.z, col, 0.6, 7, 0.5); vfx.sparks(e.x, 1, e.z, col, 26, 9, 0.5); if (mine) { hud.flash('good'); xr.pulse('both', 0.6, 90); input.rumble(0.4, 0.6, 120); } break;
+      case 'wipeWarn': audio.sfx('warn'); hud.toast('PULSE IN 3 — WALLS WILL CLEAR', 'info'); break;
+      case 'wipe': this.hazardView.wave(); audio.sfx('power'); engine.addShake(0.3); hud.toast('GRID CLEARED', 'good'); break;
+      case 'seekerSpawn': audio.sfx('warn', e); if (!this.mineCoached) { this.mineCoached = true; hud.toast('SEEKER MINE — LEAD IT INTO A WALL', 'danger'); } break;
+      case 'seekerHit': audio.sfx('power', e.player ? undefined : e); vfx.ring(e.x, 0.8, e.z, 0xff3a1e, 0.4, 8, 0.5); vfx.sparks(e.x, 0.9, e.z, 0xff3a1e, 40, 9, 0.6); hud.toast(e.player ? 'MINE HIT — SPEED CUT' : 'MINE HIT A RIVAL  +60', e.player ? 'danger' : 'good'); if (e.player) { hud.flash('warn'); xr.pulse('both', 0.8, 160); input.rumble(0.8, 0.5, 200); } break;
+      case 'seekerPop': audio.sfx('hit', e); vfx.sparks(e.x, 0.9, e.z, 0xff5a2e, 26, 7, 0.5); break;
       case 'lastEnemy': audio.say('Final runner remaining.'); break;
     }
   }
@@ -294,6 +304,7 @@ export class CombatSession extends BaseSession {
     this.drawFlux(sim.time);
     this.ctx.xr.discGesture = sim.discsOn && this.phase === 'play';
     this.drawShutters(sim.time);
+    this.hazardView.update(t, dt, alpha);
     for (const m of this.timed) m.uniforms.uTime.value = t; this.ambient.update(t, this.phase === 'play' ? clamp(0.4 + this.sim.aliveRivals() * 0.1 + (this.sim.player.boosting ? 0.3 : 0), 0, 1) : 0.2);
     const pu = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; if (pu.w > 0.01) { pu.z += dt * 60; pu.w *= Math.exp(-1.6 * dt); }
     this.crowd?.update(dt, t); this.patrol.update(dt); vfx.update(dt);

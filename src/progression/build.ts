@@ -29,6 +29,7 @@ export function buildDiscArena(t: TierDefinition, seed: number, districtCount?: 
       collapsing: has(t, 'collapsing') || !!t.params.collapseLater, shifting: (has(t, 'shifting') || has(t, 'rapid-shift') || !!t.params.shiftCapable) && relax < 1,
       barriers: has(t, 'barriers') ? num(t, 'barriers', 2) : 0, rotating: has(t, 'rotating-shields') ? num(t, 'rotating', 1) : 0,
       volatile: has(t, 'volatile') ? num(t, 'volatile', 2) : 0, cover: has(t, 'cover') ? 1 : 0, midwall: has(t, 'midwall'),
+      carousel: has(t, 'carousel'),
       layout: has(t, 'roam') ? 'roam' : has(t, 'maze') ? 'maze' : has(t, 'open-floor') ? 'open' : 'decks',
     }, new Rng(seed));
     if (has(t,'icehouse') || has(t,'skybridge')) {
@@ -76,10 +77,12 @@ export function buildDiscConfig(t: TierDefinition, diff: DifficultyId, seedSalt 
   };
 }
 
+/** The outer regions field the new machines first. */
+const OUTER = ['halberd', 'solstice', 'monolith', 'wraith', 'bulwark', 'agile', 'argon', 'moto', 'violet', 'flynn', 'ember'];
 const MODELS = ['ember', 'monolith', 'wraith', 'jade', 'bulwark', 'violet', 'agile', 'argon', 'flynn', 'moto'];
 /** Machines a Combat tier fields, in the order riders are assigned them. */
 export function combatRivalModels(t: TierDefinition): string[] {
-  const out: string[] = []; for (const e of t.enemies) for (let i = 0; i < e.count; i++) out.push(MODELS[out.length % MODELS.length]);
+  const pool = t.id > 84 ? OUTER : MODELS, out: string[] = []; for (const e of t.enemies) for (let i = 0; i < e.count; i++) out.push(pool[out.length % pool.length]);
   return out;
 }
 const RACE_POOL = ['ember', 'monolith', 'agile', 'argon', 'wraith', 'flynn', 'moto', 'jade', 'bulwark', 'violet', 'azure'];
@@ -88,7 +91,7 @@ const RACE_POOL = ['ember', 'monolith', 'agile', 'argon', 'wraith', 'flynn', 'mo
  * tens of megabytes, so the sessions ask for exactly the models that will be on the grid.
  */
 export function raceRivalModels(t: TierDefinition, playerModel: string): string[] {
-  const e = t.enemies[0], others = RACE_POOL.filter((m) => m !== playerModel), out: string[] = [];
+  const e = t.enemies[0], others = (t.id > 84 ? OUTER : RACE_POOL).filter((m) => m !== playerModel), out: string[] = [];
   for (let i = 0; i < (e?.count ?? 0); i++) out.push(others[i % others.length]);
   return out;
 }
@@ -100,6 +103,9 @@ export function buildCombatConfig(t: TierDefinition, diff: DifficultyId, seedSal
   return { survivalSeconds: has(t, 'survival') ? num(t, 'seconds', 30) : undefined, half: num(t, 'half', 70), seed: hashSeed('combat', t.id, t.name, seedSalt), speed: num(t, 'speed', 24) * (diff === 'apprentice' ? 0.9 : 1), rivals, modifiers: t.modifiers, pillars: num(t, 'pillars'), pressure: rank(t), aiSkill: D.aiSkill + (diff === 'apprentice' ? 0 : rank(t) * .11), hazardMul: D.hazards, resources: D.resources };
 }
 
+/** Breaks in the road arrive at tier 8 and grow more frequent. Street circuits turn too often to carry one. */
+export const autoJumps = (t: TierDefinition) => (t.endless ? 2 : t.id < 8 || num(t, 'town') ? 0 : t.id < 20 ? 1 : t.id < 56 ? 2 : 3);
+
 export function buildRaceConfig(t: TierDefinition, diff: DifficultyId, playerModel: string, stage = 0, seedSalt = 0): RaceConfig {
   const D = DIFFICULTIES[diff], format = String(t.params.format ?? 'circuit') as RaceFormat, sprint = format === 'sprint';
   const seed = hashSeed('race', num(t, 'seed', t.id), stage, seedSalt);
@@ -108,6 +114,7 @@ export function buildRaceConfig(t: TierDefinition, diff: DifficultyId, playerMod
     lobes: num(t, 'lobes', 2 + ((t.id + stage) % 3)), depth: num(t, 'depth', 0.3 + Math.min(0.12, t.id * 0.006)), stretch: num(t, 'stretch', 1 + ((t.id * 7 + stage * 3) % 5) * 0.14),
     // terrain and built sections: rolling crests, banked corners, and tunnels / bridges / city canyons round the lap
     hills: num(t, 'hills'), hillCount: num(t, 'hillCount', 3) + (stage % 2), bank: num(t, 'bank'),
+    jumps: num(t, 'jumps', autoJumps(t)), gapLength: num(t, 'gapLength', 19 + 10 * rank(t) + (has(t, 'spans') ? 7 : 0)),
     tunnels: num(t, 'tunnels'), bridges: num(t, 'bridges'), canyons: num(t, 'canyons'), town: num(t, 'town') || undefined });
   const e = t.enemies[0]; const rivals = []; const models = raceRivalModels(t, playerModel);
   // the early tiers (to 14) had rivals that a player could lap after one light wall: their skill gets a floor that

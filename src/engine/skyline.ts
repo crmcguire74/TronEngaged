@@ -6,9 +6,9 @@ import { mergeStatic } from './merge';
  * Built once in normalized space. Two batches independent of the number of supports. */
 export function skyline(venue:ReturnType<typeof venueFor>, radius:number) {
   const root = new THREE.Group();
-  const hot = venue === 'rift', orbital = venue === 'orbit', urban = venue === 'tempest' || venue === 'vault';
+  const hot = venue === 'rift' || venue === 'foundry' || venue === 'dominion', orbital = venue === 'orbit' || venue === 'helios' || venue === 'horizon', urban = venue === 'tempest' || venue === 'vault';
   const iron = new THREE.MeshStandardMaterial({color:0x172635,metalness:.74,roughness:.28});
-  const neon = new THREE.MeshBasicMaterial({color:new THREE.Color(hot ? 0xff4523 : orbital || venue==='umbra' ? 0xffc373 : venue==='aurora'?0x66ffcf:venue==='vault'?0xff68b9:0x8ccfff).multiplyScalar(1.65)});
+  const neon = new THREE.MeshBasicMaterial({color:new THREE.Color(venue==='foundry'?0xff9a3c:venue==='abyss'?0x38ffcf:venue==='horizon'?0xb79cff:hot ? 0xff4523 : orbital || venue==='umbra' ? 0xffc373 : venue==='aurora'?0x66ffcf:venue==='vault'?0xff68b9:0x8ccfff).multiplyScalar(1.65)});
   const box = (parent:THREE.Object3D,x:number,y:number,z:number,w:number,h:number,d:number,light=false) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),light ? neon : iron);
     m.position.set(x,y,z);parent.add(m);return m;

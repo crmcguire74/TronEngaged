@@ -4,13 +4,14 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 // Elite suit finishes share the ivory rig and maps. Tint only the instance materials.
-const suitColors: Record<string, number> = { 'char:aurora': 0x46ffbd, 'char:solar': 0xffad3c };
+const suitColors: Record<string, number> = { 'char:aurora': 0x46ffbd, 'char:solar': 0xffad3c, 'char:abyss': 0x38d8ff, 'char:dominion': 0xff3a2c };
 const sourceKey = (key: string) => suitColors[key] ? 'char:ivory' : key;
 const BASE = import.meta.env.BASE_URL + 'game-assets/';
 export const ASSET_PATHS: Record<string, string> = {
   'char:azure': 'characters/player/runner-azure.glb', 'char:cobalt': 'characters/player/runner-cobalt.glb', 'char:ivory': 'characters/enemies/runner-ivory.glb', 'char:crimson': 'characters/bosses/runner-crimson.glb',
   'cycle:blade': 'vehicles/player/cycle-blade.glb', 'cycle:azure': 'vehicles/player/cycle-azure.glb', 'cycle:violet': 'vehicles/player/cycle-violet.glb', 'cycle:jade': 'vehicles/enemies/cycle-jade.glb', 'cycle:ember': 'vehicles/enemies/cycle-ember.glb',
   'cycle:wraith': 'vehicles/enemies/cycle-wraith.glb', 'cycle:bulwark': 'vehicles/enemies/cycle-bulwark.glb',
+  'cycle:halberd': 'vehicles/enemies/cycle-halberd.glb', 'cycle:solstice': 'vehicles/enemies/cycle-solstice.glb',
   'cycle:argon': 'vehicles/enemies/cycle-argon.glb', 'cycle:moto': 'vehicles/enemies/cycle-moto.glb',
   'cycle:monolith': 'vehicles/enemies/cycle-monolith.glb', 'cycle:agile': 'vehicles/enemies/cycle-agile.glb', 'cycle:flynn': 'vehicles/player/cycle-flynn.glb',
   cockpit: 'vehicles/player/cockpit.glb', cockpit2: 'vehicles/player/cockpit-v2.glb', cockpit3: 'vehicles/player/cockpit-v3.glb', cockpit4: 'vehicles/player/cockpit-v4.glb', cockpit5: 'vehicles/player/cockpit-v5.glb', console: 'vehicles/player/cockpit-console.glb', stand: 'environments/cycle-arenas/stand.glb', pylon: 'environments/cycle-arenas/pylon.glb', arena: 'environments/cycle-arenas/lightcycle-arena.glb', craft: 'vehicles/air/patrol-craft.glb', drone: 'vehicles/air/drone.glb', carrier: 'vehicles/air/carrier.glb', hauler: 'vehicles/air/hauler.glb', recognizer: 'vehicles/air/recognizer.glb', jet: 'vehicles/air/light-jet.glb',
@@ -18,7 +19,7 @@ export const ASSET_PATHS: Record<string, string> = {
   hands: 'characters/player/glove-hands.glb', pedestal: 'environments/disc-arenas/pedestal.glb', coliseum: 'environments/disc-arenas/coliseum.glb', frame: 'environments/disc-arenas/arena-frame.glb', gantry: 'environments/cycle-arenas/start-gantry.glb', sentry: 'environments/cycle-arenas/sentry.glb', city: 'environments/cycle-arenas/city.glb',
 };
 /** Low-detail copies built by scripts/build-lods.mjs (geometry only: they borrow the full model's materials). */
-for (const m of ['ember', 'jade', 'wraith', 'argon', 'moto', 'agile', 'flynn', 'azure', 'violet', 'monolith']) ASSET_PATHS['lod:' + m] = ASSET_PATHS['cycle:' + m].replace(/\.glb$/, '.lod.glb');
+for (const m of ['ember', 'jade', 'wraith', 'argon', 'moto', 'agile', 'flynn', 'azure', 'violet', 'monolith', 'halberd', 'solstice']) ASSET_PATHS['lod:' + m] = ASSET_PATHS['cycle:' + m].replace(/\.glb$/, '.lod.glb');
 for (const m of ['azure', 'cobalt', 'ivory', 'crimson']) { ASSET_PATHS['lodchar:' + m] = ASSET_PATHS['char:' + m].replace(/\.glb$/, '.lod.glb'); ASSET_PATHS['lod2char:' + m] = ASSET_PATHS['char:' + m].replace(/\.glb$/, '.lod2.glb'); }
 /** Switch the body geometry alone. The animated skeleton, maps, props and
  * role-specific armor remain on the original instance throughout the fight. */

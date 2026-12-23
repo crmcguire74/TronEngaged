@@ -7,7 +7,7 @@ export interface AiState {
   skill: number; mode: AiMode; cooldown: number; burstLeft: number; burstGap: number; windT: number; throwHeld: boolean;
   moveT: number; tx: number; tz: number; aimX: number; aimY: number; aimZ: number;
   seen: Set<number>; shieldHold: number; hopCd: number; specialT: number; commanded: number; recoverT: number;
-  intent: DiscIntent;
+  intent: DiscIntent; /** where a Flicker is about to step */ blinkTo?: number;
 }
 
 export function initAi(sim: DiscSim, f: Fighter, skill: number): AiState {
@@ -143,7 +143,14 @@ export function aiThink(sim: DiscSim, f: Fighter, dt: number): DiscIntent {
     if (arch.special === 'disrupt') {
       if (ai.specialT <= 1.2 && ai.specialT + dt > 1.2) sim.events.push({ type: 'disruptTell', id: f.id });
       if (ai.specialT <= 0) { ai.specialT = sim.rng.range(11, 15); sim.interfere(4); }
-    } else if (ai.specialT <= 0) {
+    } else if (arch.special === 'blink') {
+      // the destination is chosen, and shown, before the step
+      if (ai.specialT <= 0.75 && ai.specialT + dt > 0.75) {
+        const free = sim.platforms.map((_, i) => i).filter((i) => i !== f.platform && sim.platforms[i].side === 1 && sim.platforms[i].state === 'up');
+        ai.blinkTo = free.length ? sim.rng.pick(free) : f.platform; const q = sim.platforms[ai.blinkTo]; sim.events.push({ type: 'blinkTell', id: f.id, x: q.x, y: q.y, z: q.z, platform: ai.blinkTo });
+      }
+      if (ai.specialT <= 0) { ai.specialT = sim.rng.range(4.5, 6.5); const to = ai.blinkTo ?? f.platform; if (!f.falling && sim.platforms[to].state === 'up') { sim.blink(f, to); ai.throwHeld = false; ai.cooldown = Math.min(ai.cooldown, 0.45); } }
+    } else if (arch.special === 'command' && ai.specialT <= 0) {
       ai.specialT = sim.rng.range(8, 11); sim.events.push({ type: 'command', id: f.id });
       for (const o of sim.fighters) if (o.alive && o.team === 1 && o.ai) { o.ai.cooldown = Math.min(o.ai.cooldown, o === f ? 0.2 : 0.5); o.ai.commanded = 2.5; }
     }
