@@ -66,13 +66,17 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
     modifiers.push(high ? 'skybridge' : 'icehouse');
     brief = (n >= 11 ? 'Bank off a moving blue target to guide your disc. ' : 'Bank off a blue target for a guided hit. ') + brief;
   }
-  // Venues that move: every deck arena without its own building is a train duel, a falling lift or the open chamber,
+  // Venues that move: every deck arena without its own building is a train duel, a storm convoy, a falling lift, a
+  // collapsing tower or the open chamber,
   // and never the same one twice running.
   const open = !['roam', 'icehouse', 'skybridge', 'meridian', 'maze'].some(m => modifiers.includes(m));
   if (open) {
-    const kind = (['express', 'descent', ''] as const)[venue++ % 3];
+    const next = (['express', 'storm', 'descent', 'topple', ''] as const)[venue++ % 5];
+    const kind = next === 'storm' && extra.boss ? 'descent' : next; // a boss is enough to fight without the wind
     if (kind) modifiers.push(kind);
     if (kind === 'express') brief = 'Two trains at full speed. Jump the low gantry when the horn sounds. ' + brief;
+    if (kind === 'storm') brief = 'An airship convoy inside a storm. Crosswinds push you and bend every disc. ' + brief;
+    if (kind === 'topple') brief = 'The tower is coming down with you on it. Jump each time it slams into the city. ' + brief;
     if (kind === 'descent') brief = 'The arena is a lift, and it is falling. ' + brief;
   }
   if (modifiers.includes('roam')) {

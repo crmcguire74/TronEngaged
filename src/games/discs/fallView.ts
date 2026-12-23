@@ -11,7 +11,7 @@ const TUBE = 'varying vec2 vUv; varying float vY; void main(){ vUv = uv; vY = po
 export class FallShaft {
   readonly group = new THREE.Group();
   private wall: THREE.ShaderMaterial; private wind: THREE.ShaderMaterial; private streaks: THREE.Mesh; private rim: THREE.Mesh; private core: THREE.Mesh;
-  constructor(private top: number, color: number, hot: number, private hole?: THREE.Vector3) {
+  constructor(private top: number, color: number, hot: number, private hole?: THREE.Vector3, /** open air below: wind only, no shaft */ private open = false) {
     const colors = { uTime: { value: 0 }, uA: { value: new THREE.Color(color) }, uB: { value: new THREE.Color(hot) } };
     this.wall = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: colors, vertexShader: TUBE, fragmentShader: `
       varying vec2 vUv; varying float vY; uniform vec3 uA, uB; uniform float uTime;
@@ -31,13 +31,14 @@ export class FallShaft {
     this.rim = new THREE.Mesh(new THREE.TorusGeometry(RADIUS, 0.16, 8, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(hot).multiplyScalar(2.4) })); this.rim.rotation.x = Math.PI / 2;
     this.core = new THREE.Mesh(new THREE.CircleGeometry(RADIUS, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.85, 1.05, 1.15) })); this.core.rotation.x = -Math.PI / 2; this.core.position.y = -DEPTH + 0.1;
     for (const m of [tube, this.streaks, this.rim, this.core]) m.frustumCulled = false;
+    if (open) for (const m of [tube, this.rim, this.core]) m.visible = false;
     this.group.add(tube, this.rim, this.core, this.streaks); this.group.visible = false;
   }
   /** `fallT` is seconds since the drop began; 0 hides everything and closes the floor. */
   update(fallT: number, x: number, y: number, z: number, time: number) {
     const on = fallT > 0; this.group.visible = on; if (this.hole) this.hole.z = 0; if (!on) return;
     const open = clamp(fallT / 0.55, 0, 1), e = 1 - (1 - open) ** 3; if (fallT < 0.05) this.group.position.set(x, this.top - 0.02, z);
-    const at = this.group.position; if (this.hole) this.hole.set(at.x, at.z, RADIUS * e); this.rim.scale.setScalar(Math.max(0.01, e));
+    const at = this.group.position; if (this.hole && !this.open) this.hole.set(at.x, at.z, RADIUS * e); this.rim.scale.setScalar(Math.max(0.01, e));
     this.streaks.position.set(x - at.x, y + 1 - at.y, z - at.z); this.wind.uniforms.uTime.value = time; this.wind.uniforms.uGain.value = clamp((fallT - 0.25) / 0.5, 0, 0.85);
   }
 }

@@ -44,7 +44,8 @@ export function buildDiscArena(t: TierDefinition, seed: number, districtCount?: 
         hx:length, hy:height/2, hz:.07, yaw:Math.PI/2, hp:0,
       });
     }
-    if (has(t,'descent')) { arena.sides = 8; arena.floor = -60; }
+    if (has(t,'descent') || has(t,'topple')) { arena.sides = 8; arena.floor = -60; }
+    if (has(t,'storm')) arena.floor = -26;
     if (has(t,'meridian')) {
       arena.sides=12;
       arena.floor=-23;

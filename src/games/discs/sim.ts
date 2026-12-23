@@ -1,3 +1,4 @@
+import { Plunge, Turbulence } from './turbulence';
 import { Rng, clamp, lerp, segSegDist2, smooth } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import type { EnemySpawn } from '../../progression/types';
@@ -107,6 +108,8 @@ export class DiscSim {
   get iris() { return this.cfg.modifiers.includes('iris'); }
   get district() { return this.cfg.arena.districts?.[this.wave]; }
   approaching = false;
+  /** Crosswind or falling-tower clock, on the venues that have one. */ turbulence: Turbulence | null = null;
+  /** The stretch of a route where the road gives way. */ plunge: Plunge | null = null;
   sweepAge = 0;
   private sweepHit = false;
   get sweepZ() {
@@ -207,6 +210,8 @@ export class DiscSim {
     this.player = this.makeFighter(0, 'player', { ...ARCHETYPES.sentinel, label: 'Runner', hp: cfg.playerHp, speed: 6.2, throwSpeed: 32, discs: cfg.playerDiscs }, P.x + (P.def.spawn?.x ?? 0), P.y, P.z + (P.def.spawn?.z ?? 0), home);
     this.player.isPlayer = true; this.player.maxShield = this.player.shield = cfg.playerShield; this.player.spawnT = 0;
     this.player.az = -1; this.player.yaw = Math.PI;
+    this.turbulence = cfg.modifiers.includes('storm') ? new Turbulence(this, 'storm') : cfg.modifiers.includes('topple') ? new Turbulence(this, 'topple') : null;
+    if (cfg.arena.sinkhole) this.plunge = new Plunge(this, cfg.arena.sinkhole);
     if (this.district) this.approaching = true;
     else this.spawnWave(0);
   }
@@ -290,8 +295,9 @@ export class DiscSim {
     if (this.ordnance.focusOn) this.ordnance.trigger(playerIntent.recall);
     const slow = dt * this.ordnance.rate;
     if (playerIntent.swing) this.melee.swing(this.player); if (playerIntent.wave) this.melee.wave(this.player);
+    const dropped = this.plunge?.step(dt) ?? false;
     for (const f of this.fighters) {
-      if (!f.alive) continue;
+      if (!f.alive || (dropped && f.isPlayer)) continue;
       f.px = f.x; f.py = f.y; f.pz = f.z;
       const own = f.isPlayer ? dt : slow, intent = f.isPlayer ? playerIntent : aiThink(this, f, own);
       this.stepFighter(f, intent, own);
@@ -302,7 +308,7 @@ export class DiscSim {
       const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), min = FIGHTER_R * 2.2; if (d >= min || d < 1e-4) continue;
       const push = (min - d) / 2, nx = dx / d, nz = dz / d; a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
     }
-    this.melee.step(dt); if (this.cfg.modifiers.includes('express')) this.stepGantry(dt); if (this.cfg.modifiers.includes('siege')) this.stepSiege();
+    this.turbulence?.step(dt); this.melee.step(dt); if (this.cfg.modifiers.includes('express')) this.stepGantry(dt); if (this.cfg.modifiers.includes('siege')) this.stepSiege();
     this.stepDiscs(dt); this.ordnance.step(dt); if (this.cutter) this.stepBeams(dt);
     if (this.discs.some((d) => d.dead)) this.discs = this.discs.filter((d) => !d.dead);
     this.stepUpgrades();
@@ -312,7 +318,7 @@ export class DiscSim {
     if (!this.player.alive) { this.state = 'lost'; this.events.push({ type: 'lose' }); return; }
     const district = this.district;
     if (district && this.approaching) {
-      if (this.player.z <= district.z + CONTACT) {
+      if (!this.plunge?.active && this.player.z <= district.z + CONTACT) {
         this.approaching = false; this.sweepAge=0; this.sweepHit=false;
         this.spawnWave(this.wave);
         for (const a of this.amps) a.z = district.z + 5;

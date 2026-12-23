@@ -11,6 +11,8 @@ import { cityStreet, type StreetView } from './city';
 import { STREET_ASSETS } from './streetKit';
 import { FallShaft, deckCracks, fallFade } from './fallView';
 import { WeaponsView, armFighter, flyingArms, heldWeapon, toolModel, type Tool } from './weaponsView';
+import { stormVenue, toppleVenue } from './skyVenues';
+import { PLUNGE } from './turbulence';
 import { descentVenue, expressVenue, type MovingVenue } from './movingVenue';
 import { ARMS, STAFF_HITS, WAVE_COST } from './melee';
 import { CONTACT } from './arena';
@@ -134,10 +136,12 @@ function hazardSign(): THREE.CanvasTexture {
   return (hazardTex = new THREE.CanvasTexture(c));
 }
 /** What each hazard is called when it hurts you, and how to beat it when it ends a run. */
+const VENUES = ['express', 'storm', 'descent', 'topple'] as const;
+const VENUE_NAME = { express: 'EXPRESS DUEL', storm: 'STORM CONVOY', descent: 'FREEFALL LIFT', topple: 'FALLING TOWER' } as const;
 const CAUSE: Readonly<Record<string, readonly [string, string]>> = {
   strike: ['DRONE BLAST', 'a drone blast. Step out of the red circle, hold your shield, or shoot the drone'], airStrike: ['AIR STRIKE', 'an air strike. Leave the red ring before it closes'],
   sweep: ['RAIL SWEEP', 'a rail sweep. Jump it or stand to the side'], surge: ['DECK SURGE', 'a deck surge. Jump when the deck flashes yellow'], vent: ['STEAM VENT', 'a reactor vent. Stay off glowing circles'], beat: ['BEAT PAD', 'a beat pad. Step off when it fills'],
-  gantry: ['LOW GANTRY', 'the low gantry. Jump when the horn sounds'], staff: ['STAFF HIT', 'a duelist. Block late to parry, or step back from the swing'], blade: ['PENDULUM', 'the pendulum. Jump as it reaches you'], burn: ['BURNING DECK', 'burning deck. Keep moving'],
+  slam: ['TOWER SLAM', 'the tower slamming into the city. Jump just before it lands'], gantry: ['LOW GANTRY', 'the low gantry. Jump when the horn sounds'], staff: ['STAFF HIT', 'a duelist. Block late to parry, or step back from the swing'], blade: ['PENDULUM', 'the pendulum. Jump as it reaches you'], burn: ['BURNING DECK', 'burning deck. Keep moving'],
   mortar: ['MORTAR', 'a mortar shell. Leave the ring'], tether: ['TETHER', 'a tether. Jump it'], beam: ['CUTTER BEAM', 'a cutter beam. Do not walk through a red trail'], explosion: ['EXPLOSION', 'an exploding cell. Keep clear of red crystals'], fall: ['FALL', 'a fall. Hop off a deck once it starts to shake'],
 };
 export type DiscForm = 'ring' | 'tri' | 'star';
@@ -198,7 +202,7 @@ export class DiscSession extends BaseSession {
   private hopFade = false; private offset = new THREE.Vector3(); private recentred = false; private vrDisc: THREE.Object3D | null = null; private introDone = false; private bossName = ''; private totalEnemies: number; private interfere = false; private lastHp: number; private early: boolean; private threw = false; private shielded = false; private drawT = 9; private called = false; private eye = new THREE.Vector3(); private arrows: THREE.Mesh[] = []; private slowT = 0; private slowDur = 1; private slowMin = 1; private tickAt = 0;
 
   private hangar?: Patrol;
-  private street?: StreetView; private venue?: MovingVenue; private shaft?: FallShaft; private hole = new THREE.Vector3(); private weapons!: WeaponsView;
+  private street?: StreetView; private venue?: MovingVenue; private shaft?: FallShaft; private hole = new THREE.Vector3(); private quake?: ReturnType<typeof deckCracks>; private weapons!: WeaponsView;
   /** The found weapon in the player's hand, or null for a disc. */ private get tool(): Tool | null { const P = this.sim.player; return P.staffOut && P.staff ? 'staff' : P.arms?.kind ?? null; }
   private swingHeld = false; /** seconds the swing has been held back */ private waveT = 0; private waveWas = 0; private staffTaught = 0; private fallPitch = 0;
   private contactTime = 0;
@@ -207,7 +211,7 @@ export class DiscSession extends BaseSession {
   private sweep?: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private spin = new THREE.Quaternion();
   private drawSiege?: ReturnType<typeof siegeView>;
-  static assets(tier: TierDefinition, skin: string): string[] { return ['char:' + skin, 'char:ivory', 'char:crimson', 'lodchar:ivory', 'lodchar:crimson', 'disc:azure', 'disc:ivory', 'disc:crimson', 'disc:identity', 'sword', 'hands', 'drone', ...(tier.modifiers.includes('roam') ? ['craft', 'arm:staff', ...STREET_ASSETS] : ['arm:staff', 'prop:weapon-pod', ...(tier.modifiers.includes('express') || tier.modifiers.includes('descent') ? ['prop:tram', 'prop:cargo-pod'] : [])]), 'arm:lance', 'arm:cleaver', 'arm:launcher', 'arm:trident']; }
+  static assets(tier: TierDefinition, skin: string): string[] { return ['char:' + skin, 'char:ivory', 'char:crimson', 'lodchar:ivory', 'lodchar:crimson', 'disc:azure', 'disc:ivory', 'disc:crimson', 'disc:identity', 'sword', 'hands', 'drone', ...(tier.modifiers.includes('roam') ? ['craft', 'arm:staff', ...STREET_ASSETS] : ['arm:staff', 'prop:weapon-pod', ...(VENUES.some((v) => tier.modifiers.includes(v)) ? ['prop:tram', 'prop:cargo-pod'] : [])]), 'arm:lance', 'arm:cleaver', 'arm:launcher', 'arm:trident']; }
 
   constructor(ctx: Ctx, tier: TierDefinition, diff: DifficultyId, seedSalt = 0) {
     super(ctx, tier, diff);
@@ -228,9 +232,9 @@ export class DiscSession extends BaseSession {
     this.timed.push(city.material);
     if (!A.districts) W.add(discRotors(A.radius,th.accent));
     if (A.districts) {
-      this.floor = gridFloor(A.radius * 2.5, th, 4, { sky: this.sky, fade: 135, glow: .25 });
+      this.floor = gridFloor(A.radius * 2.5, th, 4, { sky: this.sky, fade: 135, glow: .25, hole: this.hole });
       this.street = cityStreet(A, this.sim.cfg.seed, this.bv, this.timed, ctx.assets);
-      W.add(this.floor, this.street.group);
+      this.shaft = new FallShaft(-.02, th.accent, 0xff7a3c, this.hole); this.quake = deckCracks(8.5); (this.quake.material as THREE.MeshBasicMaterial).polygonOffset = true; W.add(this.floor, this.street.group, this.shaft.group, this.quake);
       if (A.districts.some(d=>d.zone==='hangar') && !eng.reducedMotion && ctx.settings.quality!=='low') {
         this.hangar=new Patrol(ctx.assets,{cx:0,cz:0,radius:12,height:8,floorY:0,count:1,color:ION,scale:1.25});
         W.add(this.hangar.group);
@@ -258,12 +262,12 @@ export class DiscSession extends BaseSession {
       this.timed.push(streetFloor);
     } else {
       // pit floor far below the platforms
-      const express = tier.modifiers.includes('express'), descent = tier.modifiers.includes('descent');
-      this.shaft = new FallShaft(A.floor, th.accent, 0xff7a3c, this.hole); W.add(this.shaft.group); this.floor = gridFloor(440, th, 7, { sky: this.sky, fade: 205, glow: 0.12, hole: this.hole }); this.floor.visible = !express && !descent; this.floor.position.y = A.floor; W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
+      const venue = VENUES.find((v) => tier.modifiers.includes(v)), lite = ctx.xr.presenting || ctx.settings.quality === 'low';
+      this.shaft = new FallShaft(A.floor, th.accent, 0xff7a3c, this.hole, venue === 'storm'); W.add(this.shaft.group); this.floor = gridFloor(440, th, 7, { sky: this.sky, fade: 205, glow: 0.12, hole: this.hole }); this.floor.visible = !venue; this.floor.position.y = A.floor; W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
       const frameMat = new THREE.MeshStandardMaterial({ color: 0x070a11, roughness: 0.56, metalness: 0.7 });
-      if (express || descent) {
-        this.venue = express ? expressVenue(A, th, ctx.assets, ctx.xr.presenting || ctx.settings.quality === 'low', this.hole) : descentVenue(A, th, ctx.assets);
-        W.add(this.venue.group); this.timed.push(...this.venue.timed); this.wallMats.push(...this.venue.timed); city.visible = false;
+      if (venue) {
+        this.venue = venue === 'express' ? expressVenue(A, th, ctx.assets, lite, this.hole) : venue === 'storm' ? stormVenue(A, th, ctx.assets, lite, this.hole) : venue === 'topple' ? toppleVenue(A, th, ctx.assets, lite) : descentVenue(A, th, ctx.assets);
+        W.add(this.venue.group); this.timed.push(...this.venue.timed); this.wallMats.push(...this.venue.timed); city.visible = false; if (venue === 'storm') this.sky.position.y = -330; // up here the skyline sits below the cloud tops
       } else if (glass) {
         W.add(courtFrame(glass,skybridge));
         // Keep the outer ricochet boundary visible through the glass.
@@ -373,7 +377,7 @@ export class DiscSession extends BaseSession {
     ctx.hud.show('discs'); ctx.input.setPointerLock(true);
     ctx.audio.playMusic(tier.boss ? 'boss' : 'discs'); ctx.audio.ambience(tier.environment); ctx.audio.intensity = 0.3; ctx.audio.setCrowdBed(A.districts ? 0 : 0.015);
     this.introDur = tier.boss ? 5.5 : 4.2; this.outroDur = tier.boss ? 4.2 : 3.2;
-    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}`, (this.venue ? tier.modifiers.includes('express') ? 'EXPRESS DUEL  /  ' : 'FREEFALL LIFT  /  ' : '')+(glass ? skybridge ? 'SKYBRIDGE  /  ' : 'ICEHOUSE  /  ' : vault ? 'MERIDIAN VAULT  /  ' : '')+tier.brief, this.introDur * 1000 - 400); if (tier.boss) ctx.audio.say('Warning. Prime opponent detected.'); if (tier.boss) setTimeout(() => ctx.audio.vo('final_round'), 1400);
+    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}`, (this.venue ? VENUE_NAME[VENUES.find((v) => tier.modifiers.includes(v))!] + '  /  ' : '')+(glass ? skybridge ? 'SKYBRIDGE  /  ' : 'ICEHOUSE  /  ' : vault ? 'MERIDIAN VAULT  /  ' : '')+tier.brief, this.introDur * 1000 - 400); if (tier.boss) ctx.audio.say('Warning. Prime opponent detected.'); if (tier.boss) setTimeout(() => ctx.audio.vo('final_round'), 1400);
     if (tier.boss) ctx.audio.sfx('boss');
     this.view(0, 1, ctx.input.actions);
   }
@@ -785,6 +789,15 @@ export class DiscSession extends BaseSession {
       case 'arms': { const a = ARMS[e.kind as keyof typeof ARMS]; hud.toast(`${a.name} ×${a.ammo} · ${a.note}`, 'good'); audio.sfx('rearm'); audio.sfx('power'); vfx.ring(e.x, e.y + .2, e.z, AMP, .4, 3.4, .45); xr.pulse('both', .7, 150); break; }
       case 'armsSpent': hud.toast('WEAPON SPENT · BACK TO DISCS', 'warn'); break;
       case 'padLive': if (this.sim.district && Math.abs(P.z - e.z) < 40) { if (e.zone === 'club') { audio.sfx('surge', e, .8); vfx.ring(e.x, .1, e.z, 0xff3fd0, e.r * .6, e.r * 1.1, .35); } else { audio.sfx('explosion', e, 1.3); vfx.sparks(e.x, .2, e.z, 0xffa53a, 40, 11, .6, { x: 0, y: 2, z: 0 }); } } break;
+      case 'gustWarn': audio.sfx('warn'); hud.toast(`CROSSWIND ${e.dir > 0 ? '▶▶▶' : '◀◀◀'}`, 'warn'); xr.pulse(e.dir > 0 ? 'left' : 'right', .4, 260); break;
+      case 'gust': audio.sfx('whoosh', undefined, .45); audio.sfx('scrape', undefined, .5); xr.pulse('both', .25, 900); break;
+      case 'slamWarn': audio.sfx('warn'); audio.sfx('scrape', undefined, .6); hud.toast('IMPACT COMING · JUMP', 'danger'); xr.pulse('both', .35, 500); break;
+      case 'slam': audio.sfx('explosion'); audio.sfx('boss', undefined, .7); xr.pulse('both', 1, 420); input.rumble(1, .8, 420); engine.addShake(1); for (const p of this.sim.platforms) { vfx.ring(p.x, p.y + .15, p.z, 0xff8a3a, 1, p.r * 1.7, .55); vfx.sparks(p.x, p.y - 2, p.z, 0xffa04a, 14, 10, .7, { x: 0, y: 1, z: 0 }); } break;
+      case 'slamHit': if (mine) hud.toast('THROWN BY THE IMPACT', 'danger'); vfx.sparks(e.x, e.y + .2, e.z, 0xff8a3a, 18, 7, .4, { x: 0, y: 1, z: 0 }); break;
+      case 'quake': audio.sfx('scrape', undefined, .5); audio.sfx('platformDown'); hud.toast('THE STREET IS GIVING WAY', 'danger'); xr.pulse('both', .8, 1300); input.rumble(.8, .5, 1300); break;
+      case 'plunge': audio.sfx('explosion'); audio.sfx('whoosh', undefined, .5); this.fallCam = .001; if (engine.reducedMotion) engine.fadeTo(1, 5); vfx.shatter(e.x, .3, e.z, 0x7fc8ff, 90, 5); break;
+      case 'plungeSky': this.fallCam = 0; if (!engine.reducedMotion) engine.fadeTo(0, 4); audio.sfx('whoosh', undefined, .7); hud.toast(this.sim.district!.name.toUpperCase(), 'good'); break;
+      case 'plungeLand': this.fallCam = 0; engine.fadeTo(0, 3); audio.sfx('explosion'); audio.sfx('land'); vfx.ring(e.x, .1, e.z, ION, 1, 16, .8); vfx.ring(e.x, .1, e.z, 0xffffff, .6, 8, .45); vfx.sparks(e.x, .2, e.z, ION, 50, 14, .6, { x: 0, y: 1, z: 0 }); xr.pulse('both', 1, 320); input.rumble(1, 1, 320); engine.addShake(1); break;
       case 'gantryHorn': audio.sfx('warn'); audio.sfx('boss', undefined, 1.6); hud.toast('LOW GANTRY · JUMP', 'danger'); xr.pulse('both', .5, 300); break;
       case 'gantryHit': vfx.sparks(e.x, e.y, e.z, 0xffa02c, 40, 12, .5, { x: -1.4, y: .5, z: 0 }); audio.sfx('clash', e); break;
       case 'targeted':
@@ -880,7 +893,7 @@ export class DiscSession extends BaseSession {
 
   // ------------------------------------------------------------ presentation
   protected view(dt: number, alpha: number, a: Actions) {
-    this.drawSiege?.update(this.sim.drones, this.sim.time, dt); this.venue?.update(dt, this.sim.gantryX, this.sim.gantryIn > 0, this.ctx.engine.reducedMotion); this.arms.update(this.sim.time, dt); this.ctx.engine.calm = this.sim.ordnance.focusT > 0 ? 1 : 0;
+    this.drawSiege?.update(this.sim.drones, this.sim.time, dt); this.venue?.update(dt, this.sim, this.ctx.engine.reducedMotion); this.arms.update(this.sim.time, dt); this.ctx.engine.calm = this.sim.ordnance.focusT > 0 ? 1 : 0;
     this.animateObjectives(dt, a); this.beams?.update(this.sim.discs, this.sim.time);
     const { engine, hud, audio, vfx, xr } = this.ctx, sim = this.sim, P = sim.player, t = engine.elapsed, cam = engine.camera;
     if (!this.xr && a.camera && this.phase === 'play') this.ctx.settings.discCamera = this.ctx.settings.discCamera === 'first' ? 'chase' : 'first';
@@ -1146,6 +1159,11 @@ export class DiscSession extends BaseSession {
       this.weapons.update(dt, t, cam, first, this.tool, sim.heldDiscs(P) > 0 ? clamp((this.drawT - .4) / .25, 0, 1) : 0, clamp(this.waveT / WAVE_HOLD, 0, 1), null);
       const tf = P.falling ? 78 : first ? (P.winding && !engine.reducedMotion ? 59 : 64) : P.winding ? 50 : 56; if (Math.abs(cam.fov - tf) > 0.1) { cam.fov = damp(cam.fov, tf, 8, dt); cam.updateProjectionMatrix(); }
     }
+    if (this.quake) { // the road cracks open round the player's feet before it goes
+      if (this.street) this.street.group.visible = P.y > -1.2; // foundations would cut through the shaft
+      const pl = sim.plunge, on = pl?.phase === 'shake' || pl?.phase === 'down'; this.quake.visible = !!on;
+      if (on) { const k = pl!.phase === 'shake' ? clamp(pl!.t / PLUNGE.shake, 0, 1) : 1, m = this.quake.material; if (pl!.phase === 'shake') { this.quake.position.set(P.x, .09, P.z); if (!this.xr && !engine.reducedMotion) { cam.position.x += Math.sin(t * 71) * .05 * k; cam.position.y += Math.sin(t * 83) * .045 * k; } if (Math.random() < .5) vfx.motes(P.x, .1, P.z, 0xff8a3a, 6, .9, 5); } m.opacity = pl!.phase === 'shake' ? k * (.75 + .25 * Math.sin(t * 40)) : Math.max(0, 1 - pl!.t * 4); this.quake.scale.setScalar(.35 + .65 * k); }
+    }
     this.shaft?.update(P.falling ? P.fallT : 0, P.x, lerp(P.py, P.y, alpha), P.z, t); if (P.falling && !engine.reducedMotion && fallFade(P.fallT) > 0) engine.fadeTo(1, 4);
     if (this.phase === 'outro' && sim.state === 'lost') { this.outroDur = 3.6; engine.derez = Math.max(0.22 * Math.exp(-this.t * 5) , smooth(clamp((this.t - 1.7) / 1.5, 0, 1)) * 0.97); engine.derezTarget = engine.derez; }
     cam.getWorldPosition(this.v); cam.getWorldDirection(this.v2); audio.listener(this.v.x, this.v.y, this.v.z, this.v2.x, this.v2.y, this.v2.z);
@@ -1160,6 +1178,10 @@ export class DiscSession extends BaseSession {
     if (failing) hud.coach('THIS PLATFORM IS ABOUT TO DROP — ' + ctl(dev, 'MOVE TOWARD ANOTHER AND PRESS SPACE', 'PUSH TOWARD ANOTHER AND PRESS A', 'LOOK AT ANOTHER AND PRESS ' + xr.labels.jump));
     // the staff explains itself while it is new in the hand, one idea at a time
     else if (this.phase === 'play' && this.tool === 'staff' && sim.time - this.staffTaught < 14) hud.coach(sim.time - this.staffTaught < 5 ? 'LIGHT STAFF:  ' + ctl(dev, 'LEFT CLICK strikes anyone in reach and bats discs back', 'RT strikes anyone in reach and bats discs back', 'SWING YOUR HAND to strike and to bat discs back') : sim.time - this.staffTaught < 10 ? `LIGHT BLADE (${WAVE_COST} CHARGES):  ` + ctl(dev, 'HOLD left click until it flares, then let go', 'HOLD RT until it flares, then let go', 'HOLD THE TRIGGER until it flares, then SWING') : 'SWAP WITH YOUR DISCS:  ' + ctl(dev, 'Q', 'Y', 'TAP ' + xr.labels.menu));
+    else if (this.phase === 'play' && sim.plunge?.phase === 'shake') hud.coach('THE STREET IS GIVING WAY · HOLD ON');
+    else if (this.phase === 'play' && sim.plunge?.active) hud.coach(null);
+    else if (this.phase === 'play' && sim.turbulence?.due && this.tier.modifiers.includes('topple')) hud.coach('IMPACT · ' + ctl(dev, 'SPACE', 'A', xr.labels.jump) + ' TO JUMP · ' + sim.turbulence.due.toFixed(1) + 's');
+    else if (this.phase === 'play' && sim.turbulence?.windDir) hud.coach(`CROSSWIND ${sim.turbulence.windDir > 0 ? '▶▶▶' : '◀◀◀'} LEAN INTO IT · SHIELD HOLDS YOU · AIM UPWIND`);
     else if (this.phase === 'play' && sim.gantryIn > 0) hud.coach('LOW GANTRY · ' + ctl(dev, 'SPACE', 'A', xr.labels.jump) + ' TO JUMP · ' + sim.gantryIn.toFixed(1) + 's');
     else if (this.phase==='play' && atEdge) hud.coach('OPEN EDGE · MOVE BACK TOWARD THE CENTRE');
     else if (this.phase==='play' && sim.strikeZone)

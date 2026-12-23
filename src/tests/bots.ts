@@ -51,6 +51,8 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
     }
     if (sim.sweepZ!==null && P.z-sim.sweepZ<3 && P.z>sim.sweepZ && sim.sweepAge>=4.5) it.jump=true;
     if (sim.gantryIn > 0 && sim.gantryIn < .2) it.jump = true;
+    if (sim.turbulence?.due && sim.cfg.modifiers.includes('topple') && sim.turbulence.due < .2) it.jump = true;
+    if (sim.turbulence?.wind) it.mx = Math.max(-1, Math.min(1, it.mx - sim.turbulence.wind * .25)); // lean into the wind
     if (p && p.surgeArmed && p.surge < 0.25) it.jump = true;
     if (p && p.state === 'warn') { it.jump = true; it.mx = sd; }
     // outer regions: walk out of a shell's ring and off burning deck, jump tethers and the pendulum, spend Focus

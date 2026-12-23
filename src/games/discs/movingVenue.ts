@@ -4,14 +4,15 @@ import { hardlight, type Theme } from '../../engine/env';
 import { mergeStatic } from '../../engine/merge';
 import { clad, kitFinish, placeKit, streetTexture } from './streetKit';
 import type { ArenaDef } from './arena';
+import type { DiscSim } from './sim';
 
 /** An arena that travels. The decks stay put in world space and the world runs past, so nothing here moves the player. */
-export interface MovingVenue { group: THREE.Group; timed: THREE.ShaderMaterial[]; update(dt: number, gantryX: number | null, warn: boolean, calm: boolean): void }
+export interface MovingVenue { group: THREE.Group; timed: THREE.ShaderMaterial[]; update(dt: number, sim: DiscSim, calm: boolean): void }
 
-const scroller = (name: 'panels' | 'facade', color: number, gain: number) => {
+export const scroller = (name: 'panels' | 'facade', color: number, gain: number) => {
   const map = streetTexture(name).clone(); map.userData = {}; map.needsUpdate = true; return { map, mat: new THREE.MeshBasicMaterial({ map, color: new THREE.Color(color).multiplyScalar(gain) }) };
 };
-const tubeWall = (A: ArenaDef, color: number) => {
+export const tubeWall = (A: ArenaDef, color: number) => {
   const wall = hardlight(color, 0.035, 0.4, 0.002), g = new THREE.Group(), span = 2 * A.radius * Math.tan(Math.PI / A.sides), h = A.ceiling - A.floor;
   for (let i = 0; i < A.sides; i++) { const a = ((i + 0.5) / A.sides) * Math.PI * 2, m = new THREE.Mesh(new THREE.PlaneGeometry(span, h), wall); m.position.set(Math.cos(a) * A.radius, A.floor + h / 2, Math.sin(a) * A.radius); m.lookAt(0, m.position.y, 0); g.add(m); }
   return { wall, g: mergeStatic(g) };
@@ -52,11 +53,12 @@ export function expressVenue(A: ArenaDef, th: Theme, assets: Assets, lite: boole
   // the low gantry: a hot bar that sweeps every deck at shin height
   const bar = new THREE.Group(); for (const p of [0, 1, 2, 3.4, 6]) box(bar, F.Hot, 0, p + .55, -5, .16, .22, 52); for (const z of [21, -31]) box(bar, F.Body, 0, 2, z, 1.4, 8, 1); mergeStatic(bar); bar.visible = false; group.add(bar);
   let run = 0;
-  return { group, timed: [wall], update(dt, gantryX, warn, calm) {
+  return { group, timed: [wall], update(dt, sim, calm) {
+    const gantryX = sim.gantryX;
     const v = calm ? 9 : 34; run += v * dt; bed.map.offset.x = -(run / 14) % 1; side.map.offset.x = -(run / 22) % 1;
     arches.forEach((a, i) => { a.position.x = (((i * GAP + run) % (N * GAP)) + N * GAP) % (N * GAP) - N * GAP / 2; });
     trams.forEach((t) => { t.position.x += (v + 40) * dt; if (t.position.x > 170) t.position.x -= 340; });
-    bar.visible = gantryX !== null; if (gantryX !== null) bar.position.x = gantryX; F.Hot.userData.warn = warn;
+    bar.visible = gantryX !== null; if (gantryX !== null) bar.position.x = gantryX;
   } };
 }
 
@@ -84,7 +86,7 @@ export function descentVenue(A: ArenaDef, th: Theme, assets: Assets): MovingVenu
   mergeStatic(lift); group.add(lift);
   const glow = new THREE.Mesh(new THREE.CircleGeometry(R + 1, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent).multiplyScalar(.8), fog: false })); glow.rotation.x = -Math.PI / 2; glow.position.y = -H / 2 + 1; group.add(glow);
   let run = 0;
-  return { group, timed: [wall], update(dt, _x, _w, calm) {
+  return { group, timed: [wall], update(dt, _sim, calm) {
     run += (calm ? 5 : 21) * dt; skin.map.offset.y = -(run / 12) % 1; floors.forEach((f, i) => { f.position.y = ((i * GAP + run) % (N * GAP)) - N * GAP / 2; });
   } };
 }

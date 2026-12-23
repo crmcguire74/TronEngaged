@@ -42,6 +42,7 @@ export interface District {
   fork: number;
 }
 export interface ArenaDef {
+  /** District the player reaches by falling: the road before it collapses. */ sinkhole?: number;
   /** Light staff racks along a street. */ racks?: { x: number; z: number }[];
   districts?: District[];
   sides: number; radius: number; ceiling: number; floor: number;
@@ -212,7 +213,7 @@ function roamArena(spec: ArenaSpec, rng: Rng): ArenaDef {
     barriers.push({ x: (i % 2 ? 1 : -1) * (5 + Math.floor(i / count) * 2), y: 1.5, z: d.z - 1,
       hx: .8, hy: .8, hz: .8, yaw: 0, hp: 1, volatile: true, spin: .7 });
   }
-  return { sides: 8, radius: radius + 2, ceiling: 48, floor: 0, platforms, barriers, districts, racks };
+  return { sides: 8, radius: radius + 2, ceiling: 48, floor: 0, platforms, barriers, districts, racks, sinkhole: count > 1 ? 1 + first % (count - 1) : undefined };
 }
 function gapOk(a: PlatformDef, b: PlatformDef, ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z) {
   return Math.hypot(ax - bx, az - bz) - a.r - b.r <= HOP_GAP && Math.abs(ay - by) <= HOP_RISE;
