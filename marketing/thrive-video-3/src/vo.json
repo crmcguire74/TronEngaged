@@ -1,0 +1,15 @@
+{
+  "about": "Seconds in public/audio/vo.mp3 (from, to) and where each phrase starts in the film. Read by src/clock.js and scripts/audio.py.",
+  "lines": [
+    {"id": "asks", "from": 0.0, "to": 2.36, "at": 0.55},
+    {"id": "half", "from": 2.36, "to": 3.6, "at": 3.0},
+    {"id": "whole", "from": 3.78, "to": 4.95, "at": 4.42},
+    {"id": "place", "from": 5.12, "to": 8.45, "at": 6.35},
+    {"id": "missing", "from": 8.52, "to": 11.08, "at": 11.15},
+    {"id": "source", "from": 11.18, "to": 13.58, "at": 15.75},
+    {"id": "keeps", "from": 13.64, "to": 16.85, "at": 19.7},
+    {"id": "organized", "from": 16.95, "to": 17.88, "at": 25.15},
+    {"id": "informed", "from": 17.92, "to": 18.82, "at": 26.1},
+    {"id": "ready", "from": 18.9, "to": 19.6, "at": 27.05}
+  ]
+}
