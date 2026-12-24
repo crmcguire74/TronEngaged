@@ -23,7 +23,7 @@ const solidify = (mat, U) => { mat.onBeforeCompile = (s) => { Object.assign(s.un
 export const buildDawn = async (gl, url) => {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0518); scene.fog = new THREE.FogExp2(0x1a0c2c, .02);
   scene.environment = makeEnv(gl, [{p: [0, 8, 3], s: [10, 2.4], c: 0xfff0dc, i: 5}, {p: [-8, 3, 4], s: [2, 8], c: 0xffd9a8, i: 8}, {p: [8, 3, 3], s: [3, 8], c: 0x9a62ff, i: 5}, {p: [1, 4, 9], s: [7, .8], c: 0xffffff, i: 5}, {p: [0, 1, -9], s: [16, 2], c: 0xff9a50, i: 5}], 0x0c0618);
-  const floor = makeFloor({color: 0x0a0514, rough: .014, strength: 1, material: {envMapIntensity: .1, roughness: .45}}); scene.add(floor.mesh);
+  const floor = makeFloor({color: 0x0a0514, rough: .014, strength: 1, material: {envMapIntensity: .1, roughness: .45, specularIntensity: 0}}); scene.add(floor.mesh);
 
   const svg = new SVGLoader().parse(await (await fetch(url('mark.svg'))).text()), U = {uCut: {value: -9}, normalMatrixF: {value: new THREE.Matrix3()}};
   const picks = svg.paths.filter((p) => p.userData.node.closest('mask,clipPath,defs') === null), shapes = picks.map((p) => SVGLoader.createShapes(p)), box = new THREE.Box2(); shapes.flat().forEach((s) => s.getPoints(20).forEach((q) => box.expandByPoint(q)));
