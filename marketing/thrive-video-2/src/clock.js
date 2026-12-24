@@ -16,7 +16,7 @@ export const CUE = Object.freeze({
 
 // 🎬 Shot boundaries
 export const SHOT = Object.freeze({
-  macro: 0, ring: 1.75, papers: 5.42, stacks: 9.36, trace: 16.3, scale: 20.62, dawn: 24.45, end: 30,
+  macro: 0, ring: 52 / 30, papers: 5.42, stacks: 9.36, trace: 16.3, scale: 20.62, dawn: 24.45, end: 30,
 });
 
 // 📐 Easing

@@ -38,13 +38,13 @@ const PAGES = {
     say(x, 'Bank Statement', 80, 150, 74, {f: 'Cormorant', w: 600}); say(x, 'Account ending 2210', 80, 205, 28, {c: SOFT}); say(x, 'Jan 1 to Dec 31', 944, 205, 28, {c: SOFT, a: 'right'});
     x.fillStyle = PURPLE; x.fillRect(80, 236, 864, 8);
     ['Date', 'Description', 'Amount'].forEach((s, i) => say(x, s, [80, 250, 944][i], 302, 24, {w: 600, c: SOFT, a: i === 2 ? 'right' : 'left'}));
-    const d = ['Payroll deposit', 'Transfer out', 'Mortgage payment', 'Client payment', 'Cash App transfer', 'Insurance', 'Card payment', 'Transfer to 4471', 'Utilities', 'Deposit'];
-    for (let i = 0; i < 25; i++) { const y = 350 + i * 37, amt = 120 + rand(i, 11) * 8200, neg = rand(i, 12) > .45; if (i % 2) { x.fillStyle = 'rgba(124,58,237,.055)'; x.fillRect(66, y - 27, 892, 37); } say(x, `${String(1 + (i >> 1)).padStart(2, '0')}/${String(1 + Math.floor(rand(i, 13) * 28)).padStart(2, '0')}`, 80, y, 23, {c: SOFT}); say(x, d[Math.floor(rand(i, 14) * d.length)], 250, y, 23); say(x, `${neg ? '−' : ''}$${money(amt)}`, 944, y, 23, {w: 500, a: 'right'}); }
+    const d = ['Payroll deposit', 'Transfer out', 'Mortgage payment', 'Client payment', 'Cash App transfer', 'Insurance', 'Card payment', 'Transfer to 7304', 'Utilities', 'Deposit'];
+    for (let i = 0; i < 25; i++) { const y = 350 + i * 37, amt = 120 + rand(i, 11) * 8200, neg = ![0, 3, 9].includes(Math.floor(rand(i, 14) * 10)); if (i % 2) { x.fillStyle = 'rgba(124,58,237,.055)'; x.fillRect(66, y - 27, 892, 37); } say(x, `${String(1 + (i >> 1)).padStart(2, '0')}/${String(1 + Math.floor(rand(i, 13) * 28)).padStart(2, '0')}`, 80, y, 23, {c: SOFT}); say(x, d[Math.floor(rand(i, 14) * d.length)], 250, y, 23); say(x, `${neg ? '−' : ''}$${money(amt)}`, 944, y, 23, {w: 500, a: 'right'}); }
   },
   tax: (x) => {
     x.fillStyle = INK; x.fillRect(80, 90, 864, 5); say(x, 'Income Tax Return', 80, 178, 74, {f: 'Cormorant', w: 600}); say(x, 'Filing summary, joint', 80, 226, 28, {c: SOFT}); rule(x, 252, INK, 3);
     const r = ['Wages and salary', 'Taxable interest', 'Business income', 'Capital gains', 'Rental income', 'Other income', 'Total income', 'Adjustments', 'Adjusted gross income', 'Deductions', 'Taxable income', 'Tax', 'Credits', 'Payments', 'Refund'];
-    r.forEach((s, i) => { const y = 318 + i * 62; say(x, String(i + 1), 80, y, 24, {w: 600}); say(x, s, 140, y, 27, {w: s.includes('otal') || s.includes('gross') ? 600 : 400}); x.strokeStyle = '#8d82a8'; x.lineWidth = 2; x.strokeRect(700, y - 34, 244, 46); say(x, money(Math.round(900 + rand(i, 21) * 99000)), 930, y, 26, {w: 500, a: 'right'}); for (let k = 520 + (i % 3) * 20; k < 690; k += 14) { x.fillStyle = '#b9b0cd'; x.fillRect(k, y - 4, 3, 3); } });
+    r.forEach((s, i) => { const y = 318 + i * 62; say(x, String(i + 1), 80, y, 24, {w: 600}); say(x, s, 140, y, 27, {w: s.includes('otal') || s.includes('gross') ? 600 : 400}); x.strokeStyle = '#8d82a8'; x.lineWidth = 2; x.strokeRect(700, y - 34, 244, 46); say(x, money([71400, 380, 24600, 0, 3620, 0, 100000, 4200, 95800, 27700, 68100, 7750, 2000, 6400, 650][i]), 930, y, 26, {w: 500, a: 'right'}); for (let k = 520 + (i % 3) * 20; k < 690; k += 14) { x.fillStyle = '#b9b0cd'; x.fillRect(k, y - 4, 3, 3); } });
   },
   affidavit: (x) => {
     say(x, 'Financial Affidavit', 512, 170, 80, {f: 'Cormorant', w: 600, a: 'center'}); say(x, 'Sworn statement of income, expenses, assets and debts', 512, 222, 27, {c: SOFT, a: 'center'}); rule(x, 256, INK, 2); rule(x, 262, INK, 2);
@@ -59,6 +59,8 @@ const PAGES = {
   cash: (x) => { x.fillStyle = PURPLE; x.fillRect(0, 0, 1024, 196); say(x, 'Payment App History', 80, 130, 70, {f: 'Cormorant', w: 600, c: '#fff'}); for (let i = 0; i < 15; i++) { const y = 280 + i * 66; x.fillStyle = `rgba(124,58,237,${.2 + .4 * rand(i, 61)})`; x.beginPath(); x.arc(108, y - 9, 22, 0, 7); x.fill(); say(x, ['Received', 'Sent', 'Cash out', 'Received'][i % 4], 156, y, 28, {w: 500}); say(x, `${i % 4 === 0 || i % 4 === 3 ? '+' : '−'}$${money(40 + rand(i, 62) * 2400)}`, 944, y, 28, {w: 600, a: 'right'}); rule(x, y + 24, '#e2dbee', 2); } },
 };
 export const PAGE_KEYS = Object.freeze(['bank', 'tax', 'affidavit', 'ledger', 'letter', 'cash']);
+// Rows the scanner stops on, as [page, pixel row]: transfers to 7304, business income, total income, sworn income
+export const FLAGS = Object.freeze([...Array.from({length: 25}, (_, i) => i).filter((i) => Math.floor(rand(i, 14) * 10) === 7).map((i) => [0, 341.5 + i * 37]), [1, 431], [1, 679], [2, 329]]);
 export const pageAtlas = () => canvasTex(3072, 2656, (x) => PAGE_KEYS.forEach((k, i) => { x.save(); x.translate((i % 3) * 1024, Math.floor(i / 3) * 1328); x.beginPath(); x.rect(0, 0, 1024, 1328); x.clip(); paperBase(x, 1024, 1328); PAGES[k](x); x.restore(); }), {aniso: 8});
 
 export const requestPage = (reveal) => (x, w, h) => {
