@@ -21,7 +21,7 @@ const Pos = ({x, y, children, w, anchor = 'left'}) => <div style={{position: 'ab
 const Tag = ({at: [x, y], label, value, t, a, b, size = 62, color = LIGHT, up = 128}) => (
   <Pos x={x} y={y - up} anchor="center"><Fade t={t} a={a} b={b}><div style={{font: `500 27px/1.2 ${SANS}`, color: DIM, whiteSpace: 'nowrap'}}>{label}</div><div style={{font: `600 ${size}px/1.05 ${SANS}`, color, letterSpacing: '-.02em', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap'}}>{value}</div></Fade></Pos>);
 
-const Ring = ({t}) => <Pos x={120} y={420}><Lines t={t} a={1.8} b={CUE.half + .75} size={68} lines={['In a divorce,', 'everyone talks', 'about half.']} /></Pos>;
+const Ring = ({t}) => <Pos x={120} y={420}><Lines t={t} a={1.8} b={CUE.half + .5} size={68} lines={['In a divorce,', 'everyone talks', 'about half.']} /></Pos>;
 const Papers = ({t}) => <Pos x={120} y={410}><Lines t={t} a={CUE.thrive + .12} b={8.62} size={96} lines={['Thrive reads', 'the paperwork.']} /><Fade t={t} a={CUE.thrive + .55} b={8.62} style={{font: `400 34px/1.45 ${SANS}`, color: LIGHT, marginTop: 26}}>Statements, tax returns and<br />affidavits, analyzed together.</Fade></Pos>;
 const Stacks = ({t, P, anchors}) => {
   const r = P(anchors.reported), d = P(anchors.deposits), b = SHOT.trace, n1 = 100000 * outCubic(prog(t, CUE.reported, CUE.hundred + .5));

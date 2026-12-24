@@ -79,7 +79,7 @@ export const buildRing = async (gl, url) => {
   const key = new THREE.SpotLight(0xffe6c4, 160, 0, .5, .8, 2); key.position.set(-3.2, 6, 4.2); key.target.position.set(0, .4, 0); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.camera.near = 2; key.shadow.camera.far = 14; key.shadow.bias = -.0006; key.shadow.normalBias = .01;
   const rim = new THREE.PointLight(0x7a3dff, 26, 0, 2); rim.position.set(2.4, 2.6, -3.4); const flash = new THREE.PointLight(0xffc98a, 0, 0, 2); flash.position.set(0, .8, .5); scene.add(key, key.target, rim, flash);
 
-  const air = makeAir({glow: [0, 1.6, -9], size: [17, 9], color: 0x6b2a8f, k: .30, motes: 260, box: [9, 4.5, 9], at: [0, 2, -1]}); scene.add(air.group);
+  const air = makeAir({glow: [0, 1.6, -9], size: [17, 9], color: 0x6b2a8f, k: .30, motes: 260, box: [10, 4.5, 7], at: [0, 2, -2.6]}); scene.add(air.group);
 
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const update = (t) => {
@@ -97,7 +97,7 @@ export const buildRing = async (gl, url) => {
       M.compose(new THREE.Vector3(...p), q.setFromEuler(e.set(i + s * 5, i * 2 + s * 7, i)), new THREE.Vector3(sc, sc * .5, sc)); dust.setMatrixAt(i, M);
     }
     dust.instanceMatrix.needsUpdate = true; dust.material.emissiveIntensity = 5 * hot + .25;
-    title.forEach((m) => { const {i, x} = m.userData, t0 = i < 4 ? CUE.ask + i * .045 : CUE.ask + .3 + (i - 4) * .05, u = prog(t, t0 - .1, t0 + .75), k = outCubic(u);
+    title.forEach((m) => { const {i, x} = m.userData, t0 = i < 4 ? CUE.ask - .28 + i * .035 : CUE.ask + .0 + (i - 4) * .035, u = prog(t, t0 - .1, t0 + .55), k = outCubic(u);
       m.visible = u > 0; m.position.set(x, mix(-.5, .5, back(u, .7)), -.42 - .5 * (1 - k)); m.rotation.x = -.9 * (1 - k); m.material.emissiveIntensity = 0.14 * smooth(u) + .5 * Math.sin(Math.PI * u) * (1 - u); });
     scene.environmentRotation.set(0, macro ? mix(-1.15, .35, smooth(prog(t, -.1, SHOT.ring + .25))) : mix(-.55, .75, prog(t, SHOT.ring, 5.4)), macro ? .25 : 0);
     key.intensity = macro ? 90 : 150; air.update(t); air.group.visible = !macro;
@@ -105,7 +105,7 @@ export const buildRing = async (gl, url) => {
   const at = (t) => {
     update(t);
     if (t < SHOT.ring) { const u = prog(t, 0, SHOT.ring); return {pos: [mix(.62, .30, u), mix(1.02, .92, u), mix(1.75, 1.62, u)], look: [mix(.10, -.16, u), mix(.34, .30, u), -.35], fov: 24, focus: mix(1.95, 2.16, smooth(u)), aperture: .042, spp: 30, exposure: 1.05, bloom: .1, fade: seg(t, 0, .55), vig: .7}; }
-    const push = Math.max(0, t - 4.98), z = 1 - inPush(push);
+    const push = Math.max(0, t - 5.0), z = 1 - inPush(push);
     const [x, y, d, ly, f] = track([[SHOT.ring, 1.5, .62, 5.6, .98, 5.5], [CUT, .55, .72, 5.5, .95, 5.4], [CUT + 1.35, 0, .82, 6.4, .93, 6.75], [5.0, 0, .82, 6.15, .93, 6.5], [6, 0, .82, 6.0, .93, 6.3]], t);
     return {pos: [x, y, d - 5.6 * inPush(push)], look: [x * .1, ly, -10 * inPush(push)], fov: 31, focus: Math.max(.4, f - 5.6 * inPush(push)), aperture: t < CUT + 1 ? .055 : mix(.055, .03, prog(t, CUT + 1, CUT + 1.6)), spp: push > 0 ? 24 : 22, exposure: 1.05 * z ** .5, bloom: .11, streaks: .09, fade: 1};
   };
