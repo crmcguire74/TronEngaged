@@ -17,6 +17,7 @@ Preview one frame: `python3 film.py still 15.4 frame.png`
 
 - `film.py`: scenes, on-screen copy, camera and the voice clock that times everything
 - `audio.py`: the mix, timed from the same clock
+- `audio/music_a.mp3`: an alternate music take, not used in the film
 - `engine.py`: easing, text, glow and drawing helpers
 - `assets/`: the logo and fonts (Outfit, Cormorant Garamond, Montserrat, all SIL Open Font License)
 
