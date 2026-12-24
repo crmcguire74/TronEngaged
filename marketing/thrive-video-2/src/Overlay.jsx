@@ -27,9 +27,9 @@ const Stacks = ({t, P, anchors}) => {
   const r = P(anchors.reported), d = P(anchors.deposits), b = SHOT.trace, n1 = 100000 * outCubic(prog(t, CUE.reported, CUE.hundred + .5));
   const u = outExpo(prog(t, CUE.sixty - .02, CUE.sixty + .8));
   return <>
-    <Tag at={r} t={t} a={CUE.hundred + .22} b={b} label="Reported income" value={usd(n1)} />
+    <Tag at={r} t={t} a={CUE.hundred + .22} b={b} label="Reported income" value={usd(Math.round(n1 / 1000) * 1000)} />
     <Tag at={d} t={t} a={CUE.sixty + .3} b={b} label="Deposits found" value="$160,000" />
-    <Pos x={P(anchors.grow)[0]} y={P(anchors.grow)[1] - 46}><Fade t={t} a={CUE.deposits + .05} b={CUE.sixty + .2} dy={0}><div style={{font: `500 27px/1.2 ${SANS}`, color: DIM}}>Deposits found</div><div style={{font: `600 74px/1.05 ${SANS}`, color: t > CUE.sixtyK ? GOLDT : LIGHT, letterSpacing: '-.02em', fontVariantNumeric: 'tabular-nums'}}>{usd(Math.round(anchors.count / 1000) * 1000)}</div></Fade></Pos>
+    <Pos x={P(anchors.grow)[0]} y={P(anchors.grow)[1] - 46}><Fade t={t} a={CUE.deposits + .05} b={CUE.sixty - .02} dy={0}><div style={{font: `500 27px/1.2 ${SANS}`, color: DIM}}>Deposits found</div><div style={{font: `600 74px/1.05 ${SANS}`, color: t > CUE.sixtyK ? GOLDT : LIGHT, letterSpacing: '-.02em', fontVariantNumeric: 'tabular-nums'}}>{usd(Math.round(anchors.count / 1000) * 1000)}</div></Fade></Pos>
     <Pos x={1205} y={300}><div style={{opacity: u * out(t, b), font: `600 176px/1 ${SANS}`, letterSpacing: '-.045em', color: GOLDT, transform: `translateX(${(1 - u) * 60}px)`, filter: `blur(${(1 - u) * 14}px)`, marginLeft: -8, fontVariantNumeric: 'tabular-nums'}}>$60,000</div>
       <Fade t={t} a={CUE.sixty + .35} b={b} style={{font: `400 34px/1.4 ${SANS}`, color: LIGHT, marginTop: 10}}>deposited, but not reported.<br />Unresolved until explained.</Fade>
       <div style={{marginTop: 62}}><Lines t={t} a={CUE.sixty + .38} b={b} size={82} lines={['The numbers', 'don’t always match.']} /></div>
