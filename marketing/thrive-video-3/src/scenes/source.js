@@ -27,7 +27,7 @@ export const buildSource = async (gl, url) => {
   const docs = DOCS.map((d) => { const U = {uRow: {value: 1 - d.row / 1328}, uGo: {value: 0}}, g = new THREE.PlaneGeometry(PW, PH, 24, 32), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, bend(p.getX(i), p.getY(i))); g.computeVertexNormals();
     const m = new THREE.MeshPhysicalMaterial({map: pageTex(d.k), roughness: .72, side: THREE.DoubleSide, envMapIntensity: .14, color: 0xc6bfce});
     m.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRow, uGo; float hl;').replace('#include <map_fragment>', `#include <map_fragment>
-      vec2 hp = vMapUv; float hb = smoothstep(.0225, .0205, abs(hp.y - uRow)) * step(.045, hp.x) * step(hp.x, .045 + .91 * uGo); hl = hb; diffuseColor.rgb = mix(diffuseColor.rgb * mix(1., .62, uGo * (1. - hb)), diffuseColor.rgb * vec3(1., .74, .26) * 1.25, hb);`)
+      vec2 hp = vMapUv; float hb = smoothstep(.0225, .0205, abs(hp.y - uRow)) * step(.045, hp.x) * step(hp.x, .045 + .91 * uGo); hl = hb; diffuseColor.rgb = mix(diffuseColor.rgb * mix(1., .62, uGo * (1. - hb)), diffuseColor.rgb * vec3(1., .74, .26) * 1.25 * mix(.05, 1., smoothstep(.35, .92, sampledDiffuseColor.g)), hb);`)
       .replace('#include <opaque_fragment>', 'outgoingLight += hl * diffuseColor.rgb * .75;\n#include <opaque_fragment>'); };
     const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.rotation.order = 'YXZ'; o.position.set(d.x, d.y, d.z); o.rotation.set(-.05, d.ry, 0); scene.add(o); return {d, o, U}; });
 
@@ -51,7 +51,7 @@ export const buildSource = async (gl, url) => {
     lights.flush(); air.update(t); scene.environmentRotation.set(0, mix(-.5, .45, prog(t, SHOT.source, SHOT.balance)), 0);
   };
   const at = (t) => { update(t); const s = SHOT.source;
-    const [x, y, z, lx, ly, f] = track([[s - .1, -3.8, 1.75, 4.8, -2.3, 2.3, 4.7], [CUE.links - .1, -2.7, 1.9, 5.5, -1.7, 2.25, 5.4], [CUE.record - .15, .1, 2.0, 6.6, .3, 2.0, 6.2], [CUE.record + .55, 1.9, 2.05, 7.6, 2.1, 1.85, 7.7], [CUE.behind + 1.0, .42, 1.95, 11.9, .56, 1.32, 11.7], [SHOT.balance + .1, .27, 1.95, 11.6, .56, 1.32, 11.4]], t);
+    const [x, y, z, lx, ly, f] = track([[s - .1, -3.8, 1.75, 4.8, -2.3, 2.3, 4.7], [CUE.links - .1, -2.7, 1.9, 5.5, -1.7, 2.25, 5.4], [CUE.record - .15, .1, 2.0, 6.6, .3, 2.0, 6.2], [CUE.record + .55, 1.9, 2.05, 7.6, 2.1, 1.85, 7.7], [CUE.behind + .72, .42, 1.95, 11.9, .56, 1.32, 11.7], [SHOT.balance + .1, .27, 1.95, 11.6, .56, 1.32, 11.4]], t);
     return {pos: [x, y, z], look: [lx, ly, 0], fov: 32, focus: f, aperture: .05, lightAperture: .28, spp: 22, exposure: 1.04, bloom: .10, streaks: .08, vig: .5}; };
   return {scene, floor, lights, at, anchors: () => ({num: [NX - width / 2, NY - .28, .3], docs: DOCS.map((d) => [d.x, d.y + PH / 2 + .1, d.z])}), light: ([a, b]) => key.position.set(-3.4 + a, 8.6 + b * .5, 8 + b)};
 };

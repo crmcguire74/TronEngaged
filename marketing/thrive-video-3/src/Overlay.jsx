@@ -26,8 +26,8 @@ const Place = ({t, P, anchors}) => { const b = SHOT.missing; return <>
   {PIECES.map((p, i) => { const [x, y] = P(anchors[i]); return <Pos key={p.k} x={x} y={y - 96} anchor="center"><Fade t={t} a={landAt(p) - .12} b={b}><Figure label={p.label} value={p.value} color={p.debt ? '#CDB6FF' : LIGHT} size={42} /></Fade></Pos>; })}
   <Pos x={W / 2} y={770} anchor="center"><Lines t={t} a={CUE.one - .15} b={b} size={104} align="center" lines={['Everything in one place.']} /><Fade t={t} a={CUE.one + .45} b={b} style={{font: `400 34px/1.4 ${SANS}`, color: DIM, marginTop: 14}}>What you own, what you owe, and what’s left: $640,000.</Fade></Pos></>; };
 const Missing = ({t}) => { const b = SHOT.source, a = CUE.missing; return <Pos x={W / 2} y={726} anchor="center"><Lines t={t} a={a - .22} b={b} size={104} align="center" lines={['Know what’s still missing.']} /><Fade t={t} a={a + .3} b={b} style={{font: `400 34px/1.4 ${SANS}`, color: LIGHT, marginTop: 14}}>33 of 36 statements received. <span style={{color: GOLDT, fontWeight: 500}}>3 to follow up.</span></Fade></Pos>; };
-const Source = ({t, P, anchors}) => { const b = SHOT.balance, a = CUE.behind + .42, [x, y] = P(anchors.num); return <>
-  <Pos x={x + 4} y={y + 22}><Fade t={t} a={a + .15} b={b} style={{font: `500 28px/1.35 ${SANS}`, color: DIM}}>Deposited, but not reported.<br />Unresolved until explained.</Fade></Pos>
+const Source = ({t, P, anchors}) => { const b = SHOT.balance, a = CUE.behind + .34, [x, y] = P(anchors.num); return <>
+  <Pos x={Math.max(108, x + 4)} y={y + 22}><Fade t={t} a={a - .04} b={b} style={{font: `500 28px/1.35 ${SANS}`, color: DIM}}>Deposited, but not reported.<br />Unresolved until explained.</Fade></Pos>
   <Pos x={W / 2} y={810} anchor="center"><Lines t={t} a={a} b={b} size={104} align="center" lines={['See where each finding came from.']} /></Pos></>; };
 const Balance = ({t, P, anchors}) => { const b = SHOT.close - .12, n = moved(t), wide = GO + .15, A = P(anchors.a), B = P(anchors.b);
   const run = (from, to) => mix(from, to, clamp((t - LAND) / (LEVEL - LAND + .12)) * (n > 0)), k = t > LEVEL + .1;

@@ -35,7 +35,7 @@ export const buildClose = async (gl, url) => {
     mark.rotation.y = mix(-.75, .20, outCubic(prog(t, T0 + .3, 30))); mark.position.y = MY + .015 * Math.sin(t * 1.4); scene.environmentRotation.set(0, mix(-.7, .5, prog(t, T0, 30)), 0);
   };
   const at = (t) => { update(t); const u = outCubic(prog(t, T0, T0 + 2.6)), z = mix(8.6, 11.4, u) - .4 * prog(t, T0 + 2.2, 30), f = mix(z * .42, z - .25, outCubic(prog(t, T0, T0 + 1.15)));
-    return {pos: [0, mix(3.4, 2.7, u), z], look: [0, mix(4.1, 2.62, u), 0], fov: 32, focus: f, aperture: .05, lightAperture: mix(.40, .16, prog(t, T0 + .4, T0 + 1.6)), spp: 24, exposure: 1.05, bloom: .11, streaks: .09, vig: .45, white: .85 * (1 - outExpo(prog(t, HIT.logo - .03, HIT.logo + .42)))}; };
+    return {pos: [0, mix(3.4, 2.7, u), z], look: [0, mix(4.1, 2.62, u), 0], fov: 32, focus: f, aperture: .05, lightAperture: mix(.40, .16, prog(t, T0 + .4, T0 + 1.6)), spp: 24, exposure: 1.05, bloom: .11, streaks: .09, vig: .45}; };
   const nm = new THREE.Matrix4(); mark.traverse((m) => { if (m.isMesh) m.onBeforeRender = (_, __, cam) => U.normalMatrixF.value.getNormalMatrix(nm.multiplyMatrices(cam.matrixWorldInverse, m.matrixWorld)); });
   return {scene, lights, at, light: ([a, b]) => key.position.set(-5 + a * .8, 8 + b * .5, 7 + b * .6)};
 };
