@@ -4,6 +4,8 @@ import { buildArena, validateArena, type ArenaDef } from '../games/discs/arena';
 import type { DiscSimConfig } from '../games/discs/sim';
 import type { CombatConfig, RivalDef } from '../games/cycles/combat';
 import type { RaceConfig, RaceFormat } from '../games/cycles/race';
+import { CLOSED_LAYOUTS, SPRINT_LAYOUTS, type Layout } from '../games/cycles/layouts';
+import { FLOOR_PLANS, type FloorPlan } from '../games/cycles/floors';
 import { buildTrack } from '../games/cycles/track';
 import { DIFFICULTIES, type DifficultyId, type TierDefinition, type EnemySpawn } from './types';
 
@@ -44,6 +46,9 @@ export function buildDiscArena(t: TierDefinition, seed: number, districtCount?: 
         hx:length, hy:height/2, hz:.07, yaw:Math.PI/2, hp:0,
       });
     }
+    if (has(t,'orbit')) { arena.sides = 8; arena.floor = -44; }
+    // the foundry's decks ride hydraulic columns, so they heave a little out of step with each other
+    if (has(t,'foundry')) { arena.sides = 8; arena.floor = -20; if (relax < 1) arena.platforms = arena.platforms.map((p, i) => p.move || p.ring ? p : { ...p, move: { ax: 0, ay: .5, az: 0, period: 7.5, phase: i * .27 } }); }
     if (has(t,'descent') || has(t,'topple')) { arena.sides = 8; arena.floor = -60; }
     if (has(t,'storm')) arena.floor = -26;
     if (has(t,'meridian')) {
@@ -97,16 +102,30 @@ export function raceRivalModels(t: TierDefinition, playerModel: string): string[
   for (let i = 0; i < (e?.count ?? 0); i++) out.push(others[i % others.length]);
   return out;
 }
+/** 🧱 The arena's floor plan. The first tiers and the raised-deck tiers stay open; after that no two combat events in a row share one. */
+export function floorFor(t: TierDefinition): FloorPlan {
+  if (t.params.floor) return t.params.floor as FloorPlan; if ((t.id < 9 && !t.endless) || ['two-level', 'decks'].some((m) => has(t, m)) || num(t, 'half', 70) < 56) return 'open';
+  return FLOOR_PLANS[((t.endless ? t.id : t.id >> 1)) % FLOOR_PLANS.length];
+}
 export function buildCombatConfig(t: TierDefinition, diff: DifficultyId, seedSalt = 0): CombatConfig {
   const D = DIFFICULTIES[diff]; const rivals: RivalDef[] = [];
   const models = combatRivalModels(t);
   for (const e of t.enemies) for (let i = 0; i < e.count; i++) rivals.push({ profile: e.type as RivalDef['profile'], skill: e.difficulty, model: models[rivals.length] });
   if (diff !== 'apprentice' && t.id>=7 && rivals.length>1) rivals[0].profile='vesper';
-  return { survivalSeconds: has(t, 'survival') ? num(t, 'seconds', 30) : undefined, half: num(t, 'half', 70), seed: hashSeed('combat', t.id, t.name, seedSalt), speed: num(t, 'speed', 24) * (diff === 'apprentice' ? 0.9 : 1), rivals, modifiers: t.modifiers, pillars: num(t, 'pillars'), pressure: rank(t), aiSkill: D.aiSkill + (diff === 'apprentice' ? 0 : rank(t) * .11), hazardMul: D.hazards, resources: D.resources };
+  return { survivalSeconds: has(t, 'survival') ? num(t, 'seconds', 30) : undefined, half: num(t, 'half', 70), seed: hashSeed('combat', t.id, t.name, seedSalt), speed: num(t, 'speed', 24) * (diff === 'apprentice' ? 0.9 : 1), rivals, modifiers: t.modifiers, pillars: num(t, 'pillars'), floor: floorFor(t), pressure: rank(t), aiSkill: D.aiSkill + (diff === 'apprentice' ? 0 : rank(t) * .11), hazardMul: D.hazards, resources: D.resources };
 }
 
 /** Breaks in the road arrive at tier 8 and grow more frequent. Street circuits turn too often to carry one. */
 export const autoJumps = (t: TierDefinition) => (t.endless ? 2 : t.id < 8 || num(t, 'town') ? 0 : t.id < 20 ? 1 : t.id < 56 ? 2 : 3);
+
+/**
+ * 🗺️ The course plan for an event. The first races stay on simple loops; from tier 6 on, consecutive events never share a
+ * plan, and the stages of a championship each get their own.
+ */
+export function layoutFor(t: TierDefinition, stage = 0): Layout {
+  if (t.params.layout) return t.params.layout as Layout; if (num(t, 'town') || (t.id < 6 && !t.endless)) return 'loop';
+  const set = t.params.format === 'sprint' ? SPRINT_LAYOUTS : CLOSED_LAYOUTS; return set[((t.endless ? num(t, 'seed', t.id) : t.id >> 1) + stage * 2) % set.length];
+}
 
 export function buildRaceConfig(t: TierDefinition, diff: DifficultyId, playerModel: string, stage = 0, seedSalt = 0): RaceConfig {
   const D = DIFFICULTIES[diff], format = String(t.params.format ?? 'circuit') as RaceFormat, sprint = format === 'sprint';
@@ -117,7 +136,7 @@ export function buildRaceConfig(t: TierDefinition, diff: DifficultyId, playerMod
     // terrain and built sections: rolling crests, banked corners, and tunnels / bridges / city canyons round the lap
     hills: num(t, 'hills'), hillCount: num(t, 'hillCount', 3) + (stage % 2), bank: num(t, 'bank'),
     jumps: num(t, 'jumps', autoJumps(t)), gapLength: num(t, 'gapLength', 19 + 10 * rank(t) + (has(t, 'spans') ? 7 : 0)),
-    tunnels: num(t, 'tunnels'), bridges: num(t, 'bridges'), canyons: num(t, 'canyons'), town: num(t, 'town') || undefined });
+    tunnels: num(t, 'tunnels'), bridges: num(t, 'bridges'), canyons: num(t, 'canyons'), town: num(t, 'town') || undefined, layout: layoutFor(t, stage) });
   const e = t.enemies[0]; const rivals = []; const models = raceRivalModels(t, playerModel);
   // the early tiers (to 14) had rivals that a player could lap after one light wall: their skill gets a floor that
   // fades out by tier 14, so the first races are still beatable but are races

@@ -9,7 +9,7 @@ import { Rng, approach, clamp, lerp, wrapAngle } from '../../engine/math';
 import type { SimEvent } from '../../engine/events';
 import type { RaceStats } from '../../progression/scoring';
 import { CrumbleSlab, ROUT, Rout, SLAB_WARN } from './breakup';
-import { gapAt, lateral, nearestIdx, surfaceY, trackPoint, wrapIdx, type Track } from './track';
+import { gapAt, inFeature, lateral, nearestIdx, surfaceY, trackPoint, wrapIdx, type Track } from './track';
 import { DISC_TELL } from './discAlarm';
 import { Hauler, HAULER_LENGTH, PhasePanel } from './obstacles';
 
@@ -42,6 +42,8 @@ export interface RaceIntent extends FootInput { steer: number; accel: number; br
 export interface RaceDisc { id: number; owner: number; target: number; p: number; d: number; v: number; life: number; x: number; y: number; z: number }
 export const DISC_COOLDOWN = 4, DISC_RANGE = 70;
 export interface RaceRival { skill: number; model: string }
+/** Crosswind timing in seconds, and its push in metres a second at full blow. */
+export const GUST = { calm: 6, warn: 1.7, blow: 2.8, push: 5.4 } as const;
 export interface RaceConfig {
   track: Track; seed: number; laps: number; format: RaceFormat; rivals: readonly RaceRival[]; modifiers: readonly string[];
   pressure?: number; aiSkill: number; hazardMul: number; resources: number; passPlace: number; playerModel: string; hazards: number; pads: number;
@@ -96,6 +98,8 @@ export class RaceSim {
   /** Present on tiers with the 'interceptor' modifier. */ jet: Interceptor | null = null;
   readonly gunship: boolean;
   time = 0; state: 'active' | 'won' | 'lost' = 'active'; checkpoints: number[] = []; parTime: number;
+  /** 🌬️ Crosswind ('gusts'): blows across open road on a world bearing. Tunnels are out of it. */ readonly gust = { on: false, phase: 'calm' as 'calm' | 'warn' | 'blow', t: 6, blow: 0, x: 0, z: 0 };
+  /** ⏱️ Seconds left on the checkpoint clock ('rush'), or Infinity where there is none. */ clock = Infinity; private split = 0;
   readonly arches: Apex[] = [];
   private runs: SlalomRun[] = [];
   discGuard = false;
@@ -191,6 +195,9 @@ export class RaceSim {
     if (cfg.modifiers.includes('breakaway') && !t.closed) this.rout = new Rout((t.n - 1) * t.step - 70);
     this.updateHazards(true);
     const laps = t.closed ? cfg.laps : 1, pv = VEHICLES[cfg.playerModel] ?? VEHICLES.azure;
+    this.gust.on = cfg.modifiers.includes('gusts');
+    // the clock buys a fixed pace: brisk from Standard up, forgiving on Apprentice, with a cushion on the grid
+    if (cfg.modifiers.includes('rush')) { this.split = t.length / (t.closed ? 4 : 5) / (pv.top * (cfg.aiSkill < 0 ? 0.5 : 0.6 + 0.06 * (cfg.pressure ?? 0))); this.clock = this.split + 9; }
     this.parTime = this.stats.parTime = (t.length * laps) / (pv.top * (cfg.format === 'timetrial' ? 0.56 : 0.7));
     this.stats.field = n;
     if (cfg.format === 'elimination') { this.elimEvery = Math.max(14, (t.length * laps) / (pv.top * 0.72) / Math.max(1, n - 1)); this.elimT = this.elimEvery; }
@@ -281,6 +288,7 @@ export class RaceSim {
     // finished: freeze in place (prev = current), or the view keeps blending between the last two steps and everything shakes
     if (this.state !== 'active') { for (const r of this.racers) { r.px = r.x; r.py = r.y; r.pz = r.z; r.ph = r.h; } return; }
     this.time += dt; this.stats.time = this.time;
+    if (this.gust.on) this.stepGust(dt); if (this.clock < Infinity && !this.player.finished) this.clock = Math.max(0, this.clock - dt);
     this.updateHazards(); while (this.walls.length && this.walls[0].until < this.time) this.walls.shift();
     for (const g of this.gates) g.flash = Math.max(0, g.flash - dt);
     for (const r of this.racers) { r.bumpCd = Math.max(0, r.bumpCd - dt); if (r.out) continue; if (r.downT > 0) { this.reform(r, dt); continue; } if (r.fallen) { this.recoverRider(r,dt,r.isPlayer ? intent : undefined); continue; } if (!r.isPlayer) this.drive(r, dt); this.stepRacer(r, r.isPlayer ? intent : r.intent, dt); }
@@ -532,6 +540,7 @@ export class RaceSim {
     const g = 1 - Math.exp(-(r.drifting ? 2.4 : 9.5) * dt); ux += (fx - ux) * g; uz += (fz - uz) * g; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
     r.slip = ux * fz - uz * fx; sp -= Math.abs(r.slip) * sp * (r.drifting ? 0.35 : 0.9) * dt;
     r.vx = ux * sp; r.vz = uz * sp; r.x += r.vx * dt; r.z += r.vz * dt;
+    if (this.gust.blow > 0 && !inFeature(t, r.idx, 'tunnel')) { const k = GUST.push * this.gust.blow * (r.isPlayer ? 1 : 0.6) * dt; r.x += this.gust.x * k; r.z += this.gust.z * k; }
     if (r.shoveT > 0) { r.shoveT -= dt; r.x += r.shx * dt; r.z += r.shz * dt; const k = Math.exp(-3.2 * dt); r.shx *= k; r.shz *= k; }
     if (r.discKick) {
       // Integrate a short lateral impulse independent of frame rate.
@@ -902,16 +911,27 @@ export class RaceSim {
       r.pulseCd = Math.max(0, r.pulseCd - 3);
       this.events.push({ type: 'cleanSector' });
     }
+    if (this.clock < Infinity) { this.clock += this.split; this.events.push({ type: 'extend', add: this.split }); }
     r.cp++; this.stats.sections++; if (this.sectorClean) this.stats.cleanSections++; this.sectorClean = true;
     const lapDone = t.closed && target === 0;
     if (lapDone) { const lt = this.time - this.lapStart; this.lapStart = this.time; if (!this.stats.bestLap || lt < this.stats.bestLap) this.stats.bestLap = lt; this.events.push({ type: 'lap', lap: r.lap, of: this.cfg.laps, time: lt, final: r.lap === this.cfg.laps - 1 }); }
     else this.events.push({ type: 'checkpoint', index: r.cp, time: this.time });
   }
 
+  /** Calm, a warning that names the side, then a blow. The bearing is set square across the road the player is on. */
+  private stepGust(dt: number) {
+    const g = this.gust, t = this.track, P = this.player; g.t -= dt;
+    if (g.phase === 'blow') g.blow = Math.sin(clamp(1 - g.t / GUST.blow, 0, 1) * Math.PI) ** 0.6;
+    if (g.t > 0) return;
+    if (g.phase === 'warn') { g.phase = 'blow'; g.t = GUST.blow; this.events.push({ type: 'gust' }); }
+    else if (g.phase === 'blow') { g.phase = 'calm'; g.t = GUST.calm + this.rng.range(0, 2.5); g.blow = 0; }
+    else if (inFeature(t, P.idx, 'tunnel')) g.t = 0.5;
+    else { const ahead = wrapIdx(t, P.idx + Math.round((P.speed * (GUST.warn + 1)) / t.step)), s = this.rng.chance(0.5) ? 1 : -1; g.x = -t.tz[ahead] * s; g.z = t.tx[ahead] * s; g.phase = 'warn'; g.t = GUST.warn; this.events.push({ type: 'gustWarn', side: s }); }
+  }
   private pulse(r: Racer) {
     if (r.pulseCd > 0 || r.finished) return; r.pulseCd = 10;
     this.events.push({ type: 'pulse', id: r.id, x: r.x, y: r.y, z: r.z });
-    for (const o of this.racers) if (o !== r && !o.out && Math.hypot(o.x - r.x, o.z - r.z) < 13) { o.stun = Math.max(o.stun, 0.6); o.vx *= 0.8; o.vz *= 0.8; }
+    for (const o of this.racers) if (o !== r && !o.out && Math.abs(o.y - r.y) < 5 && Math.hypot(o.x - r.x, o.z - r.z) < 13) { o.stun = Math.max(o.stun, 0.6); o.vx *= 0.8; o.vz *= 0.8; }
   }
 
   private rank() {
@@ -945,6 +965,7 @@ export class RaceSim {
       if (P.finished) done = P.place <= this.cfg.passPlace;
       else { const others = this.racers.filter((r) => !r.isPlayer); if (others.length && others.every((r) => r.finished)) { if (this.endT < 0) this.endT = this.time + 12; if (this.time > this.endT) done = false; } }
     }
+    if (done === null && this.clock <= 0 && !P.finished) { done = false; this.events.push({ type: 'clockOut' }); }
     if (done !== null) { this.state = done ? 'won' : 'lost'; this.events.push({ type: done ? 'win' : 'lose' }); }
   }
 
@@ -1052,7 +1073,7 @@ export class RaceSim {
     }
     // leaning in: the steer is held hard toward the blocker, which is what the contact model reads as a ram
     if (leanIn) it.steer = clamp(it.steer * 1.8, -1, 1);
-    it.ability = this.cfg.modifiers.includes('aggressive') && sk > 0.6 && r.pulseCd <= 0 && Math.hypot(this.player.x - r.x, this.player.z - r.z) < 9 && this.time > 8;
+    it.ability = this.cfg.modifiers.includes('aggressive') && sk > 0.6 && r.pulseCd <= 0 && Math.abs(this.player.y - r.y) < 5 && Math.hypot(this.player.x - r.x, this.player.z - r.z) < 9 && this.time > 8;
     if (this.lightwalls) {
       // lay a wall when someone is close behind in the same lane; an aggressive rival still fires its pulse
       it.pulse = it.ability; it.ability = false;

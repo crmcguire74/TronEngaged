@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../../engine/math';
 import { TONE, type Theme } from '../../engine/env';
 import { mergeStatic } from '../../engine/merge';
-import { inFeature, surfaceY, wrapIdx, type Track, type TrackFeature } from './track';
+import { crowded, inFeature, surfaceY, wrapIdx, type Track, type TrackFeature } from './track';
 
 /**
  * Trackside world built from the circuit's own feature list: enclosed tunnels, elevated bridge spans, tower-walled
@@ -191,6 +191,21 @@ function cityCanyon(t: Track, f: TrackFeature, th: Theme, groundY: number, rng: 
   return g;
 }
 
+/** 🌉 Where a course flies over itself: portal frames straddling the lower road, a lit edge on the deck above, and a height sign. */
+function flyovers(t: Track, th: Theme, G: THREE.Group, groundY: number) {
+  const out = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0x1a2536, roughness: .38, metalness: .8 }), glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.6) }), hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb23c).multiplyScalar(1.6) }), hw = t.width / 2;
+  const done: number[] = [], skip = Math.round(90 / t.step);
+  for (let i = 0; i < t.n; i += 2) for (let j = 0; j < t.n; j += 2) {
+    const far = Math.min(Math.abs(i - j), t.closed ? t.n - Math.abs(i - j) : 1e9); if (far < skip || t.y[i] - t.y[j] < 6 || Math.hypot(t.x[i] - t.x[j], t.z[i] - t.z[j]) > 2.4 || done.some((k) => Math.abs(k - i) < 30)) continue; done.push(i);
+    const deck = t.y[i], low = t.y[j], yaw = Math.atan2(t.tx[j], t.tz[j]), g = new THREE.Group(); g.position.set(t.x[j], low, t.z[j]); g.rotation.y = yaw;
+    const box = (m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.z = rz; g.add(b); };
+    const top = deck - low - 1.1, foot = groundY - low;
+    for (const z of [-hw * .8, hw * .8]) { for (const s of [-1, 1]) { box(steel, s * (hw + 3.2), (top + foot) / 2, z, 1.5, top - foot, 1.7); box(glow, s * (hw + 2.4), top / 2, z, .12, top * .8, .3); box(steel, s * (hw - .2), top - 1.6, z, .7, 6.4, 1, s * .9); } box(steel, 0, top - .3, z, t.width + 8.4, 1.3, 1.9); box(hot, 0, top - 1.1, z + Math.sign(z) * 1, t.width - 2, .16, .1); }
+    for (const s of [-1, 1]) box(steel, s * (hw + 3.2), top - .3, 0, 1.1, 1, hw * 1.6); out.add(g);
+  }
+  if (out.children.length) G.add(mergeStatic(out));
+}
+
 export interface SceneryOpts { groundY: number; seed: number; quality: 'low' | 'medium' | 'high' | string }
 
 /**
@@ -224,7 +239,8 @@ export function buildScenery(t: Track, th: Theme, opts: SceneryOpts): { group: T
   }
   // support columns down to the ground, left out under bridge spans so their piers carry the deck instead
   const colIdx: number[] = [];
-  for (let i = 0; i < t.n; i += 26) if (!inFeature(t, i, 'bridge') && !over(i)) colIdx.push(i);
+  for (let i = 0; i < t.n; i += 26) if (!inFeature(t, i, 'bridge') && !over(i) && !crowded(t, i)) colIdx.push(i);
+  if (t.close) flyovers(t, th, G, opts.groundY);
   if (colIdx.length) {
     const cols = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x070a10, roughness: 0.4, metalness: 0.8 }), colIdx.length);
     colIdx.forEach((i, k) => { const h = t.y[i] - opts.groundY; q.identity(); cols.setMatrixAt(k, mx.compose(v.set(t.x[i], opts.groundY + h / 2 - 0.4, t.z[i]), q, sc.set(1.6, h, 1.6))); });

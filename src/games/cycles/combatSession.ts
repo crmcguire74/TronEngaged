@@ -26,6 +26,8 @@ import { cycleFinalScore } from '../../progression/scoring';
 import { DIFFICULTIES, type DifficultyId, type TierDefinition } from '../../progression/types';
 import { GridBreak, floorBreak } from './gridBreakView';
 import { lostSet, speak } from '../../app/lines';
+import { FLOOR_NOTE, SHIFT } from './floors';
+import { courierBeacon, footprint, wallBlock, wallCladding } from './arenaView';
 import { DiscAlarm, type DiscThreat } from './discAlarm';
 import { CombatSim, RELAY_RADIUS, DECK_H, DIRS, airHeight, type Cycle, type CycleIntent, CDISC_SPEED } from './combat';
 import { CYCLE_INTRO, introCamera, StartSequence, CYCLE_COLORS, CycleView, EYE, SpeedLines, WallTrail, css, cycleAssets, playerTrail } from './view';
@@ -41,7 +43,7 @@ export class CombatSession extends BaseSession {
   private mineCoached = false;
   private nextTaunt=3;
   private tauntIndex=0;
-  private relayViews: THREE.Group[] = [];
+  private relayViews: THREE.Group[] = []; private skin?: THREE.ShaderMaterial; private prints: { i: number; mat: THREE.ShaderMaterial }[] = []; private beacon?: ReturnType<typeof courierBeacon>;
   readonly mode = 'cycle-combat' as const; sim: CombatSim; private th: Theme; private intent: CycleIntent = { turn: 0, accel: 0, boost: false, ability: false };
   private cv: CycleView[] = []; private trails: WallTrail[] = []; private colors: number[] = []; private walls: THREE.Mesh[] = []; private obs: (THREE.Object3D | null)[] = []; private pick = new Map<number, THREE.Object3D>();
   private timed: THREE.ShaderMaterial[] = []; private floor: THREE.Mesh; private crowd: Crowd | null = null; private patrol: Patrol; private drones: Drones; private carrier: Carrier; private look = new THREE.Vector3(); private yokeYaw = 0; private ionSeen = false; private yokeKick = 0; private lines: SpeedLines;
@@ -87,6 +89,7 @@ export class CombatSession extends BaseSession {
 
     });
     sim.obstacles.forEach((_, i) => this.addObstacle(i));
+    if (sim.courier) { this.beacon = courierBeacon(); W.add(this.beacon.group); }
     // ion lanes: gold strips with light pulsing outward from the middle (either direction is fast), lit edge rails and end posts
     // static set pieces (lane posts, ramps, arrows, decks) are gathered and merged into one draw per material
     const sets = new THREE.Group();
@@ -183,7 +186,10 @@ export class CombatSession extends BaseSession {
       const g = new THREE.Group(), hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff5a1e).multiplyScalar(1.8) });
       for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.BoxGeometry(o.hx * 2 + 0.3, 0.12, 0.18), hot), b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, o.hz * 2 + 0.3), hot); a.position.set(0, 0.05, s * o.hz); b.position.set(s * o.hx, 0.05, 0); g.add(a, b); }
       obj = mergeStatic(g); obj.position.set(o.x, 0, o.z); }
-    else { obj = o.breakable ? breachPylon(o.hx,o.hz) : edgeBlock(o.hx * 2, 6, o.hz * 2, this.th.accent2); obj.position.set(o.x, 3, o.z); obj.traverse((m: any) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); }
+    else {
+      if (!this.skin) { this.skin = wallCladding(this.th); this.timed.push(this.skin); }
+      if (o.set !== undefined) { const f = footprint(o); this.world.add(f.mesh); this.timed.push(f.mat); this.prints.push({ i, mat: f.mat }); }
+      obj = o.breakable ? breachPylon(o.hx,o.hz) : wallBlock(o, this.skin, this.th, i + this.tier.id * 7); obj.position.set(o.x, 3, o.z); obj.traverse((m: any) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); }
     this.world.add(obj); this.obs[i] = obj;
   }
 
@@ -195,7 +201,7 @@ export class CombatSession extends BaseSession {
     if (this.xr) return;
     introCamera(cam, this.t, P.x, 0, P.z, yawOf(P.dir), this.cockpit); this.camPos.copy(cam.position);
   }
-  protected onCountdown() { this.start.finish(); for (const v of this.cv) { v.reveal.value = 50; v.seal(); } this.ctx.audio.engine(true); this.ctx.audio.sfx('spawn'); if (this.sim.relays.length) this.ctx.hud.coach('CLAIM ALL GOLD BEACONS OR OUTLAST EVERY RIVAL'); else if (this.early) this.ctx.hud.coach('GOAL: OUTLAST EVERY RIVAL — YOUR CYCLE LEAVES A WALL, MAKE THEM HIT IT'); }
+  protected onCountdown() { this.start.finish(); for (const v of this.cv) { v.reveal.value = 50; v.seal(); } this.ctx.audio.engine(true); this.ctx.audio.sfx('spawn'); if (this.sim.courier) this.ctx.hud.coach('HUNT THE GOLD COURIER · DEREZ IT TO WIN'); else if (this.sim.relays.length) this.ctx.hud.coach('CLAIM ALL GOLD BEACONS OR OUTLAST EVERY RIVAL'); else if (this.early) this.ctx.hud.coach('GOAL: OUTLAST EVERY RIVAL — YOUR CYCLE LEAVES A WALL, MAKE THEM HIT IT'); }
   protected onStart() { this.ctx.audio.intensity = 0.7; this.sim.cycles.forEach((c, i) => { this.cv[i].launch(); const [dx, dz] = DIRS[c.dir]; this.ctx.vfx.sparks(c.x - dx * 1.4, 0.4, c.z - dz * 1.4, this.colors[i], 26, 9, 0.5, { x: -dx, y: 0.3, z: -dz }); }); this.ctx.audio.sfx('boost'); }
 
   protected step(dt: number, a: Actions, first: boolean) {
@@ -217,7 +223,7 @@ export class CombatSession extends BaseSession {
     if (won) { audio.sfx('win'); audio.cheer(1.5); this.crowd?.excite(1.6); speak(audio, 'arenaWon', true); } else { audio.sfx('lose'); speak(audio, lostSet(this.lastCrash, this.ownLine), true); }
     this.ctx.hud.coach(null);
     this.contractRun.update(this.sim.stats).bank(fs, won);
-    return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? (this.sim.relays.length && this.sim.relayCount === this.sim.relays.length ? 'RELAY COMPLETE' : this.sim.aliveRivals() ? 'SURVIVED' : 'ARENA CLEARED') : 'RIBBON SEVERED', detail: won ? this.tier.name : this.crashCause(),
+    return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? (this.sim.courier && !this.sim.cycles[this.sim.courier - 1].alive ? 'CORE CAPTURED' : this.sim.relays.length && this.sim.relayCount === this.sim.relays.length ? 'RELAY COMPLETE' : this.sim.aliveRivals() ? 'SURVIVED' : 'ARENA CLEARED') : 'RIBBON SEVERED', detail: won ? this.tier.name : this.crashCause(),
       stats: [['Traps', String(s.trapKills)], ['Rivals down', String(s.rivalsDown)], ['Wall riding', Math.round(s.grindMeters) + ' m'], ['Close calls', String(s.nearMisses)], ['Survived', s.time.toFixed(1) + ' s']] };
   }
 
@@ -300,8 +306,11 @@ export class CombatSession extends BaseSession {
       case 'pickup': { const g = this.pick.get(e.pid); if (g) { this.world.remove(g); this.pick.delete(e.pid); } audio.sfx('pickup', mine ? undefined : e); vfx.ring(e.x, 0.3, e.z, POWER_COLOR[e.kind], 0.4, 4, 0.4); if (mine) hud.toast(e.kind === 'boost' ? 'BOOST REFILLED' : e.kind === 'leap' ? 'LEAP READY · PRESS ABILITY TO JUMP A LIGHT WALL' : `${String(e.kind).toUpperCase()} READY · PRESS ABILITY`, 'good'); break; }
       case 'power': audio.sfx('power', mine ? undefined : e); vfx.ring(e.x, 0.4, e.z, POWER_COLOR[e.kind], 0.5, e.kind === 'shock' ? 45 : 6, 0.7); if (e.kind === 'shock' && !mine && this.sim.player.shockT > 0) hud.toast('SHOCKED — SPEED CUT', 'danger'); break;
       case 'shrinkWarn': this.shrinking = true; audio.sfx('warn'); audio.say('Boundary collapsing.'); hud.toast('THE EDGE IS FALLING AWAY · STAY IN THE MIDDLE', 'warn'); hud.flash('warn'); break;
-      case 'obstacleWarn': this.addObstacle(e.index); audio.sfx('warn', this.sim.obstacles[e.index]); break;
-      case 'obstacleUp': audio.sfx('platformUp', this.sim.obstacles[e.index]); break;
+      case 'obstacleWarn': if (e.quiet) break; this.addObstacle(e.index); audio.sfx('warn', this.sim.obstacles[e.index]); break;
+      case 'shiftWarn': audio.sfx('warn'); hud.toast(`WALLS MOVE IN ${SHIFT.warn} · KEEP OFF THE AMBER`, 'warn'); xr.pulse('both', .3, 90); break;
+      case 'shift': audio.sfx('platformDown'); audio.sfx('platformUp'); engine.addShake(.3); speak(audio, 'floorShift'); break;
+      case 'bounty': hud.banner('CORE CAPTURED', 'The courier is down', 1800); vfx.pillar(e.x, 0, e.z, 0xffb62e, 40, 1.2, 1.4); audio.cheer(1.3); speak(audio, 'bounty', true); break;
+      case 'obstacleUp': if (e.quiet) break; audio.sfx('platformUp', this.sim.obstacles[e.index]); break;
       case 'obstacleDown': audio.sfx('platformDown', this.sim.obstacles[e.index]); break;
       case 'trainHorn': audio.sfx('trainHorn', e); hud.toast('TRAIN COMING · OFF THE RAILS', 'danger'); hud.flash('warn'); xr.pulse('both', .5, 350); break;
       case 'trainRun': audio.sfx('trainPass', { x: 0, y: 1, z: e.z }); break;
@@ -362,6 +371,8 @@ export class CombatSession extends BaseSession {
     });
     hums.sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z)); audio.hums(hums.slice(0, 3));
     sim.obstacles.forEach((o, i) => { const g = this.obs[i]; if (!g) return; if (o.breakable && o.state==='off') { g.visible=false; return; } if (o.kind === 'pit') { g.visible = o.state !== 'off' && (o.state === 'solid' || Math.sin(t * 16) > -0.2); } else { const k = o.state === 'solid' ? 1 : o.state === 'warn' ? 0.04 + 0.03 * Math.sin(t * 18) : 0; g.scale.y = damp(g.scale.y, Math.max(0.001, k), 8, dt); g.position.y = 3 * g.scale.y; g.visible = g.scale.y > 0.004; } });
+    for (const p of this.prints) p.mat.uniforms.uHot.value = sim.obstacles[p.i].state === 'warn' ? 1 : 0;
+    if (this.beacon) { const q = sim.cycles[sim.courier - 1]; this.beacon.update(t, lerp(q.px, q.x, alpha), lerp(q.pz, q.z, alpha), q.alive); }
     for (const g of this.pick.values()) { g.children[0].rotation.y = t * 2.4; g.children[0].position.y = 1.6 + Math.sin(t * 3) * 0.25; }
     // camera
     this.drones.orbit(dt, 0, 13, 0, sim.half0 * 0.7, this.look.set(lerp(P.px, P.x, alpha), 0.8, lerp(P.pz, P.z, alpha))); this.carrier.update(dt);
@@ -433,7 +444,7 @@ export class CombatSession extends BaseSession {
     if (this.phase === 'play') audio.intensity = damp(audio.intensity, clamp(0.55 + (wall < 14 ? 0.25 : 0) + sim.aliveRivals() * 0.05 + (P.boosting ? 0.1 : 0), 0, 1), 2, dt);
     hud.update({ contract: this.contractRun.update(this.sim.stats), tier: this.tier, incoming: this.alarm.line, speed: P.speed, boost: P.boost, boosting: P.boosting, grind: P.grind, power: P.power, rivals: sim.aliveRivals(), score: Math.round(sim.stats.score), wall, traps: sim.stats.trapKills, shrinking: pulse,
       // built only on the frames the map is redrawn (every third), not every frame: less garbage, fewer GC pauses
-      radar: this.radarFn ??= () => ({ kind: 'grid', threat: this.alarm.threat, rail: this.sim.freight ? { z: this.sim.freight.z, reach: this.sim.half0, warn: this.sim.freight.warning, head: this.sim.freight.head, dir: this.sim.freight.dir, length: TRAIN.length } : null, fields:this.sim.fields, relays: this.sim.relays, decks: this.sim.decks, discs: this.sim.discsOn ? this.sim.discs.map((d) => ({ x: d.x, z: d.z, mine: d.owner === this.sim.player.id, atMe: d.owner !== this.sim.player.id })) : null, half: this.sim.half, half0: this.sim.half0, obstacles: this.sim.obstacles, pickups: this.sim.pickups, cycles: this.sim.cycles.map((c, i) => ({ x: c.x, z: c.z, h: yawOf(c.dir), color: css(this.colors[i]), player: c.isPlayer, alive: c.alive, gone: c.trailGone, trail: c.trail, air: c.airT > 0 })) }) });
+      radar: this.radarFn ??= () => ({ kind: 'grid', threat: this.alarm.threat, rail: this.sim.freight ? { z: this.sim.freight.z, reach: this.sim.half0, warn: this.sim.freight.warning, head: this.sim.freight.head, dir: this.sim.freight.dir, length: TRAIN.length } : null, fields:this.sim.fields, relays: this.sim.relays, decks: this.sim.decks, discs: this.sim.discsOn ? this.sim.discs.map((d) => ({ x: d.x, z: d.z, mine: d.owner === this.sim.player.id, atMe: d.owner !== this.sim.player.id })) : null, half: this.sim.half, half0: this.sim.half0, obstacles: this.sim.obstacles, pickups: this.sim.pickups, cycles: this.sim.cycles.map((c, i) => ({ core: c.id === this.sim.courier, x: c.x, z: c.z, h: yawOf(c.dir), color: css(this.colors[i]), player: c.isPlayer, alive: c.alive, gone: c.trailGone, trail: c.trail, air: c.airT > 0 })) }) });
     hud.drawVR(dt);
     this.viewGridDiscs(dt, t); this.applyKillCam(dt);
   }

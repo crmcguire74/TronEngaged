@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-24T05:19:24.516Z",
+  "generated": "2026-12-25T23:27:56.102Z",
   "note": "Source files in assets/ are never moved or renamed; runtime copies live in public/game-assets/.",
   "assets": [
     {
@@ -850,6 +850,150 @@
       "generator": "Khronos glTF Blender I/O v4.5.51"
     },
     {
+      "name": "cycle-monolith",
+      "source": "assets/generated/cycle-monolith.glb",
+      "runtime": "game-assets/vehicles/enemies/cycle-monolith.glb",
+      "category": "vehicle",
+      "format": "GLB",
+      "sizeBytes": 412104,
+      "intendedUsage": "Rival cycle \"Monolith\" and a player unlock: one enclosed shell over both wheels, lit rings in its flanks and a long flank strip, original design (scripts/blender/build_cycle_monolith.py)",
+      "status": "ready",
+      "triangles": 16468,
+      "meshes": 5,
+      "materials": [
+        "Body",
+        "Satin",
+        "Trim",
+        "Tyre"
+      ],
+      "textures": 0,
+      "rigged": false,
+      "bones": 0,
+      "animations": [],
+      "extensions": [],
+      "generator": "Khronos glTF Blender I/O v5.3.43"
+    },
+    {
+      "name": "sentry",
+      "source": "assets/generated/sentry.glb",
+      "runtime": "game-assets/environments/cycle-arenas/sentry.glb",
+      "category": "environment",
+      "format": "GLB",
+      "sizeBytes": 43072,
+      "intendedUsage": "Race hazard: a hovering track sentry with a red waist ring, swept fins and a scan lens, original design (scripts/blender/build_sentry.py)",
+      "status": "ready",
+      "triangles": 1006,
+      "meshes": 3,
+      "materials": [
+        "Body",
+        "Lens",
+        "Trim"
+      ],
+      "textures": 0,
+      "rigged": false,
+      "bones": 0,
+      "animations": [],
+      "extensions": [],
+      "generator": "Khronos glTF Blender I/O v5.3.43"
+    },
+    {
+      "name": "start-gantry",
+      "source": "assets/generated/start-gantry.glb",
+      "runtime": "game-assets/environments/cycle-arenas/start-gantry.glb",
+      "category": "environment",
+      "format": "GLB",
+      "sizeBytes": 88828,
+      "intendedUsage": "Race start / finish gantry, original design: raked blade pylons, wedge beam with twelve start lamps lit through the countdown (scripts/blender/build_start_gantry.py)",
+      "status": "ready",
+      "triangles": 1608,
+      "meshes": 3,
+      "materials": [
+        "Body",
+        "Lamps",
+        "Trim"
+      ],
+      "textures": 0,
+      "rigged": false,
+      "bones": 0,
+      "animations": [],
+      "extensions": [],
+      "generator": "Khronos glTF Blender I/O v5.3.43"
+    },
+    {
+      "name": "arena-frame",
+      "source": "assets/generated/arena-frame.glb",
+      "runtime": "game-assets/environments/disc-arenas/arena-frame.glb",
+      "category": "environment",
+      "format": "GLB",
+      "sizeBytes": 164548,
+      "intendedUsage": "Disc Arena portal frame, original design, arranged per environment in src/games/discs/setpieces.ts (scripts/blender/build_arena_frame.py)",
+      "status": "ready",
+      "triangles": 2448,
+      "meshes": 2,
+      "materials": [
+        "Body",
+        "Trim"
+      ],
+      "textures": 0,
+      "rigged": false,
+      "bones": 0,
+      "animations": [],
+      "extensions": [],
+      "generator": "Khronos glTF Blender I/O v5.3.43"
+    },
+    {
+      "name": "cycle-blade",
+      "source": "assets/generated/cycle-blade.glb",
+      "runtime": "game-assets/vehicles/player/cycle-blade.glb",
+      "category": "vehicle",
+      "format": "GLB",
+      "sizeBytes": 646808,
+      "intendedUsage": "Player default machine \"Blade\", original design matching cockpit v5: rolled side pods, fluted hubless drums with inset light races and swept mudguards; ~26.7k triangles, 7 draws (scripts/blender/build_cycle_blade.py)",
+      "status": "ready",
+      "triangles": 26740,
+      "meshes": 5,
+      "materials": [
+        "Body",
+        "Trim",
+        "Satin",
+        "Tyre"
+      ],
+      "textures": 0,
+      "rigged": false,
+      "bones": 0,
+      "animations": [],
+      "extensions": [],
+      "generator": "Khronos glTF Blender I/O v4.3.47"
+    },
+    {
+      "name": "cockpit-v5",
+      "source": "assets/generated/cockpit-v5.glb",
+      "runtime": "game-assets/vehicles/player/cockpit-v5.glb",
+      "category": "vehicle",
+      "format": "GLB",
+      "sizeBytes": 427140,
+      "intendedUsage": "First-person / VR cockpit v5 \"Blade\": low blade cowl through a hubless front ring, prone grips, swept side fairings, instrument hood; about 14.7k triangles, no glass or clear-coat (scripts/blender/build_cockpit_v5.py)",
+      "status": "ready",
+      "triangles": 15566,
+      "meshes": 10,
+      "materials": [
+        "Body",
+        "Dial",
+        "Satin",
+        "Screen",
+        "Trim",
+        "WallLamp",
+        "Tyre",
+        "Rubber"
+      ],
+      "textures": 0,
+      "rigged": false,
+      "bones": 0,
+      "animations": [],
+      "extensions": [],
+      "generator": "Khronos glTF Blender I/O v5.3.43"
+    },
+    {
       "name": "cockpit-v4",
       "source": "assets/generated/cockpit-v4.glb",
       "runtime": "game-assets/vehicles/player/cockpit-v4.glb",
@@ -1322,9 +1466,117 @@
       "status": "ready"
     },
     {
+      "name": "sfx_crack_1.mp3",
+      "source": "assets/audio/sfx_crack_1.mp3",
+      "runtime": "game-assets/audio/sfx_crack_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crack_2.mp3",
+      "source": "assets/audio/sfx_crack_2.mp3",
+      "runtime": "game-assets/audio/sfx_crack_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crack_3.mp3",
+      "source": "assets/audio/sfx_crack_3.mp3",
+      "runtime": "game-assets/audio/sfx_crack_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crack_4.mp3",
+      "source": "assets/audio/sfx_crack_4.mp3",
+      "runtime": "game-assets/audio/sfx_crack_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
       "name": "sfx_crash.mp3",
       "source": "assets/audio/sfx_crash.mp3",
       "runtime": "game-assets/audio/sfx_crash.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_2.mp3",
+      "source": "assets/audio/sfx_crash_2.mp3",
+      "runtime": "game-assets/audio/sfx_crash_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_3.mp3",
+      "source": "assets/audio/sfx_crash_3.mp3",
+      "runtime": "game-assets/audio/sfx_crash_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_4.mp3",
+      "source": "assets/audio/sfx_crash_4.mp3",
+      "runtime": "game-assets/audio/sfx_crash_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_5.mp3",
+      "source": "assets/audio/sfx_crash_5.mp3",
+      "runtime": "game-assets/audio/sfx_crash_5.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_6.mp3",
+      "source": "assets/audio/sfx_crash_6.mp3",
+      "runtime": "game-assets/audio/sfx_crash_6.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_7.mp3",
+      "source": "assets/audio/sfx_crash_7.mp3",
+      "runtime": "game-assets/audio/sfx_crash_7.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_8.mp3",
+      "source": "assets/audio/sfx_crash_8.mp3",
+      "runtime": "game-assets/audio/sfx_crash_8.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_crash_9.mp3",
+      "source": "assets/audio/sfx_crash_9.mp3",
+      "runtime": "game-assets/audio/sfx_crash_9.mp3",
       "category": "audio",
       "format": "mp3",
       "intendedUsage": "Recorded audio layer over the synthesised sound",
@@ -1340,9 +1592,189 @@
       "status": "ready"
     },
     {
+      "name": "sfx_derez_1.mp3",
+      "source": "assets/audio/sfx_derez_1.mp3",
+      "runtime": "game-assets/audio/sfx_derez_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_derez_2.mp3",
+      "source": "assets/audio/sfx_derez_2.mp3",
+      "runtime": "game-assets/audio/sfx_derez_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_derez_3.mp3",
+      "source": "assets/audio/sfx_derez_3.mp3",
+      "runtime": "game-assets/audio/sfx_derez_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
       "name": "sfx_disc_throw.mp3",
       "source": "assets/audio/sfx_disc_throw.mp3",
       "runtime": "game-assets/audio/sfx_disc_throw.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_1.mp3",
+      "source": "assets/audio/sfx_grunt_1.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_2.mp3",
+      "source": "assets/audio/sfx_grunt_2.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_3.mp3",
+      "source": "assets/audio/sfx_grunt_3.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_4.mp3",
+      "source": "assets/audio/sfx_grunt_4.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_5.mp3",
+      "source": "assets/audio/sfx_grunt_5.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_5.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_6.mp3",
+      "source": "assets/audio/sfx_grunt_6.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_6.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_7.mp3",
+      "source": "assets/audio/sfx_grunt_7.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_7.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_grunt_8.mp3",
+      "source": "assets/audio/sfx_grunt_8.mp3",
+      "runtime": "game-assets/audio/sfx_grunt_8.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_hurt_2.mp3",
+      "source": "assets/audio/sfx_hurt_2.mp3",
+      "runtime": "game-assets/audio/sfx_hurt_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_hurt_3.mp3",
+      "source": "assets/audio/sfx_hurt_3.mp3",
+      "runtime": "game-assets/audio/sfx_hurt_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_hurt_4.mp3",
+      "source": "assets/audio/sfx_hurt_4.mp3",
+      "runtime": "game-assets/audio/sfx_hurt_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_hurt_5.mp3",
+      "source": "assets/audio/sfx_hurt_5.mp3",
+      "runtime": "game-assets/audio/sfx_hurt_5.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_quake_1.mp3",
+      "source": "assets/audio/sfx_quake_1.mp3",
+      "runtime": "game-assets/audio/sfx_quake_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_quake_2.mp3",
+      "source": "assets/audio/sfx_quake_2.mp3",
+      "runtime": "game-assets/audio/sfx_quake_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_rez_1.mp3",
+      "source": "assets/audio/sfx_rez_1.mp3",
+      "runtime": "game-assets/audio/sfx_rez_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_rez_2.mp3",
+      "source": "assets/audio/sfx_rez_2.mp3",
+      "runtime": "game-assets/audio/sfx_rez_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_rez_3.mp3",
+      "source": "assets/audio/sfx_rez_3.mp3",
+      "runtime": "game-assets/audio/sfx_rez_3.mp3",
       "category": "audio",
       "format": "mp3",
       "intendedUsage": "Recorded audio layer over the synthesised sound",
@@ -1367,11 +1799,308 @@
       "status": "ready"
     },
     {
+      "name": "sfx_startcycles_1.mp3",
+      "source": "assets/audio/sfx_startcycles_1.mp3",
+      "runtime": "game-assets/audio/sfx_startcycles_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startcycles_2.mp3",
+      "source": "assets/audio/sfx_startcycles_2.mp3",
+      "runtime": "game-assets/audio/sfx_startcycles_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startcycles_3.mp3",
+      "source": "assets/audio/sfx_startcycles_3.mp3",
+      "runtime": "game-assets/audio/sfx_startcycles_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startcycles_4.mp3",
+      "source": "assets/audio/sfx_startcycles_4.mp3",
+      "runtime": "game-assets/audio/sfx_startcycles_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startdiscs_1.mp3",
+      "source": "assets/audio/sfx_startdiscs_1.mp3",
+      "runtime": "game-assets/audio/sfx_startdiscs_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startdiscs_2.mp3",
+      "source": "assets/audio/sfx_startdiscs_2.mp3",
+      "runtime": "game-assets/audio/sfx_startdiscs_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startdiscs_3.mp3",
+      "source": "assets/audio/sfx_startdiscs_3.mp3",
+      "runtime": "game-assets/audio/sfx_startdiscs_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_startdiscs_4.mp3",
+      "source": "assets/audio/sfx_startdiscs_4.mp3",
+      "runtime": "game-assets/audio/sfx_startdiscs_4.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_swing_1.mp3",
+      "source": "assets/audio/sfx_swing_1.mp3",
+      "runtime": "game-assets/audio/sfx_swing_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_swing_2.mp3",
+      "source": "assets/audio/sfx_swing_2.mp3",
+      "runtime": "game-assets/audio/sfx_swing_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_swing_3.mp3",
+      "source": "assets/audio/sfx_swing_3.mp3",
+      "runtime": "game-assets/audio/sfx_swing_3.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_towerfall_1.mp3",
+      "source": "assets/audio/sfx_towerfall_1.mp3",
+      "runtime": "game-assets/audio/sfx_towerfall_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_trainhorn_1.mp3",
+      "source": "assets/audio/sfx_trainhorn_1.mp3",
+      "runtime": "game-assets/audio/sfx_trainhorn_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_trainhorn_2.mp3",
+      "source": "assets/audio/sfx_trainhorn_2.mp3",
+      "runtime": "game-assets/audio/sfx_trainhorn_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_trainpass_1.mp3",
+      "source": "assets/audio/sfx_trainpass_1.mp3",
+      "runtime": "game-assets/audio/sfx_trainpass_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_trainpass_2.mp3",
+      "source": "assets/audio/sfx_trainpass_2.mp3",
+      "runtime": "game-assets/audio/sfx_trainpass_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_zap_1.mp3",
+      "source": "assets/audio/sfx_zap_1.mp3",
+      "runtime": "game-assets/audio/sfx_zap_1.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "sfx_zap_2.mp3",
+      "source": "assets/audio/sfx_zap_2.mp3",
+      "runtime": "game-assets/audio/sfx_zap_2.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_all_aboard.mp3",
+      "source": "assets/audio/vo_all_aboard.mp3",
+      "runtime": "game-assets/audio/vo_all_aboard.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_another_one_in_pieces.mp3",
+      "source": "assets/audio/vo_another_one_in_pieces.mp3",
+      "runtime": "game-assets/audio/vo_another_one_in_pieces.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_back_on_the_grid.mp3",
+      "source": "assets/audio/vo_back_on_the_grid.mp3",
+      "runtime": "game-assets/audio/vo_back_on_the_grid.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
       "name": "vo_begin.m4a",
       "source": "assets/audio/vo_begin.m4a",
       "runtime": "game-assets/audio/vo_begin.m4a",
       "category": "audio",
       "format": "m4a",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_block_is_clear_keep_walking.mp3",
+      "source": "assets/audio/vo_block_is_clear_keep_walking.mp3",
+      "runtime": "game-assets/audio/vo_block_is_clear_keep_walking.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_burn_the_line.mp3",
+      "source": "assets/audio/vo_burn_the_line.mp3",
+      "runtime": "game-assets/audio/vo_burn_the_line.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_clean_kill_keep_riding.mp3",
+      "source": "assets/audio/vo_clean_kill_keep_riding.mp3",
+      "runtime": "game-assets/audio/vo_clean_kill_keep_riding.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_combatants_take_your_positions.mp3",
+      "source": "assets/audio/vo_combatants_take_your_positions.mp3",
+      "runtime": "game-assets/audio/vo_combatants_take_your_positions.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_core_secured.mp3",
+      "source": "assets/audio/vo_core_secured.mp3",
+      "runtime": "game-assets/audio/vo_core_secured.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_crosswind_lean_into_it.mp3",
+      "source": "assets/audio/vo_crosswind_lean_into_it.mp3",
+      "runtime": "game-assets/audio/vo_crosswind_lean_into_it.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_cycle_destroyed_rebuilding.mp3",
+      "source": "assets/audio/vo_cycle_destroyed_rebuilding.mp3",
+      "runtime": "game-assets/audio/vo_cycle_destroyed_rebuilding.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_derezzed_rebuilding.mp3",
+      "source": "assets/audio/vo_derezzed_rebuilding.mp3",
+      "runtime": "game-assets/audio/vo_derezzed_rebuilding.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_discs_armed_show_them_no_mercy.mp3",
+      "source": "assets/audio/vo_discs_armed_show_them_no_mercy.mp3",
+      "runtime": "game-assets/audio/vo_discs_armed_show_them_no_mercy.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_doors_open_company.mp3",
+      "source": "assets/audio/vo_doors_open_company.mp3",
+      "runtime": "game-assets/audio/vo_doors_open_company.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_dust_and_light_try_again.mp3",
+      "source": "assets/audio/vo_dust_and_light_try_again.mp3",
+      "runtime": "game-assets/audio/vo_dust_and_light_try_again.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_engage.mp3",
+      "source": "assets/audio/vo_engage.mp3",
+      "runtime": "game-assets/audio/vo_engage.mp3",
+      "category": "audio",
+      "format": "mp3",
       "intendedUsage": "Recorded audio layer over the synthesised sound",
       "status": "ready"
     },
@@ -1394,11 +2123,47 @@
       "status": "ready"
     },
     {
+      "name": "vo_first_across_the_line.mp3",
+      "source": "assets/audio/vo_first_across_the_line.mp3",
+      "runtime": "game-assets/audio/vo_first_across_the_line.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_five_seconds.mp3",
+      "source": "assets/audio/vo_five_seconds.mp3",
+      "runtime": "game-assets/audio/vo_five_seconds.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
       "name": "vo_flawless_victory.m4a",
       "source": "assets/audio/vo_flawless_victory.m4a",
       "runtime": "game-assets/audio/vo_flawless_victory.m4a",
       "category": "audio",
       "format": "m4a",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_folded_like_paper.mp3",
+      "source": "assets/audio/vo_folded_like_paper.mp3",
+      "runtime": "game-assets/audio/vo_folded_like_paper.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_fresh_ones_break_them.mp3",
+      "source": "assets/audio/vo_fresh_ones_break_them.mp3",
+      "runtime": "game-assets/audio/vo_fresh_ones_break_them.mp3",
+      "category": "audio",
+      "format": "mp3",
       "intendedUsage": "Recorded audio layer over the synthesised sound",
       "status": "ready"
     },
@@ -1412,6 +2177,78 @@
       "status": "ready"
     },
     {
+      "name": "vo_get_back_to_your_cycle.mp3",
+      "source": "assets/audio/vo_get_back_to_your_cycle.mp3",
+      "runtime": "game-assets/audio/vo_get_back_to_your_cycle.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_get_up_again.mp3",
+      "source": "assets/audio/vo_get_up_again.mp3",
+      "runtime": "game-assets/audio/vo_get_up_again.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_good_enough_barely.mp3",
+      "source": "assets/audio/vo_good_enough_barely.mp3",
+      "runtime": "game-assets/audio/vo_good_enough_barely.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_gravity_is_optional_here.mp3",
+      "source": "assets/audio/vo_gravity_is_optional_here.mp3",
+      "runtime": "game-assets/audio/vo_gravity_is_optional_here.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_here_comes_the_next_wave.mp3",
+      "source": "assets/audio/vo_here_comes_the_next_wave.mp3",
+      "runtime": "game-assets/audio/vo_here_comes_the_next_wave.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_hit_taken_hold_on.mp3",
+      "source": "assets/audio/vo_hit_taken_hold_on.mp3",
+      "runtime": "game-assets/audio/vo_hit_taken_hold_on.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_hold_your_line.mp3",
+      "source": "assets/audio/vo_hold_your_line.mp3",
+      "runtime": "game-assets/audio/vo_hold_your_line.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_incoming_disc.mp3",
+      "source": "assets/audio/vo_incoming_disc.mp3",
+      "runtime": "game-assets/audio/vo_incoming_disc.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
       "name": "vo_its_a_tie.m4a",
       "source": "assets/audio/vo_its_a_tie.m4a",
       "runtime": "game-assets/audio/vo_its_a_tie.m4a",
@@ -1421,11 +2258,290 @@
       "status": "ready"
     },
     {
+      "name": "vo_jump_it_or_lose_your_legs.mp3",
+      "source": "assets/audio/vo_jump_it_or_lose_your_legs.mp3",
+      "runtime": "game-assets/audio/vo_jump_it_or_lose_your_legs.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_last_one_is_sweating.mp3",
+      "source": "assets/audio/vo_last_one_is_sweating.mp3",
+      "runtime": "game-assets/audio/vo_last_one_is_sweating.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_launch.mp3",
+      "source": "assets/audio/vo_launch.mp3",
+      "runtime": "game-assets/audio/vo_launch.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_lights_out.mp3",
+      "source": "assets/audio/vo_lights_out.mp3",
+      "runtime": "game-assets/audio/vo_lights_out.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_long_way_down.mp3",
+      "source": "assets/audio/vo_long_way_down.mp3",
+      "runtime": "game-assets/audio/vo_long_way_down.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_make_the_gate.mp3",
+      "source": "assets/audio/vo_make_the_gate.mp3",
+      "runtime": "game-assets/audio/vo_make_the_gate.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_mind_the_edge.mp3",
+      "source": "assets/audio/vo_mind_the_edge.mp3",
+      "runtime": "game-assets/audio/vo_mind_the_edge.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_mind_the_fire.mp3",
+      "source": "assets/audio/vo_mind_the_fire.mp3",
+      "runtime": "game-assets/audio/vo_mind_the_fire.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_more_of_them_good.mp3",
+      "source": "assets/audio/vo_more_of_them_good.mp3",
+      "runtime": "game-assets/audio/vo_more_of_them_good.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_new_map_adapt.mp3",
+      "source": "assets/audio/vo_new_map_adapt.mp3",
+      "runtime": "game-assets/audio/vo_new_map_adapt.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_nobody_ahead_of_you.mp3",
+      "source": "assets/audio/vo_nobody_ahead_of_you.mp3",
+      "runtime": "game-assets/audio/vo_nobody_ahead_of_you.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_nobody_caught_your_light.mp3",
+      "source": "assets/audio/vo_nobody_caught_your_light.mp3",
+      "runtime": "game-assets/audio/vo_nobody_caught_your_light.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_not_a_scratch_on_you.mp3",
+      "source": "assets/audio/vo_not_a_scratch_on_you.mp3",
+      "runtime": "game-assets/audio/vo_not_a_scratch_on_you.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_not_fast_enough.mp3",
+      "source": "assets/audio/vo_not_fast_enough.mp3",
+      "runtime": "game-assets/audio/vo_not_fast_enough.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_nothing_left_standing.mp3",
+      "source": "assets/audio/vo_nothing_left_standing.mp3",
+      "runtime": "game-assets/audio/vo_nothing_left_standing.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_now_you_are_armed.mp3",
+      "source": "assets/audio/vo_now_you_are_armed.mp3",
+      "runtime": "game-assets/audio/vo_now_you_are_armed.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_nowhere_left_to_turn.mp3",
+      "source": "assets/audio/vo_nowhere_left_to_turn.mp3",
+      "runtime": "game-assets/audio/vo_nowhere_left_to_turn.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_off_the_cycle_run.mp3",
+      "source": "assets/audio/vo_off_the_cycle_run.mp3",
+      "runtime": "game-assets/audio/vo_off_the_cycle_run.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_on_the_board.mp3",
+      "source": "assets/audio/vo_on_the_board.mp3",
+      "runtime": "game-assets/audio/vo_on_the_board.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_one_left_finish_it.mp3",
+      "source": "assets/audio/vo_one_left_finish_it.mp3",
+      "runtime": "game-assets/audio/vo_one_left_finish_it.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_one_less_light_on_the_grid.mp3",
+      "source": "assets/audio/vo_one_less_light_on_the_grid.mp3",
+      "runtime": "game-assets/audio/vo_one_less_light_on_the_grid.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_one_line_one_survivor_hold_steady.mp3",
+      "source": "assets/audio/vo_one_line_one_survivor_hold_steady.mp3",
+      "runtime": "game-assets/audio/vo_one_line_one_survivor_hold_steady.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_one_more_hit_will_do_it.mp3",
+      "source": "assets/audio/vo_one_more_hit_will_do_it.mp3",
+      "runtime": "game-assets/audio/vo_one_more_hit_will_do_it.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_pattern_lost_stand_by.mp3",
+      "source": "assets/audio/vo_pattern_lost_stand_by.mp3",
+      "runtime": "game-assets/audio/vo_pattern_lost_stand_by.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_perfect_do_it_again.mp3",
+      "source": "assets/audio/vo_perfect_do_it_again.mp3",
+      "runtime": "game-assets/audio/vo_perfect_do_it_again.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
       "name": "vo_ready.m4a",
       "source": "assets/audio/vo_ready.m4a",
       "runtime": "game-assets/audio/vo_ready.m4a",
       "category": "audio",
       "format": "m4a",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_reassembled_try_the_road_this_time.mp3",
+      "source": "assets/audio/vo_reassembled_try_the_road_this_time.mp3",
+      "runtime": "game-assets/audio/vo_reassembled_try_the_road_this_time.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_reloaded_ride.mp3",
+      "source": "assets/audio/vo_reloaded_ride.mp3",
+      "runtime": "game-assets/audio/vo_reloaded_ride.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_restored_make_it_count.mp3",
+      "source": "assets/audio/vo_restored_make_it_count.mp3",
+      "runtime": "game-assets/audio/vo_restored_make_it_count.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_riders_power_up_your_cycles.mp3",
+      "source": "assets/audio/vo_riders_power_up_your_cycles.mp3",
+      "runtime": "game-assets/audio/vo_riders_power_up_your_cycles.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_riders_to_the_line_engines_hot.mp3",
+      "source": "assets/audio/vo_riders_to_the_line_engines_hot.mp3",
+      "runtime": "game-assets/audio/vo_riders_to_the_line_engines_hot.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_rival_erased.mp3",
+      "source": "assets/audio/vo_rival_erased.mp3",
+      "runtime": "game-assets/audio/vo_rival_erased.mp3",
+      "category": "audio",
+      "format": "mp3",
       "intendedUsage": "Recorded audio layer over the synthesised sound",
       "status": "ready"
     },
@@ -1475,11 +2591,290 @@
       "status": "ready"
     },
     {
+      "name": "vo_run_down_on_foot.mp3",
+      "source": "assets/audio/vo_run_down_on_foot.mp3",
+      "runtime": "game-assets/audio/vo_run_down_on_foot.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_shattered_on_the_light.mp3",
+      "source": "assets/audio/vo_shattered_on_the_light.mp3",
+      "runtime": "game-assets/audio/vo_shattered_on_the_light.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_somebody_sweep_that_up.mp3",
+      "source": "assets/audio/vo_somebody_sweep_that_up.mp3",
+      "runtime": "game-assets/audio/vo_somebody_sweep_that_up.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_something_heavy_use_it.mp3",
+      "source": "assets/audio/vo_something_heavy_use_it.mp3",
+      "runtime": "game-assets/audio/vo_something_heavy_use_it.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_staff_in_hand_get_close.mp3",
+      "source": "assets/audio/vo_staff_in_hand_get_close.mp3",
+      "runtime": "game-assets/audio/vo_staff_in_hand_get_close.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_still_in_the_saddle.mp3",
+      "source": "assets/audio/vo_still_in_the_saddle.mp3",
+      "runtime": "game-assets/audio/vo_still_in_the_saddle.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_street_rules_they_hit_back.mp3",
+      "source": "assets/audio/vo_street_rules_they_hit_back.mp3",
+      "runtime": "game-assets/audio/vo_street_rules_they_hit_back.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
       "name": "vo_sudden_death.m4a",
       "source": "assets/audio/vo_sudden_death.m4a",
       "runtime": "game-assets/audio/vo_sudden_death.m4a",
       "category": "audio",
       "format": "m4a",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_swept_off_the_grid.mp3",
+      "source": "assets/audio/vo_swept_off_the_grid.mp3",
+      "runtime": "game-assets/audio/vo_swept_off_the_grid.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_take_them_down.mp3",
+      "source": "assets/audio/vo_take_them_down.mp3",
+      "runtime": "game-assets/audio/vo_take_them_down.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_that_lane_is_yours.mp3",
+      "source": "assets/audio/vo_that_lane_is_yours.mp3",
+      "runtime": "game-assets/audio/vo_that_lane_is_yours.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_that_left_a_mark.mp3",
+      "source": "assets/audio/vo_that_left_a_mark.mp3",
+      "runtime": "game-assets/audio/vo_that_left_a_mark.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_that_was_never_close.mp3",
+      "source": "assets/audio/vo_that_was_never_close.mp3",
+      "runtime": "game-assets/audio/vo_that_was_never_close.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_courier_is_down.mp3",
+      "source": "assets/audio/vo_the_courier_is_down.mp3",
+      "runtime": "game-assets/audio/vo_the_courier_is_down.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_floor_has_other_ideas.mp3",
+      "source": "assets/audio/vo_the_floor_has_other_ideas.mp3",
+      "runtime": "game-assets/audio/vo_the_floor_has_other_ideas.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_furnace_is_hungry.mp3",
+      "source": "assets/audio/vo_the_furnace_is_hungry.mp3",
+      "runtime": "game-assets/audio/vo_the_furnace_is_hungry.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_grid_has_a_new_name.mp3",
+      "source": "assets/audio/vo_the_grid_has_a_new_name.mp3",
+      "runtime": "game-assets/audio/vo_the_grid_has_a_new_name.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_grid_is_watching_stand_ready.mp3",
+      "source": "assets/audio/vo_the_grid_is_watching_stand_ready.mp3",
+      "runtime": "game-assets/audio/vo_the_grid_is_watching_stand_ready.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_grid_keeps_what_it_takes.mp3",
+      "source": "assets/audio/vo_the_grid_keeps_what_it_takes.mp3",
+      "runtime": "game-assets/audio/vo_the_grid_keeps_what_it_takes.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_grid_was_faster.mp3",
+      "source": "assets/audio/vo_the_grid_was_faster.mp3",
+      "runtime": "game-assets/audio/vo_the_grid_was_faster.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_street_is_giving_way_run.mp3",
+      "source": "assets/audio/vo_the_street_is_giving_way_run.mp3",
+      "runtime": "game-assets/audio/vo_the_street_is_giving_way_run.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_train_does_not_stop.mp3",
+      "source": "assets/audio/vo_the_train_does_not_stop.mp3",
+      "runtime": "game-assets/audio/vo_the_train_does_not_stop.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_the_wall_always_wins.mp3",
+      "source": "assets/audio/vo_the_wall_always_wins.mp3",
+      "runtime": "game-assets/audio/vo_the_wall_always_wins.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_they_fall_you_stand.mp3",
+      "source": "assets/audio/vo_they_fall_you_stand.mp3",
+      "runtime": "game-assets/audio/vo_they_fall_you_stand.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_they_left_you_in_the_dark.mp3",
+      "source": "assets/audio/vo_they_left_you_in_the_dark.mp3",
+      "runtime": "game-assets/audio/vo_they_left_you_in_the_dark.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_they_never_saw_it_coming.mp3",
+      "source": "assets/audio/vo_they_never_saw_it_coming.mp3",
+      "runtime": "game-assets/audio/vo_they_never_saw_it_coming.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_they_will_tell_that_story.mp3",
+      "source": "assets/audio/vo_they_will_tell_that_story.mp3",
+      "runtime": "game-assets/audio/vo_they_will_tell_that_story.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_this_arena_is_yours.mp3",
+      "source": "assets/audio/vo_this_arena_is_yours.mp3",
+      "runtime": "game-assets/audio/vo_this_arena_is_yours.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_time_is_bleeding_out.mp3",
+      "source": "assets/audio/vo_time_is_bleeding_out.mp3",
+      "runtime": "game-assets/audio/vo_time_is_bleeding_out.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_walls_are_moving.mp3",
+      "source": "assets/audio/vo_walls_are_moving.mp3",
+      "runtime": "game-assets/audio/vo_walls_are_moving.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_weightless_watch_your_footing.mp3",
+      "source": "assets/audio/vo_weightless_watch_your_footing.mp3",
+      "runtime": "game-assets/audio/vo_weightless_watch_your_footing.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_wind_on_the_road.mp3",
+      "source": "assets/audio/vo_wind_on_the_road.mp3",
+      "runtime": "game-assets/audio/vo_wind_on_the_road.mp3",
+      "category": "audio",
+      "format": "mp3",
       "intendedUsage": "Recorded audio layer over the synthesised sound",
       "status": "ready"
     },
@@ -1493,6 +2888,60 @@
       "status": "ready"
     },
     {
+      "name": "vo_wrong_side_of_the_light.mp3",
+      "source": "assets/audio/vo_wrong_side_of_the_light.mp3",
+      "runtime": "game-assets/audio/vo_wrong_side_of_the_light.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_you_are_running_on_fumes.mp3",
+      "source": "assets/audio/vo_you_are_running_on_fumes.mp3",
+      "runtime": "game-assets/audio/vo_you_are_running_on_fumes.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_you_are_solid_again_go.mp3",
+      "source": "assets/audio/vo_you_are_solid_again_go.mp3",
+      "runtime": "game-assets/audio/vo_you_are_solid_again_go.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_you_dropped_your_guard.mp3",
+      "source": "assets/audio/vo_you_dropped_your_guard.mp3",
+      "runtime": "game-assets/audio/vo_you_dropped_your_guard.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_you_found_the_wall.mp3",
+      "source": "assets/audio/vo_you_found_the_wall.mp3",
+      "runtime": "game-assets/audio/vo_you_found_the_wall.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_you_have_the_lead.mp3",
+      "source": "assets/audio/vo_you_have_the_lead.mp3",
+      "runtime": "game-assets/audio/vo_you_have_the_lead.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
       "name": "vo_you_lose.m4a",
       "source": "assets/audio/vo_you_lose.m4a",
       "runtime": "game-assets/audio/vo_you_lose.m4a",
@@ -1502,11 +2951,56 @@
       "status": "ready"
     },
     {
+      "name": "vo_you_lost_the_lead.mp3",
+      "source": "assets/audio/vo_you_lost_the_lead.mp3",
+      "runtime": "game-assets/audio/vo_you_lost_the_lead.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_you_raced_their_taillights.mp3",
+      "source": "assets/audio/vo_you_raced_their_taillights.mp3",
+      "runtime": "game-assets/audio/vo_you_raced_their_taillights.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_you_turned_into_it.mp3",
+      "source": "assets/audio/vo_you_turned_into_it.mp3",
+      "runtime": "game-assets/audio/vo_you_turned_into_it.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
       "name": "vo_you_win.m4a",
       "source": "assets/audio/vo_you_win.m4a",
       "runtime": "game-assets/audio/vo_you_win.m4a",
       "category": "audio",
       "format": "m4a",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_your_own_line_ended_you.mp3",
+      "source": "assets/audio/vo_your_own_line_ended_you.mp3",
+      "runtime": "game-assets/audio/vo_your_own_line_ended_you.mp3",
+      "category": "audio",
+      "format": "mp3",
+      "intendedUsage": "Recorded audio layer over the synthesised sound",
+      "status": "ready"
+    },
+    {
+      "name": "vo_your_wall_your_rules.mp3",
+      "source": "assets/audio/vo_your_wall_your_rules.mp3",
+      "runtime": "game-assets/audio/vo_your_wall_your_rules.mp3",
+      "category": "audio",
+      "format": "mp3",
       "intendedUsage": "Recorded audio layer over the synthesised sound",
       "status": "ready"
     },
@@ -1633,924 +3127,6 @@
       "format": "PNG",
       "intendedUsage": "Art-direction reference only (not shipped)",
       "status": "reference"
-    },
-    {
-      "name": "sfx_crash_6.mp3",
-      "source": "assets/audio/sfx_crash_6.mp3",
-      "runtime": "game-assets/audio/sfx_crash_6.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crash_7.mp3",
-      "source": "assets/audio/sfx_crash_7.mp3",
-      "runtime": "game-assets/audio/sfx_crash_7.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crash_8.mp3",
-      "source": "assets/audio/sfx_crash_8.mp3",
-      "runtime": "game-assets/audio/sfx_crash_8.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crash_9.mp3",
-      "source": "assets/audio/sfx_crash_9.mp3",
-      "runtime": "game-assets/audio/sfx_crash_9.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crack_1.mp3",
-      "source": "assets/audio/sfx_crack_1.mp3",
-      "runtime": "game-assets/audio/sfx_crack_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crack_2.mp3",
-      "source": "assets/audio/sfx_crack_2.mp3",
-      "runtime": "game-assets/audio/sfx_crack_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crack_3.mp3",
-      "source": "assets/audio/sfx_crack_3.mp3",
-      "runtime": "game-assets/audio/sfx_crack_3.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crack_4.mp3",
-      "source": "assets/audio/sfx_crack_4.mp3",
-      "runtime": "game-assets/audio/sfx_crack_4.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crash_2.mp3",
-      "source": "assets/audio/sfx_crash_2.mp3",
-      "runtime": "game-assets/audio/sfx_crash_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crash_3.mp3",
-      "source": "assets/audio/sfx_crash_3.mp3",
-      "runtime": "game-assets/audio/sfx_crash_3.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crash_4.mp3",
-      "source": "assets/audio/sfx_crash_4.mp3",
-      "runtime": "game-assets/audio/sfx_crash_4.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_crash_5.mp3",
-      "source": "assets/audio/sfx_crash_5.mp3",
-      "runtime": "game-assets/audio/sfx_crash_5.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_grunt_1.mp3",
-      "source": "assets/audio/sfx_grunt_1.mp3",
-      "runtime": "game-assets/audio/sfx_grunt_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_grunt_2.mp3",
-      "source": "assets/audio/sfx_grunt_2.mp3",
-      "runtime": "game-assets/audio/sfx_grunt_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_grunt_3.mp3",
-      "source": "assets/audio/sfx_grunt_3.mp3",
-      "runtime": "game-assets/audio/sfx_grunt_3.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_grunt_4.mp3",
-      "source": "assets/audio/sfx_grunt_4.mp3",
-      "runtime": "game-assets/audio/sfx_grunt_4.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_grunt_5.mp3",
-      "source": "assets/audio/sfx_grunt_5.mp3",
-      "runtime": "game-assets/audio/sfx_grunt_5.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_grunt_6.mp3",
-      "source": "assets/audio/sfx_grunt_6.mp3",
-      "runtime": "game-assets/audio/sfx_grunt_6.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_grunt_7.mp3",
-      "source": "assets/audio/sfx_grunt_7.mp3",
-      "runtime": "game-assets/audio/sfx_grunt_7.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_grunt_8.mp3",
-      "source": "assets/audio/sfx_grunt_8.mp3",
-      "runtime": "game-assets/audio/sfx_grunt_8.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_hurt_2.mp3",
-      "source": "assets/audio/sfx_hurt_2.mp3",
-      "runtime": "game-assets/audio/sfx_hurt_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_hurt_3.mp3",
-      "source": "assets/audio/sfx_hurt_3.mp3",
-      "runtime": "game-assets/audio/sfx_hurt_3.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_hurt_4.mp3",
-      "source": "assets/audio/sfx_hurt_4.mp3",
-      "runtime": "game-assets/audio/sfx_hurt_4.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_hurt_5.mp3",
-      "source": "assets/audio/sfx_hurt_5.mp3",
-      "runtime": "game-assets/audio/sfx_hurt_5.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_quake_1.mp3",
-      "source": "assets/audio/sfx_quake_1.mp3",
-      "runtime": "game-assets/audio/sfx_quake_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_quake_2.mp3",
-      "source": "assets/audio/sfx_quake_2.mp3",
-      "runtime": "game-assets/audio/sfx_quake_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_startcycles_1.mp3",
-      "source": "assets/audio/sfx_startcycles_1.mp3",
-      "runtime": "game-assets/audio/sfx_startcycles_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_startcycles_2.mp3",
-      "source": "assets/audio/sfx_startcycles_2.mp3",
-      "runtime": "game-assets/audio/sfx_startcycles_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_startcycles_3.mp3",
-      "source": "assets/audio/sfx_startcycles_3.mp3",
-      "runtime": "game-assets/audio/sfx_startcycles_3.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_startcycles_4.mp3",
-      "source": "assets/audio/sfx_startcycles_4.mp3",
-      "runtime": "game-assets/audio/sfx_startcycles_4.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_startdiscs_1.mp3",
-      "source": "assets/audio/sfx_startdiscs_1.mp3",
-      "runtime": "game-assets/audio/sfx_startdiscs_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_startdiscs_2.mp3",
-      "source": "assets/audio/sfx_startdiscs_2.mp3",
-      "runtime": "game-assets/audio/sfx_startdiscs_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_startdiscs_3.mp3",
-      "source": "assets/audio/sfx_startdiscs_3.mp3",
-      "runtime": "game-assets/audio/sfx_startdiscs_3.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_startdiscs_4.mp3",
-      "source": "assets/audio/sfx_startdiscs_4.mp3",
-      "runtime": "game-assets/audio/sfx_startdiscs_4.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_swing_1.mp3",
-      "source": "assets/audio/sfx_swing_1.mp3",
-      "runtime": "game-assets/audio/sfx_swing_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_swing_2.mp3",
-      "source": "assets/audio/sfx_swing_2.mp3",
-      "runtime": "game-assets/audio/sfx_swing_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_swing_3.mp3",
-      "source": "assets/audio/sfx_swing_3.mp3",
-      "runtime": "game-assets/audio/sfx_swing_3.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_burn_the_line.mp3",
-      "source": "assets/audio/vo_burn_the_line.mp3",
-      "runtime": "game-assets/audio/vo_burn_the_line.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_combatants_take_your_positions.mp3",
-      "source": "assets/audio/vo_combatants_take_your_positions.mp3",
-      "runtime": "game-assets/audio/vo_combatants_take_your_positions.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_discs_armed_show_them_no_mercy.mp3",
-      "source": "assets/audio/vo_discs_armed_show_them_no_mercy.mp3",
-      "runtime": "game-assets/audio/vo_discs_armed_show_them_no_mercy.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_engage.mp3",
-      "source": "assets/audio/vo_engage.mp3",
-      "runtime": "game-assets/audio/vo_engage.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_incoming_disc.mp3",
-      "source": "assets/audio/vo_incoming_disc.mp3",
-      "runtime": "game-assets/audio/vo_incoming_disc.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_launch.mp3",
-      "source": "assets/audio/vo_launch.mp3",
-      "runtime": "game-assets/audio/vo_launch.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_one_line_one_survivor_hold_steady.mp3",
-      "source": "assets/audio/vo_one_line_one_survivor_hold_steady.mp3",
-      "runtime": "game-assets/audio/vo_one_line_one_survivor_hold_steady.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_riders_power_up_your_cycles.mp3",
-      "source": "assets/audio/vo_riders_power_up_your_cycles.mp3",
-      "runtime": "game-assets/audio/vo_riders_power_up_your_cycles.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_riders_to_the_line_engines_hot.mp3",
-      "source": "assets/audio/vo_riders_to_the_line_engines_hot.mp3",
-      "runtime": "game-assets/audio/vo_riders_to_the_line_engines_hot.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_take_them_down.mp3",
-      "source": "assets/audio/vo_take_them_down.mp3",
-      "runtime": "game-assets/audio/vo_take_them_down.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_the_grid_is_watching_stand_ready.mp3",
-      "source": "assets/audio/vo_the_grid_is_watching_stand_ready.mp3",
-      "runtime": "game-assets/audio/vo_the_grid_is_watching_stand_ready.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_the_street_is_giving_way_run.mp3",
-      "source": "assets/audio/vo_the_street_is_giving_way_run.mp3",
-      "runtime": "game-assets/audio/vo_the_street_is_giving_way_run.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_towerfall_1.mp3",
-      "source": "assets/audio/sfx_towerfall_1.mp3",
-      "runtime": "game-assets/audio/sfx_towerfall_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_trainhorn_1.mp3",
-      "source": "assets/audio/sfx_trainhorn_1.mp3",
-      "runtime": "game-assets/audio/sfx_trainhorn_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_trainhorn_2.mp3",
-      "source": "assets/audio/sfx_trainhorn_2.mp3",
-      "runtime": "game-assets/audio/sfx_trainhorn_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_trainpass_1.mp3",
-      "source": "assets/audio/sfx_trainpass_1.mp3",
-      "runtime": "game-assets/audio/sfx_trainpass_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_trainpass_2.mp3",
-      "source": "assets/audio/sfx_trainpass_2.mp3",
-      "runtime": "game-assets/audio/sfx_trainpass_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_zap_1.mp3",
-      "source": "assets/audio/sfx_zap_1.mp3",
-      "runtime": "game-assets/audio/sfx_zap_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_zap_2.mp3",
-      "source": "assets/audio/sfx_zap_2.mp3",
-      "runtime": "game-assets/audio/sfx_zap_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_derez_1.mp3",
-      "source": "assets/audio/sfx_derez_1.mp3",
-      "runtime": "game-assets/audio/sfx_derez_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_derez_2.mp3",
-      "source": "assets/audio/sfx_derez_2.mp3",
-      "runtime": "game-assets/audio/sfx_derez_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_derez_3.mp3",
-      "source": "assets/audio/sfx_derez_3.mp3",
-      "runtime": "game-assets/audio/sfx_derez_3.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_rez_1.mp3",
-      "source": "assets/audio/sfx_rez_1.mp3",
-      "runtime": "game-assets/audio/sfx_rez_1.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_rez_2.mp3",
-      "source": "assets/audio/sfx_rez_2.mp3",
-      "runtime": "game-assets/audio/sfx_rez_2.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "sfx_rez_3.mp3",
-      "source": "assets/audio/sfx_rez_3.mp3",
-      "runtime": "game-assets/audio/sfx_rez_3.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_another_one_in_pieces.mp3",
-      "source": "assets/audio/vo_another_one_in_pieces.mp3",
-      "runtime": "game-assets/audio/vo_another_one_in_pieces.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_back_on_the_grid.mp3",
-      "source": "assets/audio/vo_back_on_the_grid.mp3",
-      "runtime": "game-assets/audio/vo_back_on_the_grid.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_clean_kill_keep_riding.mp3",
-      "source": "assets/audio/vo_clean_kill_keep_riding.mp3",
-      "runtime": "game-assets/audio/vo_clean_kill_keep_riding.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_cycle_destroyed_rebuilding.mp3",
-      "source": "assets/audio/vo_cycle_destroyed_rebuilding.mp3",
-      "runtime": "game-assets/audio/vo_cycle_destroyed_rebuilding.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_derezzed_rebuilding.mp3",
-      "source": "assets/audio/vo_derezzed_rebuilding.mp3",
-      "runtime": "game-assets/audio/vo_derezzed_rebuilding.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_dust_and_light_try_again.mp3",
-      "source": "assets/audio/vo_dust_and_light_try_again.mp3",
-      "runtime": "game-assets/audio/vo_dust_and_light_try_again.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_first_across_the_line.mp3",
-      "source": "assets/audio/vo_first_across_the_line.mp3",
-      "runtime": "game-assets/audio/vo_first_across_the_line.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_get_back_to_your_cycle.mp3",
-      "source": "assets/audio/vo_get_back_to_your_cycle.mp3",
-      "runtime": "game-assets/audio/vo_get_back_to_your_cycle.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_here_comes_the_next_wave.mp3",
-      "source": "assets/audio/vo_here_comes_the_next_wave.mp3",
-      "runtime": "game-assets/audio/vo_here_comes_the_next_wave.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_hit_taken_hold_on.mp3",
-      "source": "assets/audio/vo_hit_taken_hold_on.mp3",
-      "runtime": "game-assets/audio/vo_hit_taken_hold_on.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_long_way_down.mp3",
-      "source": "assets/audio/vo_long_way_down.mp3",
-      "runtime": "game-assets/audio/vo_long_way_down.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_mind_the_edge.mp3",
-      "source": "assets/audio/vo_mind_the_edge.mp3",
-      "runtime": "game-assets/audio/vo_mind_the_edge.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_more_of_them_good.mp3",
-      "source": "assets/audio/vo_more_of_them_good.mp3",
-      "runtime": "game-assets/audio/vo_more_of_them_good.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_nobody_caught_your_light.mp3",
-      "source": "assets/audio/vo_nobody_caught_your_light.mp3",
-      "runtime": "game-assets/audio/vo_nobody_caught_your_light.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_not_a_scratch_on_you.mp3",
-      "source": "assets/audio/vo_not_a_scratch_on_you.mp3",
-      "runtime": "game-assets/audio/vo_not_a_scratch_on_you.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_not_fast_enough.mp3",
-      "source": "assets/audio/vo_not_fast_enough.mp3",
-      "runtime": "game-assets/audio/vo_not_fast_enough.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_nowhere_left_to_turn.mp3",
-      "source": "assets/audio/vo_nowhere_left_to_turn.mp3",
-      "runtime": "game-assets/audio/vo_nowhere_left_to_turn.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_off_the_cycle_run.mp3",
-      "source": "assets/audio/vo_off_the_cycle_run.mp3",
-      "runtime": "game-assets/audio/vo_off_the_cycle_run.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_one_left_finish_it.mp3",
-      "source": "assets/audio/vo_one_left_finish_it.mp3",
-      "runtime": "game-assets/audio/vo_one_left_finish_it.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_one_less_light_on_the_grid.mp3",
-      "source": "assets/audio/vo_one_less_light_on_the_grid.mp3",
-      "runtime": "game-assets/audio/vo_one_less_light_on_the_grid.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_pattern_lost_stand_by.mp3",
-      "source": "assets/audio/vo_pattern_lost_stand_by.mp3",
-      "runtime": "game-assets/audio/vo_pattern_lost_stand_by.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_reloaded_ride.mp3",
-      "source": "assets/audio/vo_reloaded_ride.mp3",
-      "runtime": "game-assets/audio/vo_reloaded_ride.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_restored_make_it_count.mp3",
-      "source": "assets/audio/vo_restored_make_it_count.mp3",
-      "runtime": "game-assets/audio/vo_restored_make_it_count.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_rival_erased.mp3",
-      "source": "assets/audio/vo_rival_erased.mp3",
-      "runtime": "game-assets/audio/vo_rival_erased.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_run_down_on_foot.mp3",
-      "source": "assets/audio/vo_run_down_on_foot.mp3",
-      "runtime": "game-assets/audio/vo_run_down_on_foot.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_shattered_on_the_light.mp3",
-      "source": "assets/audio/vo_shattered_on_the_light.mp3",
-      "runtime": "game-assets/audio/vo_shattered_on_the_light.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_still_in_the_saddle.mp3",
-      "source": "assets/audio/vo_still_in_the_saddle.mp3",
-      "runtime": "game-assets/audio/vo_still_in_the_saddle.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_that_lane_is_yours.mp3",
-      "source": "assets/audio/vo_that_lane_is_yours.mp3",
-      "runtime": "game-assets/audio/vo_that_lane_is_yours.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_the_grid_has_a_new_name.mp3",
-      "source": "assets/audio/vo_the_grid_has_a_new_name.mp3",
-      "runtime": "game-assets/audio/vo_the_grid_has_a_new_name.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_the_grid_keeps_what_it_takes.mp3",
-      "source": "assets/audio/vo_the_grid_keeps_what_it_takes.mp3",
-      "runtime": "game-assets/audio/vo_the_grid_keeps_what_it_takes.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_the_train_does_not_stop.mp3",
-      "source": "assets/audio/vo_the_train_does_not_stop.mp3",
-      "runtime": "game-assets/audio/vo_the_train_does_not_stop.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_the_wall_always_wins.mp3",
-      "source": "assets/audio/vo_the_wall_always_wins.mp3",
-      "runtime": "game-assets/audio/vo_the_wall_always_wins.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_they_fall_you_stand.mp3",
-      "source": "assets/audio/vo_they_fall_you_stand.mp3",
-      "runtime": "game-assets/audio/vo_they_fall_you_stand.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_they_left_you_in_the_dark.mp3",
-      "source": "assets/audio/vo_they_left_you_in_the_dark.mp3",
-      "runtime": "game-assets/audio/vo_they_left_you_in_the_dark.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_they_never_saw_it_coming.mp3",
-      "source": "assets/audio/vo_they_never_saw_it_coming.mp3",
-      "runtime": "game-assets/audio/vo_they_never_saw_it_coming.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_you_are_solid_again_go.mp3",
-      "source": "assets/audio/vo_you_are_solid_again_go.mp3",
-      "runtime": "game-assets/audio/vo_you_are_solid_again_go.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_you_dropped_your_guard.mp3",
-      "source": "assets/audio/vo_you_dropped_your_guard.mp3",
-      "runtime": "game-assets/audio/vo_you_dropped_your_guard.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_you_found_the_wall.mp3",
-      "source": "assets/audio/vo_you_found_the_wall.mp3",
-      "runtime": "game-assets/audio/vo_you_found_the_wall.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_your_own_line_ended_you.mp3",
-      "source": "assets/audio/vo_your_own_line_ended_you.mp3",
-      "runtime": "game-assets/audio/vo_your_own_line_ended_you.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
-    },
-    {
-      "name": "vo_your_wall_your_rules.mp3",
-      "source": "assets/audio/vo_your_wall_your_rules.mp3",
-      "runtime": "game-assets/audio/vo_your_wall_your_rules.mp3",
-      "category": "audio",
-      "format": "mp3",
-      "intendedUsage": "Generated for this game (ElevenLabs), trimmed and levelled",
-      "status": "ready"
     }
   ]
 }

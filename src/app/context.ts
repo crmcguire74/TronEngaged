@@ -1,3 +1,4 @@
+import type { DashSkin } from '../ui/instruments';
 import { ContractRun } from '../progression/contracts';
 import * as THREE from 'three';
 import type { Engine } from '../engine/engine';
@@ -12,6 +13,7 @@ import { FIXED_DT } from '../engine/engine';
 
 export interface HudApi {
   show(mode: 'discs' | 'combat' | 'race' | null): void; update(data: Record<string, any>): void;
+  /** How the cockpit display is dressed for the machine being ridden. */ skin?: DashSkin;
   toast(text: string, kind?: string): void; banner(title: string, sub?: string, ms?: number): void; count(text: string | null): void;
   flash(kind: 'hurt' | 'good' | 'warn'): void; subtitle(text: string): void;
   /** Persistent goal/controls line; null clears it. */ coach(text: string | null): void;
@@ -75,7 +77,9 @@ export abstract class BaseSession {
       if (n !== this.lastCount) { this.lastCount = n; if (n > 0) { this.ctx.hud.count(String(n)); this.ctx.audio.sfx('beep'); } else { this.ctx.hud.count('GO'); this.ctx.audio.sfx('go'); this.ctx.audio.sfx(this.mode === 'discs' ? 'startdiscs' : 'startcycles'); { const go = this.ctx.audio.deal('go:' + this.mode, GO_LINES[this.mode === 'discs' ? 'discs' : 'cycles']); this.ctx.audio.vo(slugOf(go), go); } this.phase = 'play'; this.t = 0; this.onStart(); setTimeout(() => this.ctx.hud.count(null), 700); } }
     } else if (this.phase === 'play') {
       this.acc += Math.min(dt, 0.1) * this.timeScale; let first = true;
-      // in slow motion some frames run no step at all: a button pressed on one of them waits for the next
+      // in slow motion some frames run no step at all: a button pressed on one of them waits for the next, and so does a
+      // tap of the throw button that began and ended between two steps
+      if (this.tapped) a.throwHeld = true; this.tapped = a.throwHeld && this.acc < FIXED_DT;
       for (const k of EDGES) { if (this.held.has(k)) a[k] = true; if (a[k]) this.held.add(k); } if (this.acc >= FIXED_DT) this.held.clear();
       while (this.acc >= FIXED_DT) { this.step(FIXED_DT, a, first); first = false; this.acc -= FIXED_DT; if (this.ended()) break; }
       if (this.ended()) { this.phase = 'outro'; this.t = 0; this.acc = 0; this.result = this.finish(); }
@@ -90,7 +94,7 @@ export abstract class BaseSession {
   private callUp(late: boolean) {
     if (this.lineCalled) return; this.lineCalled = true; const set = READY_LINES[this.mode].filter((l) => !late || l.length < 34), line = this.ctx.audio.deal('ready:' + this.mode, set); this.ctx.audio.vo(slugOf(line), line);
   }
-  private held = new Set<(typeof EDGES)[number]>();
+  private tapped = false; private held = new Set<(typeof EDGES)[number]>();
   protected onCountdown() {} protected onStart() {}
   protected abstract intro(k: number, dt: number): void;
   protected abstract step(dt: number, a: Actions, first: boolean): void;

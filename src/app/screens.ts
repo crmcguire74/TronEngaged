@@ -1,3 +1,6 @@
+import { FLOOR_NOTE } from '../games/cycles/floors';
+import { LAYOUT_NAME, LAYOUT_NOTE } from '../games/cycles/layouts';
+import { floorFor, layoutFor } from '../progression/build';
 import { contract } from '../progression/contracts';
 import { CAMPAIGN_SIZE, TRIALS } from '../progression/trials';
 import type { App } from './app';
@@ -108,6 +111,8 @@ export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefi
       : t.id>=8 && !!t.enemies[0]?.count && !['timetrial','gauntlet'].includes(String(t.params.format));
     if (!easy && hasVesper) rows.push(['Vesper', 'Pink rider can pulse back']);
   }
+  if (t.mode === 'cycle-race') { const l = layoutFor(t); rows.push(['Course', num0(t.params.town) ? 'Street circuit: brake late, turn in hard.' : `${sentence(LAYOUT_NAME[l])}. ${LAYOUT_NOTE[l]}`]); }
+  if (t.mode === 'cycle-combat') { const f = floorFor(t); if (f !== 'open') rows.push(['Arena', FLOOR_NOTE[f]]); }
   const job = contract(t);
   rows.push(['Contract +' + job.bonus, job.label + ' ×' + job.target + ' and win']);
   rows.push(['Score multiplier', '×' + (t.scoreMul * DIFFICULTIES[app.store.data.settings.difficulty].scoreMul).toFixed(2)]);
@@ -117,6 +122,8 @@ export function briefingScreen(app: App, track: TrackId | 'endless', t: TierDefi
     items: [{ kind: 'button', label: 'Initialise', primary: true, sub: mode, action: () => app.launch() }, { kind: 'button', label: 'How to play', sub: 'Goal, controls and what this tier adds', action: () => app.menu.open(() => howToScreen(app, t)) }, difficultyItem(app), { kind: 'button', label: 'Back', action: () => app.menu.back() }], side: { title: 'Briefing', rows } };
 }
 
+const num0 = (v: unknown) => Number(v ?? 0) > 0;
+const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 export function loadoutScreen(app: App): Screen {
   const s = app.store.data, st = s.settings, opts = (kind: string) => COSMETICS.filter((c) => c.kind === kind && s.unlocks.includes(c.id)).map((c) => [c.id.split(':')[1], c.label] as [string, string]);
   const veh = VEHICLES[st.cycle] ?? VEHICLES.azure;

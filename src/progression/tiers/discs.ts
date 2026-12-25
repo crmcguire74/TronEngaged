@@ -3,7 +3,7 @@ import type { EnemySpawn, TierDefinition } from '../types';
 type P = Record<string, number | string>;
 const e = (type: string, count: number, difficulty: number): EnemySpawn => ({ type, count, difficulty });
 const ENV = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-lattice', 'corruption-zone', 'grand-colosseum', 'null-sector', 'ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon'];
-let n = 0, venue = 0;
+let n = 0, venue = 0, far = 0;
 function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: string[], params: P, extra: Partial<TierDefinition> = {}): TierDefinition {
   n++;
   if ([1, 2, 3, 7, 12, 16, 21, 31, 39, 43, 48, 57, 67, 79].includes(n) && !modifiers.includes('amp')) {
@@ -71,10 +71,14 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
   // and never the same one twice running.
   const open = !['roam', 'icehouse', 'skybridge', 'meridian', 'maze'].some(m => modifiers.includes(m));
   if (open) {
-    const next = (['express', 'storm', 'descent', 'topple', 'monoliths'] as const)[venue++ % 5];
+    // two more buildings join the rotation once the first five have been seen
+    const next = n < 16 ? (['express', 'storm', 'descent', 'topple', 'monoliths'] as const)[venue++ % 5] : (['orbit', 'express', 'foundry', 'storm', 'topple', 'orbit', 'monoliths', 'foundry', 'descent'] as const)[far++ % 9];
     const kind = next === 'storm' && extra.boss ? 'descent' : next; // a boss is enough to fight without the wind
     if (kind) modifiers.push(kind);
-    if (kind === 'express') brief = 'Two trains at full speed. Jump the low gantry when the horn sounds. ' + brief;
+    if (kind === 'express' && n > 20) modifiers.push('gantry-mix');
+    if (kind === 'express') brief = (n > 20 ? 'Two trains at full speed. Jump the low beams. When a gate comes, stand in the blue half of the deck. ' : 'Two trains at full speed. When the horn sounds, jump the low beam as it reaches you. ') + brief;
+    if (kind === 'orbit') brief = 'A station in low orbit. When the gravity cuts out rivals cannot shield, so throw. ' + brief;
+    if (kind === 'foundry') brief = 'A furnace under every deck. When the lanes light up, stand in the blue one. ' + brief;
     if (kind === 'storm') brief = 'An airship convoy inside a storm. Crosswinds push you and bend every disc. ' + brief;
     if (kind === 'topple') brief = 'The tower is coming down with you on it. Jump each time it slams into the city. ' + brief;
     if (kind === 'monoliths') brief = 'Black towers stand over both sides. Hit one with a disc to drop it on them. ' + brief;
@@ -85,7 +89,7 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
     const duelist = e('duelist', 1, Math.min(.9, .3 + n * .008)), w = extra.waves;
     if (w?.length) extra = { ...extra, waves: w.map((g, i) => i === w.length - 1 ? [...g, duelist] : g) }; else enemies = [...enemies, duelist];
     brief = 'Take a light staff from the rack and fight up close. ' + brief;
-  } else if (n >= 3 && n % 4 !== 1) { modifiers.push('armory'); brief += ' Weapon drops land on your decks: javelin, storm coil, trident or cleaver.'; }
+  } else if (n >= 3 && n % 4 !== 1) { modifiers.push('armory'); brief += ' Weapon drops land on your decks: javelin, storm coil, maul, trident, vortex or cleaver.'; }
   // The original ladder ends in Null Sector. Elite events supply their own environment.
   return { id: n, mode: 'discs', name, brief, environment: ENV[Math.min(6, Math.floor((n - 1) / 5))], enemies, modifiers, objective: extra.boss ? 'defeat-boss' : 'eliminate-all-enemies', unlocks: [], params: { playerPlatforms: 1, enemyPlatforms: 1, heights: 'flat', maxAttackers: 1, discSpeed: 1, ...params }, scoreMul: 1 + (n - 1) * 0.08, ...extra };
 }

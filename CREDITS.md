@@ -57,7 +57,7 @@ Per-file provenance (source file, hashes, modifications) is in `assets/audio/voi
   this game with Google's Nano Banana, through the owner's ElevenLabs account.
 - Takes of player grunts and hurts, light-wall crashes, match starts, staff, street quake, train, tower and lightning
   sounds, and the added announcer lines (`.mp3` files in `assets/audio/`): generated for this game with ElevenLabs,
-  through the owner's account.
+  through the owner's account. The newest announcer lines use the library voice "Xavier".
 - Machines `cycle-halberd.glb` and `cycle-solstice.glb`: original designs, modelled in code by
   `scripts/build-machines.mjs`.
 - Effects and music loops (`audio/sfx_*.mp3`, `audio/mus_*.m4a`): generated for the author's earlier project and reused

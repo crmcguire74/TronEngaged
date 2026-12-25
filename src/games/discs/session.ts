@@ -15,10 +15,11 @@ import { Bolts } from './weaponsView';
 import { CollapseView } from './collapseView';
 import { FallShaft, deckCracks, fallFade } from './fallView';
 import { WeaponsView, armFighter, flyingArms, heldWeapon, toolModel, type Tool } from './weaponsView';
+import { foundryVenue, orbitVenue } from './farVenues';
 import { stormVenue, toppleVenue } from './skyVenues';
 import { PLUNGE } from './turbulence';
 import { descentVenue, expressVenue, type MovingVenue } from './movingVenue';
-import { ARMS, SLAM_REACH, STAFF_HITS, WAVE_COST } from './melee';
+import { ARMS, BLAST, SLAM_REACH, WELL, STAFF_HITS, WAVE_COST } from './melee';
 import { CONTACT } from './arena';
 import { fitDisc, poseHeldDisc } from './discModel';
 import { eventLabel } from '../../progression/types';
@@ -142,12 +143,14 @@ function hazardSign(): THREE.CanvasTexture {
   return (hazardTex = new THREE.CanvasTexture(c));
 }
 /** What each hazard is called when it hurts you, and how to beat it when it ends a run. */
-const VENUES = ['express', 'storm', 'descent', 'topple'] as const;
-const VENUE_NAME = { express: 'EXPRESS DUEL', storm: 'STORM CONVOY', descent: 'FREEFALL LIFT', topple: 'FALLING TOWER' } as const;
+/** The opening banner carries the first two sentences; the briefing screen has the rest. */
+const firstWords = (brief: string) => (brief.match(/[^.!?]+[.!?]+/g) ?? [brief]).slice(0, 2).join('').trim();
+const VENUES = ['express', 'storm', 'descent', 'topple', 'orbit', 'foundry'] as const;
+const VENUE_NAME = { express: 'EXPRESS DUEL', storm: 'STORM CONVOY', descent: 'FREEFALL LIFT', topple: 'FALLING TOWER', orbit: 'ZERO-G STATION', foundry: 'DISC FOUNDRY' } as const;
 const CAUSE: Readonly<Record<string, readonly [string, string]>> = {
   strike: ['DRONE BLAST', 'a drone blast. Step out of the red circle, hold your shield, or shoot the drone'], airStrike: ['AIR STRIKE', 'an air strike. Leave the red ring before it closes'],
   sweep: ['RAIL SWEEP', 'a rail sweep. Jump it or stand to the side'], surge: ['DECK SURGE', 'a deck surge. Jump when the deck flashes yellow'], vent: ['STEAM VENT', 'a reactor vent. Stay off glowing circles'], beat: ['BEAT PAD', 'a beat pad. Step off when it fills'],
-  slam: ['TOWER SLAM', 'the tower slamming into the city. Jump just before it lands'], gantry: ['LOW GANTRY', 'the low gantry. Jump when the horn sounds'], staff: ['STAFF HIT', 'a duelist. Block late to parry, or step back from the swing'], blade: ['PENDULUM', 'the pendulum. Jump as it reaches you'], monolith: ['TOWER', 'a falling tower. Step out of the red strip before it lands'], burn: ['BURNING DECK', 'burning deck. Keep moving'],
+  slam: ['TOWER SLAM', 'the tower slamming into the city. Jump just before it lands'], gantry: ['TRACK BEAM', 'a beam on the express line. Jump the low ones, and stand in the blue half of the deck for a gate'], vents: ['FURNACE VENT', 'a furnace vent. Stand in the blue lane before the deck fires'], staff: ['CLOSE HIT', 'a rival up close. When the ring closes on it, block late to parry, dodge, or step back'], blade: ['PENDULUM', 'the pendulum. Jump as it reaches you'], monolith: ['TOWER', 'a falling tower. Step out of the red strip before it lands'], burn: ['BURNING DECK', 'burning deck. Keep moving'],
   mortar: ['MORTAR', 'a mortar shell. Leave the ring'], tether: ['TETHER', 'a tether. Jump it'], beam: ['CUTTER BEAM', 'a cutter beam. Do not walk through a red trail'], explosion: ['EXPLOSION', 'an exploding cell. Keep clear of red crystals'], fall: ['FALL', 'a fall. Hop off a deck once it starts to shake'],
 };
 export type DiscForm = 'ring' | 'tri' | 'star';
@@ -210,7 +213,7 @@ export class DiscSession extends BaseSession {
   private hangar?: Patrol;
   private street?: StreetView; private venue?: MovingVenue; private shaft?: FallShaft; private hole = new THREE.Vector3(); private quake?: ReturnType<typeof deckCracks>; private weapons!: WeaponsView;
   /** The found weapon in the player's hand, or null for a disc. */ private get tool(): Tool | null { const P = this.sim.player; return P.staffOut && P.staff ? 'staff' : P.arms?.kind ?? null; }
-  private swingHeld = false; /** seconds the swing has been held back */ private waveT = 0; private waveWas = 0; private staffTaught = 0; private bolts!: Bolts; private drawMonoliths?: (time: number) => void; private fallPitch = 0; private gripT = 0; private collapse?: CollapseView; private ringT = 0;
+  private swingHeld = false; /** seconds the swing has been held back */ private waveT = 0; private waveWas = 0; private bolts!: Bolts; private drawMonoliths?: (time: number) => void; private fallPitch = 0; private gripT = 0; private collapse?: CollapseView; private ringT = 0;
   private contactTime = 0;
   private edgeAlert = false;
   private target?: THREE.Group;
@@ -272,8 +275,8 @@ export class DiscSession extends BaseSession {
       this.shaft = new FallShaft(A.floor, th.accent, 0xff7a3c, this.hole, venue === 'storm'); W.add(this.shaft.group); this.floor = gridFloor(440, th, 7, { sky: this.sky, fade: 205, glow: 0.12, hole: this.hole }); this.floor.visible = !venue; this.floor.position.y = A.floor; W.add(this.floor); this.timed.push(this.floor.material as THREE.ShaderMaterial);
       const frameMat = new THREE.MeshStandardMaterial({ color: 0x070a11, roughness: 0.56, metalness: 0.7 });
       if (venue) {
-        this.venue = venue === 'express' ? expressVenue(A, th, ctx.assets, lite, this.hole) : venue === 'storm' ? stormVenue(A, th, ctx.assets, lite, this.hole) : venue === 'topple' ? toppleVenue(A, th, ctx.assets, lite) : descentVenue(A, th, ctx.assets);
-        W.add(this.venue.group); this.timed.push(...this.venue.timed); this.wallMats.push(...this.venue.timed); city.visible = false; if (venue === 'storm') this.sky.position.y = -330; // up here the skyline sits below the cloud tops
+        this.venue = venue === 'express' ? expressVenue(A, th, ctx.assets, lite, this.hole) : venue === 'storm' ? stormVenue(A, th, ctx.assets, lite, this.hole) : venue === 'topple' ? toppleVenue(A, th, ctx.assets, lite) : venue === 'orbit' ? orbitVenue(A, th, ctx.assets, lite) : venue === 'foundry' ? foundryVenue(A, th, ctx.assets, lite) : descentVenue(A, th, ctx.assets);
+        W.add(this.venue.group); this.timed.push(...this.venue.timed); this.wallMats.push(...this.venue.timed); city.visible = false; if (venue === 'orbit' || venue === 'foundry') this.sky.visible = false; if (venue === 'storm') this.sky.position.y = -330; // up here the skyline sits below the cloud tops
       } else if (glass) {
         W.add(courtFrame(glass,skybridge));
         // Keep the outer ricochet boundary visible through the glass.
@@ -383,7 +386,7 @@ export class DiscSession extends BaseSession {
     ctx.hud.show('discs'); ctx.input.setPointerLock(true);
     ctx.audio.playMusic(tier.boss ? 'boss' : 'discs'); ctx.audio.ambience(tier.environment); ctx.audio.intensity = 0.3; ctx.audio.setCrowdBed(A.districts ? 0 : 0.015);
     this.introDur = tier.boss ? 5.5 : 4.2; this.outroDur = tier.boss ? 4.2 : 3.2;
-    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}`, (this.venue ? VENUE_NAME[VENUES.find((v) => tier.modifiers.includes(v))!] + '  /  ' : '')+(glass ? skybridge ? 'SKYBRIDGE  /  ' : 'ICEHOUSE  /  ' : vault ? 'MERIDIAN VAULT  /  ' : '')+tier.brief, this.introDur * 1000 - 400); if (tier.boss) ctx.audio.say('Warning. Prime opponent detected.'); if (tier.boss) setTimeout(() => ctx.audio.vo('final_round'), 1400);
+    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}`, (this.venue ? VENUE_NAME[VENUES.find((v) => tier.modifiers.includes(v))!] + '  /  ' : '')+(glass ? skybridge ? 'SKYBRIDGE  /  ' : 'ICEHOUSE  /  ' : vault ? 'MERIDIAN VAULT  /  ' : '')+firstWords(tier.brief), this.introDur * 1000 - 400); if (tier.boss) ctx.audio.say('Warning. Prime opponent detected.'); if (tier.boss) setTimeout(() => ctx.audio.vo('final_round'), 1400);
     if (tier.boss) ctx.audio.sfx('boss');
     this.view(0, 1, ctx.input.actions);
   }
@@ -630,7 +633,13 @@ export class DiscSession extends BaseSession {
     cam.position.copy(this.camPos); cam.lookAt(this.camLook);
   }
   protected onCountdown() { this.introDone = true; for (const v of this.fv.values()) v.reveal.value = 50; this.ctx.audio.sfx('spawn'); const P = this.sim.player; this.ctx.vfx.ring(P.x, P.y + 1.3, P.z, ION, 0.1, 1, 0.5); }
-  protected onStart() { this.ctx.audio.intensity = 0.6; }
+  private low = false;
+  protected onStart() {
+    this.ctx.audio.intensity = 0.6; const v = VENUES.find((n) => this.tier.modifiers.includes(n)), set = this.sim.district ? 'street' : v === 'express' ? 'express' : v === 'orbit' ? 'weightless' : v === 'foundry' ? 'furnace' : null;
+    if (set) setTimeout(() => { if (this.phase === 'play') speak(this.ctx.audio, set); }, 2600);
+  }
+  /** 🩸 One warning each time the player drops under a third, not one per hit. */
+  private callHurt(hp: number, max: number) { const low = hp > 0 && hp < max * .34; if (low && !this.low) speak(this.ctx.audio, 'hurt'); if (hp > max * .5 || low) this.low = low; }
 
   protected step(dt: number, a: Actions, first: boolean) {
     const it = this.intent, P = this.sim.player, xr = this.ctx.xr;
@@ -663,7 +672,7 @@ export class DiscSession extends BaseSession {
       const g = this.xr ? xr.headForward(this.v2) : this.v2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), gl = Math.hypot(g.x, g.z) || 1, look = [g.x / gl, g.z / gl], push = ml < 0.3 ? look : [it.mx / Math.min(1, ml), it.mz / Math.min(1, ml)];
       this.hopTo = -1; for (const [x, z] of this.xr ? [look, push] : [push, look]) { this.hopTo = this.sim.hopTarget(P, x, z); this.hopDir.set(x, 0, z); if (this.hopTo >= 0) break; }
       if (a.jump) {
-        this.jumpT = 0.4; const why = this.hopTo < 0 || this.sim.interfereT > 0 ? this.sim.hopRefused(P, look[0], look[1]) : '';
+        this.jumpT = 0.5; const why = this.hopTo < 0 || this.sim.interfereT > 0 ? this.sim.hopRefused(P, look[0], look[1]) : '';
         if (why) this.ctx.hud.toast({ jammed: 'TRANSFER JAMMED', down: 'THAT PLATFORM IS GONE', far: 'TOO FAR TO JUMP · WAIT FOR IT TO COME CLOSER' }[why], 'warn');
       }
     }
@@ -689,7 +698,7 @@ export class DiscSession extends BaseSession {
     } else this.waveT = this.waveWas = 0;
     this.swingHeld = a.throwHeld;
     this.sim.step(dt, it);
-    for (const e of this.sim.events) { if (e.id === P.id && (e.type === 'jump' || e.type === 'hop' || e.type === 'fall')) this.jumpT = 0; this.onEvent(e); } this.sim.events.length = 0;
+    for (const e of this.sim.events) { if (e.id === P.id && (e.type === 'jump' || e.type === 'hop' || e.type === 'fall')) this.jumpT = 0; if (this.sim.roam) this.learn(e); this.onEvent(e); } this.sim.events.length = 0;
   }
   private jumpT = 0; private qa = new THREE.Quaternion(); private qb = new THREE.Quaternion(); private releaseTimes = new Map<THREE.AnimationClip, number>();
   /** Time in a Throw clip at which the disc leaves the hand: where its hand prop is scaled away. */
@@ -698,17 +707,33 @@ export class DiscSession extends BaseSession {
     if (t === undefined) { t = clip.duration * 0.45; const tr = clip.tracks.find((k) => /PropDisc(?!Back)/.test(k.name) && k.name.endsWith('.scale')); if (tr) for (let i = 0; i < tr.times.length; i++) if (tr.values[i * 3] < 0.5) { t = tr.times[i]; break; } this.releaseTimes.set(clip, t); }
     return t;
   }
-  /** 🥢 The staff explains itself while it is new in the hand, one move at a time. */
-  private staffLesson(since: number): string {
-    const dev = this.ctx.input.actions.device, xr = this.ctx.xr;
-    return [
-      'STRIKE:  ' + ctl(dev, 'LEFT CLICK', 'RT', 'SWING YOUR HAND') + ' · BATS DISCS BACK',
-      'THROW THE STAFF:  ' + ctl(dev, 'R', 'RB', 'HOLD THE GRIP, SWING, LET GO') + ' · IT COMES BACK',
-      'GROUND SLAM:  ' + ctl(dev, 'SPACE, THEN LEFT CLICK', 'A, THEN RT', xr.labels.jump + ', THEN SWING') + ' · HITS ALL AROUND YOU',
-      'SPIN:  ' + ctl(dev, 'SHIFT, THEN LEFT CLICK', 'B, THEN RT', xr.labels.dodge + ', THEN SWING') + ' · THRUST:  ' + ctl(dev, 'SHIELD UP + CLICK', 'SHIELD UP + RT', 'STAB FORWARD'),
-      `LIGHT BLADE (${WAVE_COST} CHARGES):  ` + ctl(dev, 'HOLD left click until it flares, then let go', 'HOLD RT until it flares, then let go', 'HOLD THE TRIGGER until it flares, then SWING'),
-      'SWAP WITH YOUR DISCS:  ' + ctl(dev, 'Q', 'Y', 'TAP ' + xr.labels.menu),
-    ][Math.min(5, Math.floor(since / 4))];
+  /** 🎓 Staff moves the player has already pulled off, kept between streets so a lesson learned is never repeated. */ private static readonly known = new Set<string>();
+  /**
+   * 🥢 What to do with the staff right now. Danger first (someone is swinging at you), then the opening in front of you,
+   * then the next move you have not tried yet. Each lesson stays up until you have done it.
+   */
+  private staffCoach(): string | null {
+    const dev = this.ctx.input.actions.device, xr = this.ctx.xr, sim = this.sim, P = sim.player, known = DiscSession.known, hitKey = ctl(dev, 'LEFT CLICK', 'RT', 'SWING YOUR HAND');
+    const foe = sim.fighters.find((f) => f.strike && f.team === 1 && f.alive && Math.hypot(f.x - P.x, f.z - P.z) < 4);
+    if (foe) return `INCOMING SWING · ${ctl(dev, 'RIGHT CLICK', 'LT', 'RAISE YOUR SHIELD')} AS THE RING CLOSES, OR ${ctl(dev, 'SHIFT', 'B', xr.labels.dodge)} AWAY`;
+    if (sim.approaching && known.has('swing')) return null;
+    const near = sim.melee.mark(P);
+    if (near?.f.stagger && near.f.stagger > .4) return `THEY ARE STUNNED · ${hitKey} NOW`;
+    if (!known.has('swing')) return near ? `STRIKE:  ${hitKey} · THE RING MARKS WHO YOU WILL HIT` : `LIGHT STAFF IN HAND · WALK UP TO A RIVAL, THEN ${hitKey}`;
+    const next = ([
+      ['finish', `THREE STRIKES IN A ROW BREAK A SHIELD:  ${hitKey} ×3`],
+      ['parry', 'PARRY:  ' + ctl(dev, 'RIGHT CLICK', 'LT', 'RAISE YOUR SHIELD') + ' JUST AS THEIR RING CLOSES · IT STUNS THEM'],
+      ['hurl', 'THROW THE STAFF:  ' + ctl(dev, 'R', 'RB', 'HOLD THE GRIP, SWING, LET GO') + ' · IT COMES BACK'],
+      ['slam', 'GROUND SLAM:  ' + ctl(dev, 'SPACE, THEN LEFT CLICK', 'A, THEN RT', xr.labels.jump + ', THEN SWING') + ' · HITS ALL AROUND YOU'],
+      ['wave', `LIGHT BLADE (${WAVE_COST} CHARGES):  ` + ctl(dev, 'HOLD LEFT CLICK until it flares, let go', 'HOLD RT until it flares, let go', 'HOLD THE TRIGGER until it flares, then SWING')],
+      ['stow', 'SWAP TO YOUR DISCS AND BACK:  ' + ctl(dev, 'Q', 'Y', 'TAP ' + xr.labels.menu)],
+    ] as const).find(([k]) => !known.has(k));
+    return next && !sim.approaching ? next[1] : null;
+  }
+  /** Marks a staff move as learned when it happens. */
+  private learn(e: any) {
+    const P = this.sim.player, known = DiscSession.known; if (e.id !== undefined && e.id !== P.id) return;
+    const k = e.type === 'swing' ? (e.combo === 2 && !e.move ? '' : e.combo === 2 ? 'finish' : 'swing') : ({ parry: 'parry', staffHurl: 'hurl', staffSlam: 'slam', staffWave: 'wave', staffStow: 'stow' } as Record<string, string>)[e.type]; if (k) { known.add(k); if (k === 'finish') known.add('swing'); }
   }
   private hopTo = -1; private hopDir = new THREE.Vector3();
   private aim = new THREE.Vector3(0, 0, -1); private aimPower = 1; private wasHeld = false;
@@ -806,7 +831,7 @@ export class DiscSession extends BaseSession {
         }
         hud.toast('ARC LINK · SECOND TARGET','good'); audio.sfx('power'); break;
       case 'strikeBlocked': hud.toast('BLAST BLOCKED · −30 SHIELD', 'good'); audio.sfx('block', e, 0.7); vfx.ring(e.x, e.y, e.z, 0xbfe9ff, .3, 3, .4); xr.pulse('both', .9, 160); break;
-      case 'staff': hud.toast(`LIGHT STAFF · IN HAND UNTIL THE CHARGE RUNS OUT`, 'good'); this.staffTaught = this.sim.time; audio.sfx('rearm'); audio.sfx('power'); vfx.ring(e.x, .1, e.z, ION, .4, 4, .5); vfx.motes(e.x, .2, e.z, ION, .6, 2.4, 40); xr.pulse('both', .8, 180); audio.say('Light staff acquired.'); break;
+      case 'staff': hud.toast(`LIGHT STAFF · IN HAND UNTIL THE CHARGE RUNS OUT`, 'good'); audio.sfx('rearm'); audio.sfx('power'); vfx.ring(e.x, .1, e.z, ION, .4, 4, .5); vfx.motes(e.x, .2, e.z, ION, .6, 2.4, 40); xr.pulse('both', .8, 180); audio.say('Light staff acquired.'); break;
       case 'staffDive': hud.toast('GROUND SLAM', 'score'); audio.sfx('swing'); break;
       case 'staffSlam': { const col = suitLight(this.ctx.settings.skin); vfx.ring(e.x, e.y + .08, e.z, col, .4, SLAM_REACH, .4); vfx.ring(e.x, e.y + .1, e.z, 0xffffff, .2, SLAM_REACH * .7, .28); vfx.sparks(e.x, e.y + .2, e.z, col, 60, 13, .5, { x: 0, y: 1, z: 0 }); vfx.shatter(e.x, e.y + .1, e.z, 0x9fdcff, 40, .5, undefined, 6); vfx.flash(e.x, e.y + 1, e.z, col, 18); audio.sfx('crack'); audio.sfx('explosion', { x: e.x, y: e.y, z: e.z }); engine.addShake(.5); xr.pulse('both', 1, 180); input.rumble(1, .7, 200); break; }
       case 'staffHurl': audio.sfx('swing'); audio.sfx('throw'); xr.pulse(xr.dominant, .9, 110); input.rumble(.5, .7, 110); break;
@@ -819,10 +844,10 @@ export class DiscSession extends BaseSession {
         if (e.move === 'thrust') { const h = Math.hypot(f.ax, f.az) || 1; for (const k of [1.6, 3, 4.6]) vfx.ring(f.x + f.ax / h * k, f.y + 1.2, f.z + f.az / h * k, col, .1, .9, .22 + k * .03, { x: f.ax, y: 0, z: f.az }); }
         if (e.move === 'spin') { vfx.ring(f.x, f.y + 1, f.z, col, 1.2, 3.8, .3); vfx.ring(f.x, f.y + 1.3, f.z, 0xffffff, .8, 3.6, .22); for (const k of [2.1, 4.2]) this.weapons.slash(f.x, f.y + 1.15, f.z, yaw + k, 2, col, false); }
  if (v) { v.tell.visible = false; if (v.inst.actions.Throw) { v.inst.play('Throw', .04, true); v.inst.actions.Throw.paused = false; v.inst.actions.Throw.timeScale = 2.6; v.hold = .34; } } if (own) { xr.pulse(xr.dominant, .7, 70); input.rumble(.2, .5, 70); } } break;
-      case 'meleeTell': if (v) { v.tell.visible = true; v.tellT = 0; v.tellDur = e.dur; (v.tell.material as THREE.MeshBasicMaterial).color.setHex(HOSTILE); } audio.sfx('tellHoming', pos); this.teach('duelist', 'DUELIST · BLOCK LATE TO PARRY, OR STEP BACK'); break;
+      case 'meleeTell': if (v) { v.tell.visible = true; v.tellT = 0; v.tellDur = e.dur; (v.tell.material as THREE.MeshBasicMaterial).color.setHex(HOSTILE); } audio.sfx('tellHoming', pos); this.teach('duelist', 'IT IS SWINGING · BLOCK AS THE RING CLOSES, OR STEP BACK'); break;
       case 'deflect': vfx.sparks(e.x, e.y, e.z, 0xffffff, 30, 12, .4); vfx.ring(e.x, e.y, e.z, 0xffffff, .2, 2.6, .3); audio.sfx('parry', e); hud.toast('DISC BATTED BACK', 'score'); xr.pulse(xr.dominant, 1, 90); break;
       case 'podDrop': { const p = this.sim.melee.pods.find((q) => q.kind === e.kind); if (p) this.weapons.dropPod(p.id, p.kind); audio.sfx('whoosh', e); hud.toast(`WEAPON DROP · ${ARMS[p?.kind ?? 'javelin'].name}`, 'good'); break; }
-      case 'arms': { const a = ARMS[e.kind as keyof typeof ARMS]; hud.toast(`${a.name} ×${a.ammo} · ${a.note}`, 'good'); audio.sfx('rearm'); audio.sfx('power'); vfx.ring(e.x, e.y + .2, e.z, AMP, .4, 3.4, .45); xr.pulse('both', .7, 150); break; }
+      case 'arms': { const a = ARMS[e.kind as keyof typeof ARMS]; hud.toast(`${a.name} ×${a.ammo} · ${a.note}`, 'good'); audio.sfx('rearm'); audio.sfx('power'); speak(audio, 'armed'); vfx.ring(e.x, e.y + .2, e.z, AMP, .4, 3.4, .45); xr.pulse('both', .7, 150); break; }
       case 'armsSpent': hud.toast('WEAPON SPENT · BACK TO DISCS', 'warn'); break;
       case 'padLive': if (this.sim.district && Math.abs(P.z - e.z) < 40) { if (e.zone === 'club') { audio.sfx('surge', e, .8); vfx.ring(e.x, .1, e.z, 0xff3fd0, e.r * .6, e.r * 1.1, .35); } else { audio.sfx('explosion', e, 1.3); vfx.sparks(e.x, .2, e.z, 0xffa53a, 40, 11, .6, { x: 0, y: 2, z: 0 }); } } break;
       case 'gustWarn': audio.sfx('warn'); hud.toast(`CROSSWIND ${e.dir > 0 ? '▶▶▶' : '◀◀◀'}`, 'warn'); xr.pulse(e.dir > 0 ? 'left' : 'right', .4, 260); break;
@@ -830,6 +855,17 @@ export class DiscSession extends BaseSession {
       case 'slamWarn': audio.sfx('warn'); audio.sfx('scrape', undefined, .6); hud.toast('IMPACT COMING · JUMP', 'danger'); xr.pulse('both', .35, 500); break;
       case 'slam': audio.sfx('explosion'); audio.sfx('boss', undefined, .7); xr.pulse('both', 1, 420); input.rumble(1, .8, 420); engine.addShake(1); for (const p of this.sim.platforms) { vfx.ring(p.x, p.y + .15, p.z, 0xff8a3a, 1, p.r * 1.7, .55); vfx.sparks(p.x, p.y - 2, p.z, 0xffa04a, 14, 10, .7, { x: 0, y: 1, z: 0 }); } break;
       case 'slamHit': if (mine) hud.toast('THROWN BY THE IMPACT', 'danger'); vfx.sparks(e.x, e.y + .2, e.z, 0xff8a3a, 18, 7, .4, { x: 0, y: 1, z: 0 }); break;
+      case 'floatWarn': audio.sfx('warn'); audio.sfx('shieldDown'); hud.toast('GRAVITY CUTTING OUT', 'warn'); xr.pulse('both', .3, 400); break;
+      case 'float': audio.sfx('power', undefined, .6); audio.sfx('whoosh', undefined, .6); hud.toast('WEIGHTLESS · RIVALS CANNOT SHIELD', 'good'); xr.pulse('both', .5, 200); break;
+      case 'floatEnd': audio.sfx('land'); audio.sfx('platformUp'); if (P.jumpT <= 0) engine.addShake(.25); xr.pulse('both', .6, 90); break;
+      case 'ventWarn': audio.sfx('warn'); audio.sfx('scrape', undefined, .5); hud.toast('VENTS · STAND IN THE BLUE LANE', 'danger'); xr.pulse('both', .4, 400); break;
+      case 'vents': audio.sfx('explosion'); audio.sfx('surge', undefined, .6); engine.addShake(.5); xr.pulse('both', .7, 300); input.rumble(.7, .5, 300); break;
+      case 'ventHit': vfx.sparks(e.x, e.y + .4, e.z, 0xff7a26, 40, 10, .6, { x: 0, y: 2, z: 0 }); if (!mine) audio.sfx('hit', e); break;
+      case 'maul': vfx.ring(e.x, e.y - .7, e.z, 0xffa53a, .4, BLAST.reach, .4); vfx.ring(e.x, e.y - .6, e.z, 0xffffff, .2, BLAST.reach * .7, .28); vfx.sparks(e.x, e.y, e.z, 0xff8a2a, 90, 15, .7); vfx.shatter(e.x, e.y, e.z, 0xffc27a, 40, .6, undefined, 8); vfx.flash(e.x, e.y, e.z, 0xffa53a, 40); audio.sfx('explosion', e); audio.sfx('crack', e); engine.addShake(.6); xr.pulse('both', .8, 160); break;
+      case 'vortex': vfx.ring(e.x, e.y, e.z, 0xb78bff, WELL.reach, .3, .7); vfx.flash(e.x, e.y, e.z, 0xb78bff, 26); audio.sfx('surge', e, .5); audio.sfx('power', e); break;
+      case 'noDisc': if (mine) { hud.toast('DISCS COMING BACK · KEEP HOLDING TO THROW', 'info'); xr.pulse(xr.dominant, .3, 50); } break;
+      case 'staffCharged': hud.toast(`STAFF RECHARGED · ${e.left}`, 'good'); audio.sfx('rearm'); break;
+      case 'lunge': audio.sfx('dodge'); xr.pulse(xr.dominant, .5, 60); break;
       case 'arc': this.bolts.strike(e.x, e.y, e.z, e.tx, e.ty, e.tz, 0x9fd0ff); vfx.sparks(e.tx, e.ty, e.tz, 0xbfe4ff, 26, 8, .4); vfx.flash(e.tx, e.ty, e.tz, 0x9fd0ff, 26); audio.sfx('zap', { x: e.tx, y: e.ty, z: e.tz }); break;
       case 'monolithHit': vfx.shatter(e.x, e.y, e.z, 0xffa060, 26, .6, undefined, 6); audio.sfx('crack', e); audio.sfx('towerFall', e); hud.toast('TOWER LOOSE', 'score'); break;
       case 'monolithCall': audio.sfx('warn'); audio.sfx('quake', e); hud.toast('TOWER FALLING · LEAVE THE RED STRIP', 'danger'); xr.pulse('both', .5, 300); this.teach('monolith', 'RIVAL TOWERS FALL TOO · HIT ONE WITH A DISC'); break;
@@ -844,7 +880,7 @@ export class DiscSession extends BaseSession {
       case 'plunge': audio.sfx('explosion'); audio.sfx('whoosh', undefined, .5); this.fallCam = .001; if (engine.reducedMotion) engine.fadeTo(1, 5); vfx.shatter(e.x, .3, e.z, 0x7fc8ff, 90, 5); break;
       case 'plungeSky': this.fallCam = 0; if (!engine.reducedMotion) engine.fadeTo(0, 4); audio.sfx('whoosh', undefined, .7); hud.toast(this.sim.district!.name.toUpperCase(), 'good'); break;
       case 'plungeLand': this.fallCam = 0; engine.fadeTo(0, 3); audio.sfx('explosion'); audio.sfx('land'); vfx.ring(e.x, .1, e.z, ION, 1, 16, .8); vfx.ring(e.x, .1, e.z, 0xffffff, .6, 8, .45); vfx.sparks(e.x, .2, e.z, ION, 50, 14, .6, { x: 0, y: 1, z: 0 }); xr.pulse('both', 1, 320); input.rumble(1, 1, 320); engine.addShake(1); break;
-      case 'gantryHorn': audio.sfx('warn'); audio.sfx('boss', undefined, 1.6); hud.toast('LOW GANTRY · JUMP', 'danger'); xr.pulse('both', .5, 300); break;
+      case 'gantryHorn': audio.sfx('warn'); audio.sfx('boss', undefined, 1.6); hud.toast(e.kind === 'half' ? 'GATE COMING · STAND IN THE BLUE HALF' : e.kind === 'double' ? 'TWO LOW BEAMS · JUMP TWICE' : 'LOW BEAM COMING · JUMP OVER IT', 'danger'); xr.pulse('both', .5, 300); break;
       case 'gantryHit': vfx.sparks(e.x, e.y, e.z, 0xffa02c, 40, 12, .5, { x: -1.4, y: .5, z: 0 }); audio.sfx('clash', e); break;
       case 'targeted':
         this.teach('drone', 'DRONE LOCK · LEAVE THE CIRCLE OR HOLD SHIELD'); audio.sfx('warn',e); xr.pulse('both',.25,70); break;
@@ -886,7 +922,7 @@ export class DiscSession extends BaseSession {
         xr.pulse('both', .22, 70); break;
       case 'streetOpen':
         audio.sfx('ready'); hud.toast('ROUTE OPEN · ' + e.name.toUpperCase(), 'good');
-        vfx.ring(0, .08, e.z, ION, 1, 14, .7); xr.pulse('both', .3, 80);
+        vfx.ring(0, .08, e.z, ION, 1, 14, .7); xr.pulse('both', .3, 80); speak(audio, 'streetOpen');
         if (this.sim.plunge?.ahead) { hud.toast('CRACKED ROAD AHEAD · GET READY TO RUN', 'warn'); audio.sfx('quake', { x: 0, y: 0, z: e.z - 14 }); } break;
       case 'wave': hud.banner(`WAVE ${e.index + 1} / ${e.total}`, 'Reinforcements materialising', 2000); speak(audio, 'wave'); break;
       case 'bossIntro': this.bossName = e.title; break;
@@ -1111,7 +1147,7 @@ export class DiscSession extends BaseSession {
           v.shield.position.copy(this.v2.set(-.115, -.065, -.71).applyQuaternion(cam.quaternion)).add(cam.position).sub(v.root.position);
           v.shield.scale.setScalar(.28); v.shield.quaternion.copy(cam.quaternion); v.shield.rotateZ(t * .7);
         } else { v.shield.position.set(f.ax * 0.8, 1.25, f.az * 0.8); v.shield.scale.setScalar(1); v.shield.rotation.set(0, f.yaw, t * 0.7, 'YXZ'); } const u = (v.shield.material as THREE.ShaderMaterial).uniforms; u.uOpacity.value = 0.5 + 0.5 * (f.shield / f.maxShield); u.uFlash.value = f.shieldT < 0.22 ? 0.6 : 0; }
-      if (v.tell.visible) { v.tellT += dt; const k = clamp(v.tellT / v.tellDur, 0, 1); v.tell.position.set(f.ax * 0.5, 1.5, f.az * 0.5); v.tell.lookAt(cam.getWorldPosition(this.v)); v.tell.scale.setScalar(3.2 - 2.4 * k); v.tell.rotateZ(k * 3); (v.tell.material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.7 * k; if (!f.winding && v.tellT > 0.1) v.tell.visible = false; }
+      if (v.tell.visible) { v.tellT += dt; const k = clamp(v.tellT / v.tellDur, 0, 1); v.tell.position.set(f.ax * 0.5, 1.5, f.az * 0.5); v.tell.lookAt(cam.getWorldPosition(this.v)); v.tell.scale.setScalar(3.2 - 2.4 * k); v.tell.rotateZ(k * 3); (v.tell.material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.7 * k; if (!f.winding && !f.strike && v.tellT > 0.1) v.tell.visible = false; }
       v.ring.visible = !self && !f.falling && !f.hop && f.jumpT <= 0; (v.ring.material as THREE.MeshBasicMaterial).opacity = f.invuln > 0 ? 0.3 + 0.5 * Math.abs(Math.sin(t * 20)) : 0.85;
       if (v.marker && Math.abs(v.hpShown - (f.hp + (f.shieldLock > 0 ? 0.5 : 0))) > 0.01) this.drawMarker(v, f);
     }
@@ -1217,15 +1253,19 @@ export class DiscSession extends BaseSession {
     cam.getWorldPosition(this.v); cam.getWorldDirection(this.v2); audio.listener(this.v.x, this.v.y, this.v.z, this.v2.x, this.v2.y, this.v2.z);
     // music follows risk: more attackers / low integrity raise the percussion layers
     if (this.phase === 'play') audio.intensity = damp(audio.intensity, clamp(0.45 + sim.enemiesAlive() * 0.1 + (P.hp < P.maxHp * 0.4 ? 0.25 : 0) + (this.tier.boss ? 0.2 : 0), 0, 1), 1.5, dt);
-    if (P.hp < this.lastHp - 0.5) this.lastHp = P.hp; else this.lastHp = P.hp;
+    this.lastHp = P.hp; if (this.phase === 'play') this.callHurt(P.hp, P.maxHp);
     // coaching for the opening tiers: the goal, then each core control until it has been used
     const dev = a.device; hud.menuHint = ctl(dev, 'ESC — MENU · C — VIEW', 'START — MENU', `HOLD ${xr.labels.menu} — MENU / EXIT`);
     const failing = this.phase === 'play' && sim.platforms[P.platform]?.state === 'warn' && !P.hop;
     const danger = sim.drones.length && sim.drones.find(o=>Math.hypot(P.x-o.tx,P.z-o.tz)<o.radius);
     const strike = danger && this.phase==='play' ? (danger.warden ? 'WARDEN BLAST · STEP OUT OR SHOOT IT · ' : 'DRONE BLAST · STEP OUT OR HOLD SHIELD · ')+(danger.start+danger.duration-sim.time).toFixed(1)+'s' : '';
+    const quake = sim.plunge?.phase === 'shake' || sim.plunge?.phase === 'run' || sim.plunge?.active, staffTip = this.phase === 'play' && this.tool === 'staff' && !quake ? this.staffCoach() : null;
+    const rack = this.phase === 'play' && !P.staff && !quake ? sim.melee.racks.find((r) => r.wait <= 0 && Math.hypot(r.x - P.x, r.z - P.z) < 16) : undefined;
+    const cyaw = this.xr ? xr.headYaw() : this.yaw;
     if (failing) hud.coach('THIS PLATFORM IS ABOUT TO DROP — ' + ctl(dev, 'MOVE TOWARD ANOTHER AND PRESS SPACE', 'PUSH TOWARD ANOTHER AND PRESS A', 'LOOK AT ANOTHER AND PRESS ' + xr.labels.jump));
-    // the staff explains itself while it is new in the hand, one idea at a time
-    else if (this.phase === 'play' && this.tool === 'staff' && sim.time - this.staffTaught < 24) hud.coach(this.staffLesson(sim.time - this.staffTaught));
+    // the staff explains itself, one idea at a time, and warns of the blow that is about to land
+    else if (staffTip) hud.coach(staffTip);
+    else if (rack) hud.coach(`LIGHT STAFF · WALK INTO THE GLOWING PILLAR · ${Math.ceil(Math.hypot(rack.x - P.x, rack.z - P.z))} M`);
     else if (this.phase === 'play' && (sim.plunge?.phase === 'shake' || sim.plunge?.phase === 'run')) hud.coach(P.z > sim.plunge.start ? 'STAY BACK · THE ROAD IS FALLING' : `RUN! BLUE LINE ${Math.ceil(sim.plunge.left)} m · ${ctl(dev, 'SHIFT', 'B', xr.labels.dodge)} TO DASH`);
     else if (this.phase === 'play' && sim.plunge?.phase === 'gone') hud.coach('BRIDGE FORMING · WAIT AT THE EDGE');
     else if (this.phase === 'play' && sim.plunge?.ahead) hud.coach('CRACKED ROAD AHEAD · WHEN IT SHAKES, RUN FOR THE BLUE LINE');
@@ -1233,7 +1273,9 @@ export class DiscSession extends BaseSession {
     else if (this.phase === 'play' && sim.turbulence?.due && this.tier.modifiers.includes('topple')) hud.coach('IMPACT · ' + ctl(dev, 'SPACE', 'A', xr.labels.jump) + ' TO JUMP · ' + sim.turbulence.due.toFixed(1) + 's');
     else if (this.phase === 'play' && sim.turbulence?.windDir) hud.coach(`CROSSWIND ${sim.turbulence.windDir > 0 ? '▶▶▶' : '◀◀◀'} LEAN INTO IT · SHIELD HOLDS YOU · AIM UPWIND`);
     else if (this.phase === 'play' && sim.monoliths?.threat) hud.coach(`TOWER FALLING · ${sim.monoliths.threat.left.toFixed(1)}s · STEP OUT OF THE RED STRIP`);
-    else if (this.phase === 'play' && sim.gantryIn > 0) hud.coach('LOW GANTRY · ' + ctl(dev, 'SPACE', 'A', xr.labels.jump) + ' TO JUMP · ' + sim.gantryIn.toFixed(1) + 's');
+    else if (this.phase === 'play' && sim.turbulence?.kind === 'foundry' && sim.turbulence.due > 0) { const s = sim.turbulence.coldSide(P), go = s * Math.cos(cyaw); hud.coach(s === 0 ? `COLD LANE · STAY HERE · ${sim.turbulence.due.toFixed(1)}s` : `${go > 0 ? '▶▶' : '◀◀'} MOVE TO THE BLUE LANE · ${sim.turbulence.due.toFixed(1)}s`); }
+    else if (this.phase === 'play' && sim.turbulence?.float) hud.coach('WEIGHTLESS · RIVALS CANNOT SHIELD · ' + ctl(dev, 'HOLD RIGHT CLICK', 'HOLD LT', 'RAISE YOUR SHIELD') + ' TO GRIP THE DECK');
+    else if (this.phase === 'play' && sim.gantryIn > 0) hud.coach(sim.gantryKind === 'half' ? ((P.z - sim.platforms[P.platform].z) * sim.gantrySide < .15 ? 'GATE COMING · YOU ARE CLEAR · STAY IN THE BLUE HALF' : `GATE COMING · STEP ${(sim.gantrySide > 0) === (Math.cos(cyaw) < 0) ? 'FORWARD' : 'BACK'} INTO THE BLUE HALF · ${sim.gantryIn.toFixed(1)}s`) : sim.gantryIn < .45 ? 'JUMP NOW · ' + ctl(dev, 'SPACE', 'A', xr.labels.jump) : `LOW BEAM · ${ctl(dev, 'SPACE', 'A', xr.labels.jump)} WHEN IT REACHES YOU · ${sim.gantryIn.toFixed(1)}s`);
     else if (this.phase==='play' && atEdge) hud.coach('OPEN EDGE · MOVE BACK TOWARD THE CENTRE');
     else if (this.phase==='play' && sim.strikeZone)
       hud.coach('AIR STRIKE · LEAVE RED · LURE RIVALS IN TO STUN');

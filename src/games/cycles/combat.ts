@@ -1,3 +1,4 @@
+import { FloorShift, planObstacles, type FloorPlan } from './floors';
 import { eject, recover, riderHit, type FallenRider } from './recovery';
 import { hitOnFoot, knock, stepWalk, throwRider, type FootInput, type Walk } from './onFoot';
 import { Shutter } from './shutter';
@@ -17,6 +18,7 @@ export interface RivalDef { profile: CycleAi['profile']; skill: number; model: s
 export interface CombatConfig {
   survivalSeconds?: number; half: number; seed: number; speed: number; rivals: readonly RivalDef[]; modifiers: readonly string[];
   pillars: number; pressure?: number; aiSkill: number; hazardMul: number; resources: number;
+  /** Walls built into the arena (see floors.ts). */ floor?: FloorPlan;
 }
 /**
  * Jump ramp ('ramps' tiers): riding up it in its launch direction throws the cycle into the air for AIR_TIME seconds.
@@ -65,7 +67,7 @@ export interface Cycle {
 export type PowerKind = 'phase' | 'purge' | 'shock' | 'boost' | 'leap';
 /** Ion lane: a long floor strip. Riding along it (not across) speeds you up and charges boost — for anyone. */
 export interface IonLane { x: number; z: number; len: number; hw: number; axis: 0 | 1 }
-export interface Obstacle { breakable?: boolean; x: number; z: number; hx: number; hz: number; state: 'solid' | 'warn' | 'off'; t: number; dyn: boolean; kind: 'pillar' | 'pit'; /** when a pit opened */ since?: number }
+export interface Obstacle { breakable?: boolean; /** which half of a shifting floor it belongs to */ set?: 0 | 1; x: number; z: number; hx: number; hz: number; state: 'solid' | 'warn' | 'off'; t: number; dyn: boolean; kind: 'pillar' | 'pit'; /** when a pit opened */ since?: number }
 export interface Pickup { x: number; z: number; kind: PowerKind; alive: boolean; id: number }
 
 const MIN_TURN = 0.9, TRAIL_HW = 0.14, BODY_HW = 0.22;
@@ -80,6 +82,7 @@ export class CombatSim {
   half: number; readonly half0: number; readonly gw: number; grid: Uint8Array; stamp: Uint32Array; stampId = 0;
   discGuard = false;
   /** Gates, hunting mines and the wall-clearing pulse (tiers 85+). */ readonly hazards: GridHazards;
+  /** the rider carrying the core ('bounty'): derez it and the event is won */ courier = 0; shift: FloorShift | null = null;
   readonly shutters: Shutter[] = []; /** the train line across the arena ('freight') */ freight: Freight | null = null;
   readonly fields: FluxField[] = [];
   stats: CycleStats = { trapKills: 0, rivalsDown: 0, grindMeters: 0, nearMisses: 0, breaches: 0, time: 0, score: 0, pickups: 0 };
@@ -142,6 +145,12 @@ export class CombatSim {
     // ion lanes: a cross of fast strips (offset so they do not run down the spawn lanes)
     if (cfg.modifiers.includes('ion-lanes')) { const o = Math.round(H * 0.34); this.lanes.push({ x: 0, z: o, len: H * 0.82, hw: 2.2, axis: 0 }, { x: 0, z: -o, len: H * 0.82, hw: 2.2, axis: 0 }); if (cfg.modifiers.includes('ion-grid')) this.lanes.push({ x: o + 6, z: 0, len: H * 0.6, hw: 2.2, axis: 1 }, { x: -o - 6, z: 0, len: H * 0.6, hw: 2.2, axis: 1 }); }
     this.hazards = new GridHazards(this); if (cfg.modifiers.includes('freight')) this.freight = new Freight(this);
+    // walls built into the arena: only where the plan leaves every spawn lane, ramp, gate, beacon, lane and rail alone
+    const plan = cfg.floor ?? 'open', hits = (x: number, z: number, hx: number, hz: number, ax: number, az: number, w: number, d = w) => Math.abs(ax - x) < hx + w && Math.abs(az - z) < hz + d;
+    for (const o of planObstacles(plan, H, (x, z, hx, hz) => this.clearOfSpawns(x, z, hx + 3.5, hz + 3.5) && !this.freight?.near(z, hz + 5) && ![...this.ramps, ...this.arrows].some((q) => hits(x, z, hx, hz, q.x, q.z, 13)) && !this.decks.some((q) => hits(x, z, hx, hz, q.x, q.z, q.hx + 5, q.hz + 5))
+      && !this.hazards.gates.some((q) => hits(x, z, hx, hz, q.x, q.z, 13)) && !this.relays.some((q) => hits(x, z, hx, hz, q.x, q.z, RELAY_RADIUS + 5)) && !this.shutters.some((q) => hits(x, z, hx, hz, q.x, q.z, 13)))) this.addObstacle(o);
+    if (plan === 'shift' && this.obstacles.some((o) => o.set === 1)) this.shift = new FloorShift(this, (o, on) => this.fill(o, on ? 255 : 0));
+    if (cfg.modifiers.includes('bounty') && cfg.rivals.length > 1) this.courier = 2;
     // static pillars, kept clear of spawn lanes
     for (let i = 0; i < cfg.pillars; i++) {
       for (let tries = 0; tries < 30; tries++) {
@@ -197,7 +206,7 @@ export class CombatSim {
       }
       this.stepCycle(c, c.isPlayer ? intent : aiDrive(this, c, dt), dt);
     }
-    this.hazards.step(dt); this.freight?.step(dt, (x, z, hx, hz) => this.eraseWalls(x, z, hx, hz), (id) => this.crash(this.cycles[id - 1], 'train', 0));
+    this.shift?.step(dt); this.hazards.step(dt); this.freight?.step(dt, (x, z, hx, hz) => this.eraseWalls(x, z, hx, hz), (id) => this.crash(this.cycles[id - 1], 'train', 0));
     if (this.discsOn) this.stepGridDiscs(dt);
     for (let i=0;i<this.cycles.length;i++) for (let j=i+1;j<this.cycles.length;j++) {
       const a=this.cycles[i], b=this.cycles[j];
@@ -233,7 +242,7 @@ export class CombatSim {
       this.events.push({ type: 'relay', index: this.relays.indexOf(beacon), count: this.relayCount });
     }
     if (!this.player.alive) { this.state = 'lost'; this.events.push({ type: 'lose' }); }
-    else if ((this.relays.length > 0 && this.relayCount === this.relays.length) || this.aliveRivals() === 0 || this.time >= (this.cfg.survivalSeconds ?? Infinity)) { this.state = 'won'; this.events.push({ type: 'win' }); }
+    else if ((this.relays.length > 0 && this.relayCount === this.relays.length) || this.aliveRivals() === 0 || (this.courier > 0 && !this.cycles[this.courier - 1].alive) || this.time >= (this.cfg.survivalSeconds ?? Infinity)) { this.state = 'won'; this.events.push({ type: 'win' }); }
   }
 
   /** Every trail vertex goes through here, so the level it was laid on is always recorded beside it. */
@@ -559,7 +568,7 @@ export class CombatSim {
     c.fallen=undefined;
     this.events.push({ type: 'crash', id: c.id, kind, by, x: hit.x, z: hit.z, dir: c.dir, player: c.isPlayer, speed: c.speed });
     if (!c.isPlayer) {
-      this.stats.rivalsDown++;
+      this.stats.rivalsDown++; if (c.id === this.courier) { this.stats.score += 400; this.events.push({ type: 'bounty', id: c.id, x: hit.x, z: hit.z }); }
       if (by === this.player.id && kind === 'trail') { this.stats.trapKills++; this.stats.score += CYCLE_POINTS.trapKill; this.events.push({ type: 'trap', id: c.id }); }
       else this.stats.score += CYCLE_POINTS.rivalDown;
       if (this.aliveRivals() === 1 && this.player.alive) this.events.push({ type: 'lastEnemy' });

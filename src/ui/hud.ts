@@ -1,4 +1,4 @@
-import { instruments } from './instruments';
+import { instruments, type DashSkin } from './instruments';
 import { eventLabel } from '../progression/types';
 import * as THREE from 'three';
 import type { HudApi } from '../app/context';
@@ -88,7 +88,7 @@ export class Hud implements HudApi {
         this.set('racePos', '1', 'data-on'); this.set('pos', d.solo ? fmtTime(d.time) : 'P' + d.place); this.set('posOf', d.solo ? (d.par ? 'PAR ' + fmtTime(d.par) : '') : '/ ' + d.field);
         this.set('objLabel', d.format); this.set('pips', d.integrity !== undefined ? '<i class="sq"></i>'.repeat(Math.max(0, d.integrity)) : '', 'html');
         this.set('laps', `<b>${d.lapLabel}</b><span>${fmtTime(d.time)}</span>${d.best ? `<span class="dim">BEST ${fmtTime(d.best)}</span>` : ''}`, 'html'); this.set('combo', '');
-        this.set('alert', d.elim !== undefined ? `<b>${this.threatShapes ? '✕ ' : ''}CUT IN ${Math.ceil(d.elim)}s${d.place === d.active ? ' — YOU ARE LAST' : ''}</b>` : d.storm ? '<b class="warn">≋ STORM CELL</b>' : d.gap ? `<b class="ok">TARGET ${d.gap} m</b>` : '', 'html'); this.set('alert', d.elim !== undefined && d.place === d.active ? 'crit' : 'warn', 'data-s');
+        this.set('alert', d.clock !== undefined ? `<b>${this.threatShapes ? '◷ ' : ''}CLOCK ${d.clock.toFixed(1)}s</b>` : d.elim !== undefined ? `<b>${this.threatShapes ? '✕ ' : ''}CUT IN ${Math.ceil(d.elim)}s${d.place === d.active ? ' — YOU ARE LAST' : ''}</b>` : d.storm ? '<b class="warn">≋ STORM CELL</b>' : d.gap ? `<b class="ok">TARGET ${d.gap} m</b>` : '', 'html'); this.set('alert', (d.clock ?? 99) < 5 || (d.elim !== undefined && d.place === d.active) ? 'crit' : 'warn', 'data-s');
       }
 
     }
@@ -135,6 +135,7 @@ export class Hud implements HudApi {
         c.strokeStyle = '#ffcf40'; c.lineWidth = 3; c.beginPath(); c.arc(b.x * k, b.z * k, 7, 0, 2 * Math.PI); c.stroke();
       }
       incoming(k, r.cycles.find((q: any) => q.player));
+      for (const cy of r.cycles) if (cy.alive && cy.core) { c.strokeStyle = blink ? '#fff2c0' : '#ffb62e'; c.lineWidth = 3; c.beginPath(); c.arc(cy.x * k, cy.z * k, 12, 0, 6.29); c.stroke(); }
       for (const cy of r.cycles) if (cy.alive && !cy.player) arrow(cy.x * k, cy.z * k, cy.h ?? 0, cy.color, 5, false);
       for (const cy of r.cycles) if (cy.alive && cy.player) arrow(cy.x * k, cy.z * k, cy.h ?? 0, cy.color, 6, true);
     } else {
@@ -170,6 +171,7 @@ export class Hud implements HudApi {
    * Instrument-panel rendering of the HUD: shown on the cockpit dash screen and on the in-headset panel
    * (DOM overlays do not render inside a WebXR session). Redrawn at ~12 Hz.
    */
+  /** Look of the cockpit cluster: set by whichever machine is being ridden. */ skin?: DashSkin;
   drawVR(dt: number): boolean {
     this.root.classList.toggle('cockpit', this.vrMode === 'dash');
     if (!this.immersive && this.vrMode !== 'dash') return false;
@@ -179,7 +181,7 @@ export class Hud implements HudApi {
     if (this.vrMode==='dash' && this.mode!=='discs') {
       const msg = this.countText || this.bannerText || (performance.now()-this.lastToastT<1800 ? this.lastToast : '') ||
         this.coachText || (this.subEl.classList.contains('on') ? this.subEl.textContent ?? '' : '');
-      instruments(c,d,this.mode==='combat',this.radar,msg,this.menuHint);
+      instruments(c,d,this.mode==='combat',this.radar,msg,this.menuHint,this.skin);
       return true;
     }
     const F = (px: number, w = 600) => `${w} ${px}px "Saira Condensed", sans-serif`;

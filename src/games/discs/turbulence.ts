@@ -1,20 +1,55 @@
-import { clamp, smooth } from '../../engine/math';
-import type { DiscSim } from './sim';
+import { clamp, lerp, smooth } from '../../engine/math';
+import type { DiscSim, Fighter } from './sim';
 
 /** 🌪️ Storm convoy: a crosswind on a clock. It is called out, then leans on fighters and bends every disc in the air. */
 export const GUST = { every: 9.5, warn: 1.8, blow: 2.8, drift: 1.55, curve: 13 } as const;
 /** 🏙️ Falling tower: it drops, catches on the city, and every deck jolts. In the air you feel nothing. */
 export const SLAM = { every: 10.5, warn: 2.1 } as const;
 
+/** 🛰️ Low orbit: the station's gravity cuts out. Fighters slide, rivals cannot shield, and a raised shield holds your boots to the deck. */
+export const FLOAT = { every: 11.5, warn: 1.9, hold: 3.8, slide: 0.2 } as const;
+/** 🌋 Foundry: two of every deck's three lanes erupt. The third is lit cold; stand in it. */
+export const VENT = { every: 9.5, warn: 2.1, burn: 1.2, lanes: 3 } as const;
+export type TurbulenceKind = 'storm' | 'topple' | 'orbit' | 'foundry';
+
 export class Turbulence {
+  /** 0 = weight, 1 = none. */ float = 0; /** 1 while the vents burn. */ vent = 0; /** The lane, 0 to 2 across x, that stays cold. */ cold = 0; private burnt = new Set<number>();
   /** Signed strength of the crosswind along x, -1 to 1. */ wind = 0;
   /** Which way the next or current gust blows; 0 between gusts. */ windDir = 0;
   /** Seconds until the announced gust or slam lands, 0 when nothing is called. */ due = 0;
   /** Seconds since the last slam. */ sinceSlam = 0;
   private t = 3; private called = false;
-  constructor(private sim: DiscSim, private kind: 'storm' | 'topple') { this.t = kind === 'storm' ? 3.5 : 4; }
+  constructor(private sim: DiscSim, readonly kind: TurbulenceKind) { this.t = kind === 'storm' ? 3.5 : 4; }
 
-  step(dt: number) { this.t += dt; if (this.kind === 'storm') this.stepStorm(dt); else this.stepTopple(dt); }
+  step(dt: number) { this.t += dt; if (this.kind === 'storm') this.stepStorm(dt); else if (this.kind === 'topple') this.stepTopple(dt); else if (this.kind === 'orbit') this.stepOrbit(); else this.stepFoundry(); }
+  /** How much of a fighter's footing is left: 1 on the deck, a slide while weightless, and a raised shield is planted. */
+  footing(f: Fighter) { return this.float > 0.05 && !f.shieldUp ? lerp(1, FLOAT.slide, this.float) : 1; }
+  /** Where `f` stands across its deck: -1 below the cold lane, 0 in it, 1 past it. Drives the arrow the player gets. */
+  coldSide(f: Fighter) { const p = this.sim.platforms[f.platform], w = (2 * p.r) / VENT.lanes, a = p.x - p.r + w * this.cold, x = f.x; return x < a - 0.12 ? -1 : x > a + w + 0.12 ? 1 : 0; }
+
+  private stepOrbit() {
+    const { every, warn, hold } = FLOAT, s = this.sim, k = this.t - every;
+    if (k >= -warn && !this.called) { this.called = true; s.events.push({ type: 'floatWarn' }); }
+    this.due = this.called && k < 0 ? -k : 0; if (k < 0) return;
+    if (this.float === 0) s.events.push({ type: 'float' });
+    this.float = Math.max(0.001, clamp(k / 0.35, 0, 1) * clamp((hold - k) / 0.4, 0, 1));
+    // nothing to brace against: a rival's guard is down for as long as it lasts
+    for (const f of s.fighters) if (!f.isPlayer && f.alive) { f.shieldUp = false; f.shieldLock = Math.max(f.shieldLock, 0.05); }
+    if (k >= hold) { this.t = 0; this.called = false; this.float = 0; s.events.push({ type: 'floatEnd' }); }
+  }
+
+  private stepFoundry() {
+    const { every, warn, burn } = VENT, s = this.sim, k = this.t - every;
+    if (k >= -warn && !this.called) { this.called = true; const next = s.rng.int(0, VENT.lanes - 2); this.cold = next >= this.cold ? next + 1 : next; this.burnt.clear(); s.events.push({ type: 'ventWarn', lane: this.cold }); }
+    this.due = this.called && k < 0 ? -k : 0; if (k < 0) return;
+    if (this.vent === 0) { this.vent = 1; s.events.push({ type: 'vents' }); }
+    for (const f of s.fighters) {
+      if (this.burnt.has(f.id) || !f.alive || f.spawnT > 0 || f.falling || f.hop || this.coldSide(f) === 0) continue; this.burnt.add(f.id);
+      if (f.isPlayer) s.damage(f, Math.round(14 * s.cfg.hazardMul), 0, 0, 'vents'); else { f.stagger = Math.max(f.stagger, f.arch.boss ? 0.8 : 1.7); f.shieldUp = false; }
+      s.events.push({ type: 'ventHit', id: f.id, x: f.x, y: f.y, z: f.z });
+    }
+    if (k >= burn) { if (s.player.alive && !this.burnt.has(s.player.id)) s.award(80, 'Vent cleared'); this.t = 0; this.called = false; this.vent = 0; s.events.push({ type: 'ventsEnd' }); }
+  }
 
   private stepStorm(dt: number) {
     const { every, warn, blow, drift, curve } = GUST, s = this.sim, k = this.t - every;

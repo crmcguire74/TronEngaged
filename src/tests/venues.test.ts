@@ -73,7 +73,7 @@ describe('staff moves', () => { // 🥢
     const step = (s as any).stepFighter.bind(s); (s as any).stepFighter = (f: any, it: any, dt: number) => { if (f.isPlayer) step(f, it, dt); }; s.events.length = 0; return { s, P, F };
   };
   it('a thrust reaches past a swing and through a shield', () => {
-    let d = duel(0, -4.5); d.s.step(DT, { ...still, swing: true }); expect(d.F.hp).toBe(1000);
+    let d = duel(0, -4.5); d.F.shieldUp = true; d.s.step(DT, { ...still, swing: true }); expect(d.F.hp).toBe(1000); // a plain strike lunges in, and the shield stops it
     d = duel(0, -4.5); d.F.shieldUp = true; d.s.step(DT, { ...still, swing: true, thrust: true }); expect(d.F.hp).toBeLessThan(1000);
   });
   it('a swing out of a dodge hits behind you; a plain one does not', () => {

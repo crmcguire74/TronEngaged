@@ -182,9 +182,9 @@ export function binnacle(color:number) {
   const p=tooling(color);
   for(const s of [-1,1]){
     for(const [r,w,lit] of [[.048,.009,false],[.042,.002,true]] as const) {
-      p.arc([s*.209,1.058,.31],r,w,1,lit).rotation.x=.41;
+      p.arc([s*.249,1.058,.31],r,w,1,lit).rotation.x=.41;
     }
-    const path:Point[]=[[s*.115,.843,.04],[s*.244,.972,.194],[s*.297,1.015,.33],[s*.305,1.02,.48],[s*.22,.908,.84]];
+    const path:Point[]=[[s*.21,.843,.04],[s*.315,.95,.194],[s*.345,.995,.33],[s*.335,1.01,.48],[s*.22,.908,.84]];
     p.line(path,.031,false);
     p.line(path.map(([x,y,z])=>[x-s*.009,y+.024,z-.019]),.004);
     p.line([[s*.046,.968,.055],[s*.153,.999,.19],[s*.236,1.005,.28]],.009,false);
@@ -246,10 +246,6 @@ export function consoleFrame(color:number) {
     const rail:Point[]=[[s*.235,.99,.31],[s*.176,.959,.20],[s*.10,.952,.103],[s*.067,.937,.052]];
     p.line(rail,.023,false);
     p.line(rail.map(([x,y,z])=>[x,y+.018,z-.015]),.0028);
-    for(let i=0;i<6;i++){
-      const x=.063+i*.019;
-      p.part(new THREE.BoxGeometry(.012,.012,.096),[s*x,.987,.219],false).rotation.set(-.14,s*.32,0);
-    }
     // Short scale on each shoulder of the cowl.
     for(let j=0;j<5;j++) p.part(new THREE.BoxGeometry(.009,.004,.023),[s*(.094+j*.013),.992,.158+j*.008],true).rotation.y=-s*.32;
     p.oval([s*.34,.95,.388],[.044,.043,.056]);

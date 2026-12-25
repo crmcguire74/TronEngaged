@@ -1,4 +1,4 @@
-import { cockpitKit, hasKit } from './cockpitKit';
+import { bladeCluster, cockpitKit, dashSkin, GAUGE_X, hasKit } from './cockpitKit';
 import type { FallenRider } from './recovery';
 import { hatch, fracture } from './cockpitFx';
 import { binnacle, equipArmor, turbine, tailKit, consoleFrame, bracer } from '../../engine/regalia';
@@ -355,6 +355,7 @@ export class CycleView {
       this.cockpit = c; this.root.add(c);
     }
     if (this.cockpit) this.cockpit.visible = on;
+    if (on) this.ctx.hud.skin = dashSkin(this.model, this.color);
     this.inst.root.visible = !on && !this.lodOn; if (this.lod) this.lod.root.visible = !on && this.lodOn; this.glow.visible = !on && this.built; this.syncRider();
   }
   /**
@@ -366,7 +367,7 @@ export class CycleView {
   /** Builds the cockpit up front (hidden), so its shaders compile during loading rather than on the first switch. */
   prepareCockpit() {
     const a = this.ctx.assets; if (this.cockpit || !['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].some((k) => a.has(k))) return;
-    this.cockpit = this.buildCockpit(); if (a.has('cockpit5') && !hasKit(this.model)) this.cockpit.add(binnacle(this.color),consoleFrame(this.color)); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
+    this.cockpit = this.buildCockpit(); if (a.has('cockpit5') && !hasKit(this.model)) this.cockpit.add(binnacle(this.color),consoleFrame(this.color),bladeCluster(this.color)); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
   }
   private buildCockpit() {
     const assets = this.ctx.assets, key = ['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].find((k) => assets.has(k))!, c = assets.instance(key, { cloneMaterials: true }).root, holo = key === 'cockpit5';
@@ -408,7 +409,7 @@ export class CycleView {
       const g = new HoloGauge(kit?.dial.r ?? 0.05, this.color, i ? 'DRIVE' : 'KM/H', kit?.dial.style), at = new THREE.Object3D(); at.position.copy(d.position); at.quaternion.copy(d.quaternion); d.parent!.add(at);
       // v5 panels are bare quads: aim the gauge straight at the eye. Older dial nodes have local -Z facing the eye, so the
       // disc is turned round to face it, and sunk to just in front of the dial face.
-      if (holo) { at.position.x *= 1.13; at.position.y += .046; at.lookAt(new THREE.Vector3(0, EYE.y, EYE.z)); g.mesh.position.z = 0.004; } else { g.mesh.rotation.y = Math.PI; g.mesh.position.z = 0.0045; }
+      if (holo) { at.position.x = Math.sign(at.position.x) * GAUGE_X; at.position.y += .046; at.lookAt(new THREE.Vector3(0, EYE.y, EYE.z)); g.mesh.position.z = 0.004; } else { g.mesh.rotation.y = Math.PI; g.mesh.position.z = 0.0045; }
       at.add(g.mesh); return [g]; });
     this.rings = (['WheelF', 'WheelR'] as const).flatMap((n) => { const w = c.getObjectByName(n); return w ? [w] : []; }); this.canopyK = this.canopyTarget === 1 && this.ctx.engine.elapsed - this.sealAt < 0.5 ? 0 : this.canopyTarget; this.poseCanopy();
     if (this.yoke && assets.has('hands')) for (const sx of [1, -1]) {

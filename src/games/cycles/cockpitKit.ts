@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { fairing } from '../../engine/fairing';
 import { mergeStatic } from '../../engine/merge';
+import type { DashSkin } from '../../ui/instruments';
 
 /**
  * 🏍️ One cockpit per cycle. The yoke, grips, gloves and display are shared, so the hands always land on the bars; the
@@ -22,12 +23,44 @@ interface Kit {
   /** Overhead structure, hinged behind the rider: it closes over them at the start. */ roof?: (b: Bench) => void;
 }
 
+const WEAVE = `vec3 weave(vec3 p, vec3 n) { vec2 q = (abs(n.y) > .55 ? p.xz : abs(n.x) > .55 ? p.zy : p.xy) * 210.; float fade = 1. - smoothstep(.35, 1.1, max(fwidth(q.x), fwidth(q.y))); vec2 g = floor(q), f = fract(q) - .5; float over = mod(g.x + g.y, 2.); float tow = over > .5 ? f.x : f.y; return vec3((1. - 3.2 * tow * tow) * (over > .5 ? 1. : .62), over, fade); }`;
+type Patch = { color?: string; rough?: string; glow?: string };
+/** Adds object-space surface detail to a standard material. Works after parts are merged, and costs no extra draw. */
+function detail<T extends THREE.MeshStandardMaterial>(m: T, key: string, head: string, { color = '', rough = '', glow = '' }: Patch, uniforms: Record<string, THREE.IUniform> = {}): T {
+  m.onBeforeCompile = (sh: any) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCP, vCN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCP = position; vCN = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCP, vCN;\n' + head).replace('#include <color_fragment>', '#include <color_fragment>\n' + color)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + rough).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + glow);
+  };
+  m.customProgramCacheKey = () => 'cockpit-' + key; return m;
+}
+/** 🧵 Woven carbon, sealed under lacquer. */
+const carbon = <T extends THREE.MeshStandardMaterial>(m: T) => detail(m, 'carbon', WEAVE, {
+  color: 'vec3 wv = weave(vCP, normalize(vCN)); diffuseColor.rgb *= mix(1., .45 + 1.5 * wv.x, wv.z);',
+  rough: 'roughnessFactor = mix(roughnessFactor, .26 + .3 * (1. - wv.x), wv.z);',
+  glow: 'float rimC = pow(1. - abs(dot(normalize(vViewPosition), normal)), 4.); totalEmissiveRadiance += vec3(.05, .075, .1) * rimC;',
+});
+/** 🎨 Lacquered bodywork: metal flake, shut lines with fasteners, and a carbon skirt under a pinstripe. */
+const paintwork = <T extends THREE.MeshStandardMaterial>(m: T, accent: number) => detail(m, 'paint', `uniform vec3 uPin; ${WEAVE}
+  float h3(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
+  float shut(vec3 p, out float bolt) { float ax = abs(p.x); vec4 d = vec4(p.z - .55 + .32 * ax, p.z - 1.02 + .22 * ax, p.z - .06 - .3 * ax, (ax - .235 - .05 * sin(p.z * 3.4)) * step(.0, p.z)); vec4 a = abs(d); float l = min(min(a.x, a.y), min(a.z, d.w == 0. ? 1. : a.w));
+    float run = a.w < min(a.x, min(a.y, a.z)) ? p.z : p.x; bolt = 1. - smoothstep(.0021, .0032, length(vec2(l - .0085, (fract(run / .052) - .5) * .052))); return l; }`, {
+  color: `float bolt, line = shut(vCP, bolt), fw = fwidth(line) + .0004, seam = 1. - smoothstep(.0011, .0011 + fw, line), lip = (1. - smoothstep(.0011, .0042, line)) * (1. - seam);
+    float skirt = vCP.y - (.835 + .09 * vCP.z), low = smoothstep(.0012, -.0012, skirt), pin = 1. - smoothstep(.0016, .0028, abs(skirt - .004)); vec3 wv = weave(vCP, normalize(vCN));
+    float flakeFade = 1. - smoothstep(.4, 1.2, fwidth(vCP.x * 620.) + fwidth(vCP.z * 620.)), flake = h3(floor(vCP * 620.));
+    vec3 paint = diffuseColor.rgb * (1. + flakeFade * (flake - .5) * .5) + diffuseColor.rgb * step(.965, flake) * flakeFade * 2.2; paint = mix(paint, vec3(.012, .016, .022) * (.5 + 1.4 * mix(.6, wv.x, wv.z)), low);
+    diffuseColor.rgb = mix(paint * (1. + lip * 1.3) + lip * .012, vec3(.002), seam); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .48, .54), bolt * .8);`,
+  rough: 'roughnessFactor = mix(mix(roughnessFactor * .82, .4, low), .9, seam); roughnessFactor = mix(roughnessFactor, .3, bolt);',
+  glow: 'float rimP = pow(1. - abs(dot(normalize(vViewPosition), normal)), 3.); totalEmissiveRadiance *= 1. - .85 * max(seam, low); totalEmissiveRadiance += diffuseColor.rgb * rimP * 1.3 + uPin * pin * .55;',
+}, { uPin: { value: new THREE.Color(accent) } });
+
 /** The tools every design is made with. All parts of one finish are merged into a single draw afterwards. */
 function bench(color: number, kit: Kit) {
   const root = new THREE.Group(), glassy: THREE.Mesh[] = [];
   const mats: Record<Mat, THREE.Material> = {
-    shell: new THREE.MeshStandardMaterial({ color: kit.paint, metalness: kit.metalness ?? .55, roughness: kit.roughness ?? .34, envMapIntensity: 1.1, emissive: kit.paint, emissiveIntensity: .22 }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x05080d, metalness: .6, roughness: .42, envMapIntensity: .8 }),
+    shell: paintwork(new THREE.MeshStandardMaterial({ color: kit.paint, metalness: kit.metalness ?? .55, roughness: kit.roughness ?? .34, envMapIntensity: 1.35, emissive: kit.paint, emissiveIntensity: .16 }), kit.accent),
+    dark: carbon(new THREE.MeshStandardMaterial({ color: 0x0a0f16, metalness: .55, roughness: .4, envMapIntensity: 1 })),
     metal: new THREE.MeshStandardMaterial({ color: 0x8b98a6, metalness: 1, roughness: .26, envMapIntensity: 1.1 }),
     light: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.25) }),
     accent: new THREE.MeshBasicMaterial({ color: new THREE.Color(kit.accent).multiplyScalar(1.05) }),
@@ -35,7 +68,10 @@ function bench(color: number, kit: Kit) {
   const add = (mat: Mat, g: THREE.BufferGeometry, at: P3 = [0, 0, 0], turn: P3 = [0, 0, 0]) => { const m = new THREE.Mesh(g, mats[mat]); m.position.set(...at); m.rotation.set(...turn); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; root.add(m); return m; };
   const curve = (pts: readonly P3[], closed = false) => new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), closed, 'catmullrom', .4);
   return {
-    color, add,
+    color, add, /** Builds in a frame of its own, then moves the result into place. */ inside: (at: P3, turn: P3, f: () => void) => {
+      const from = root.children.length; f(); const m = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(1, 1, 1));
+      for (const o of root.children.slice(from)) o.applyMatrix4(m);
+    },
     /** Runs a design step for each side: s is +1 and -1. */ both: (f: (s: 1 | -1) => void) => { f(1); f(-1); },
     /** Lofted shell through [z, x, y, half width, half height] sections. */ loft: (mat: Mat, ...s: Parameters<typeof fairing>) => add(mat, fairing(...s)),
     tube: (mat: Mat, pts: readonly P3[], w = .006, sides = 6) => add(mat, new THREE.TubeGeometry(curve(pts), Math.max(8, (pts.length - 1) * 8), w, sides)),
@@ -57,6 +93,7 @@ function bench(color: number, kit: Kit) {
       m.renderOrder = 6; m.frustumCulled = false; m.name = 'Screenglass'; glassy.push(m);
       add(o.rim ?? 'light', new THREE.TubeGeometry(curve(Array.from({ length: 13 }, (_, i) => at((i / 12) * 2 - 1, 1))), 40, o.rimW ?? .0035, 5));
     },
+    /** Leaves a part out of the merge, in the frame it was made in. */ keep: (m: THREE.Mesh) => { root.add(m); return m; },
     finish: () => { mergeStatic(root); for (const g of glassy) root.add(g); return root; },
   };
 }
@@ -79,6 +116,55 @@ function core(b: Bench, deck: Console, o: { tank?: Mat; wide?: number; knees?: M
   if (deck === 'chevrons') for (let i = 0; i < 4; i++) b.both((s) => bar(i === 3 ? 'accent' : 'light', s * .026, .16 + i * .055, .062, .011, s * .62));
 }
 const vents = (b: Bench, mat: Mat, at: P3, n: number, step: P3, size: P3, turn: P3 = [0, 0, 0]) => { for (let i = 0; i < n; i++) b.add(mat, new THREE.BoxGeometry(...size), [at[0] + step[0] * i, at[1] + step[1] * i, at[2] + step[2] * i], turn); };
+
+/** Where the gauges stand either side of the display. */ export const GAUGE_X = .249;
+const SCREEN = { at: [0, 1.089, .335], tilt: .41, w: .169, h: .085 } as const;
+const octagon = (w: number, h: number, k: number): (readonly [number, number])[] => [[w, h - k], [w - k, h], [-w + k, h], [-w, h - k], [-w, -h + k], [-w + k, -h], [w - k, -h], [w, -h + k]];
+const LEGENDS: Readonly<Record<DialStyle, readonly string[]>> = {
+  arc: ['IGN', 'GRID', 'WALL', 'COOL', 'TRIM', 'COMMS'], needle: ['MAIN', 'FUEL', 'WALL', 'GRIP', 'TRACE', 'ARM'], bars: ['PWR A', 'PWR B', 'WALL', 'RAM', 'SEAL', 'LOCK'], rays: ['LUMEN', 'PHASE', 'WALL', 'DRIFT', 'VEIL', 'SYNC'],
+};
+/** 🔘 Back-lit legends on the switch panel, printed once per cockpit. */
+function legends(style: DialStyle, color: number, accent: number) {
+  if (typeof document === 'undefined') return null; const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 160; const c = cv.getContext('2d')!; if (!c) return null;
+  const css = (n: number) => '#' + new THREE.Color(n).getHexString(), names = LEGENDS[style]; c.fillStyle = '#04070b'; c.fillRect(0, 0, 1024, 160); c.textAlign = 'center'; c.textBaseline = 'middle';
+  names.forEach((t, i) => { const x = 85 + i * 170.6, hot = i === 2, col = css(hot ? accent : color); c.strokeStyle = col; c.globalAlpha = .55; c.lineWidth = 3; c.strokeRect(x - 70, 10, 140, 140); c.globalAlpha = 1; c.fillStyle = col; c.font = '700 34px "Saira Condensed", sans-serif'; c.fillText(t, x, 128); });
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+/**
+ * 🖥️ The housing the live display sits in: a machined bezel with a lit gasket, a hood against glare, a finned back, arms
+ * out to both gauges, and a switch panel with real caps, rockers and knurled knobs under a stitched pad.
+ */
+function cluster(b: Bench, style: DialStyle, color: number, accent: number) {
+  const { at, tilt, w, h } = SCREEN;
+  b.inside(at, [tilt, 0, 0], () => {
+    const rim = new THREE.Shape(octagon(w + .017, h + .017, .026).map(([x, y]) => new THREE.Vector2(x, y))); rim.holes.push(new THREE.Path(octagon(w - .002, h - .002, .012).map(([x, y]) => new THREE.Vector2(x, y))));
+    b.add('dark', new THREE.ExtrudeGeometry(rim, { depth: .02, bevelEnabled: true, bevelSize: .003, bevelThickness: .004, bevelSegments: 2 }), [0, 0, -.011]);
+    const loop = octagon(w + .0015, h + .0015, .013); loop.forEach(([x, y], i) => { const [u, v] = loop[(i + 1) % 8]; b.rod('light', [x, y, -.0165], [u, v, -.0165], .0022); });
+    const edge = octagon(w + .0145, h + .0145, .025); for (const i of [0, 3, 4, 7]) { const [x, y] = edge[i], [u, v] = edge[(i + 1) % 8]; b.rod('metal', [x, y, -.0155], [u, v, -.0155], .0035); }
+    // hood, brow light and back
+    b.plate('shell', [[-w - .012, 0], [w + .012, 0], [w - .03, .013], [-w + .03, .013]], .052, [0, h + .017, -.043]); b.rod('light', [-w * .62, h + .0195, -.0505], [w * .62, h + .0195, -.0505], .0022); b.both((s) => b.rod('accent', [s * w * .7, h + .0195, -.0505], [s * w * .9, h + .0195, -.0505], .0022));
+    b.add('dark', new THREE.BoxGeometry(w * 1.7, h * 1.5, .03), [0, -.004, .03]); for (let i = -5; i <= 5; i++) b.add('metal', new THREE.BoxGeometry(.004, h * 1.4, .02), [i * .025, 0, .052]);
+    b.both((s) => {
+      for (const y of [-h * .52, h * .52]) { b.add('metal', new THREE.CylinderGeometry(.0052, .0052, .005, 6), [s * (w + .0085), y, -.0155], [Math.PI / 2, 0, 0]); b.add('dark', new THREE.CylinderGeometry(.0025, .0025, .0055, 6), [s * (w + .0085), y, -.0162], [Math.PI / 2, 0, 0]); }
+      b.rod('metal', [s * (w + .01), 0, .006], [s * (GAUGE_X - .02), -.024, .01], .014, .02); b.rod('accent', [s * (w + .0085), -.02, -.0165], [s * (w + .0085), .02, -.0165], .0026);
+    });
+  });
+  // switch panel, tipped up at the rider's eye just below the display
+  b.inside([0, .984, .262], [.62, 0, 0], () => {
+    const tex = legends(style, color, accent), cap = (x: number, hot: boolean, i: number) => {
+      if (i % 3 === 1) { b.add('metal', new THREE.CylinderGeometry(.0088, .0098, .012, 18), [x, .004, -.011], [Math.PI / 2, 0, 0]); for (let k = 0; k < 10; k++) { const a = k * TAU / 10; b.add('dark', new THREE.BoxGeometry(.0014, .0014, .011), [x + Math.cos(a) * .0094, .004 + Math.sin(a) * .0094, -.011]); } b.rod(hot ? 'accent' : 'light', [x, .005, -.0175], [x + .0035, .011, -.0175], .0018); }
+      else if (i % 3 === 0) { b.add('dark', new THREE.BoxGeometry(.0215, .017, .009), [x, .004, -.0085], [i % 2 ? .22 : -.22, 0, 0]); b.rod('light', [x - .006, .008, -.0142], [x + .006, .008, -.0142], .0016); }
+      else { b.add('dark', new THREE.BoxGeometry(.0225, .0185, .007), [x, .004, -.0075]); b.add(hot ? 'accent' : 'light', new THREE.BoxGeometry(.0135, .0095, .0012), [x, .004, -.0114]); }
+    };
+    b.plate('dark', octagon(.151, .0285, .01), .01, [0, 0, -.003]); for (let i = 0; i < 6; i++) cap((i - 2.5) * .0466, i === 2, i);
+    if (tex) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.28, .046), new THREE.MeshBasicMaterial({ map: tex })); m.name = 'Legends'; m.rotation.y = Math.PI; m.position.z = -.0097; m.frustumCulled = false; b.keep(m); }
+    b.both((s) => b.add('metal', new THREE.CylinderGeometry(.004, .004, .004, 6), [s * .144, -.018, -.0095], [Math.PI / 2, 0, 0]));
+  });
+  // padded roll between the grips, with a run of stitching
+  const roll = [[-.31, .985, .262], [-.2, .962, .222], [0, .945, .2], [.2, .962, .222], [.31, .985, .262]] as const satisfies readonly P3[]; b.tube('dark', roll, .0165, 10);
+  const path = new THREE.CatmullRomCurve3(roll.map((q) => new THREE.Vector3(...q)), false, 'catmullrom', .4); for (let i = 1; i < 30; i++) { const q = path.getPoint(i / 30), t = path.getTangent(i / 30).multiplyScalar(.0052); b.rod('accent', [q.x - t.x, q.y + .0158 - t.y, q.z - .0062 - t.z], [q.x + t.x, q.y + .0158 + t.y, q.z - .0062 + t.z], .0016); }
+}
+const TAU = Math.PI * 2;
 
 const KITS: Readonly<Record<string, Kit>> = {
   // 💧 azure: the first light cycle's rounded shell, one unbroken sweep with a low wrap screen and a spine light
@@ -242,12 +328,21 @@ export const KIT_MODELS = Object.keys(KITS);
 /** The bodywork, dials and roof for a model, or null for the blade, whose sculpted cockpit is already its own. */
 export function cockpitKit(model: string, color: number) {
   const kit = KITS[model]; if (!kit) return null;
-  const b = bench(color, kit); kit.build(b);
+  const b = bench(color, kit); kit.build(b); cluster(b, kit.dial.style, color, kit.accent);
   // dial cups, in the machine's own shape
   const { sides, r } = kit.dial, turn = sides === 4 ? Math.PI / 4 : sides === 3 ? Math.PI / 2 : sides === 8 ? Math.PI / 8 : 0;
-  b.both((s) => { const face = b.add('dark', new THREE.CircleGeometry(r + .012, Math.max(sides, 3), turn), [s * .209, 1.058, .31]); face.lookAt(0, 1.27, -.2); face.translateZ(-.012);
-    for (const [m, rr, w, out] of [['dark', r + .012, .011, 0], ['light', r + .003, .0022, .008]] as const) { const o = b.ring(m, [s * .209, 1.058, .31], rr, w, [0, 0, 0], 1, sides, 5); o.lookAt(0, 1.27, -.2); o.translateZ(out); o.rotateZ(turn); } });
+  b.both((s) => { const face = b.add('dark', new THREE.CircleGeometry(r + .012, Math.max(sides, 3), turn), [s * GAUGE_X, 1.058, .31]); face.lookAt(0, 1.27, -.2); face.translateZ(-.012);
+    for (const [m, rr, w, out] of [['dark', r + .012, .011, 0], ['light', r + .003, .0022, .008]] as const) { const o = b.ring(m, [s * GAUGE_X, 1.058, .31], rr, w, [0, 0, 0], 1, sides, 5); o.lookAt(0, 1.27, -.2); o.translateZ(out); o.rotateZ(turn); } });
   let roof: THREE.Group | null = null;
   if (kit.roof) { const t = bench(color, kit); kit.roof(t); roof = t.finish(); roof.name = 'Canopy'; roof.position.set(0, 1.57, 0); }
   return { body: b.finish(), roof, dial: kit.dial, wheel: kit.wheel };
+}
+/** 🗡️ The Blade keeps its sculpted body and gets the same housing and switchgear round its display. */
+export function bladeCluster(color: number) {
+  const b = bench(color, { paint: 0x0c1a26, accent: 0xd8fbff, dial: { sides: 48, r: .05, style: 'arc' }, wheel: 1, build: () => {} }); cluster(b, 'arc', color, 0xd8fbff); return b.finish();
+}
+const hex = (c: number) => '#' + new THREE.Color(c).getHexString();
+/** 🎛️ How the live display is dressed for a machine. */
+export function dashSkin(model: string, color: number): DashSkin {
+  const k = KITS[model]; return { style: k?.dial.style ?? 'arc', tint: hex(color), accent: hex(k?.accent ?? 0xd8fbff) };
 }

@@ -50,8 +50,10 @@ export function runDiscBot(sim: DiscSim, maxSeconds: number, skill = 1) {
       it.mz=Math.max(-.6,Math.min(.6,p.z-P.z));
     }
     if (sim.sweepZ!==null && P.z-sim.sweepZ<3 && P.z>sim.sweepZ && sim.sweepAge>=4.5) it.jump=true;
-    if (sim.gantryIn > 0 && sim.gantryIn < .2) it.jump = true;
+    if (sim.gantryKind !== 'half' && sim.gantryIn > 0 && sim.gantryIn < .2) it.jump = true;
+    if (sim.gantryKind === 'half' && sim.gantryIn > 0 && p) it.mz = (p.z - sim.gantrySide * p.r * .35) > P.z ? 1 : -1;
     if (sim.turbulence?.due && sim.cfg.modifiers.includes('topple') && sim.turbulence.due < .2) it.jump = true;
+    if (sim.turbulence?.kind === 'foundry' && sim.turbulence.due > 0 && p) { const go = p.x + (sim.turbulence.cold - 1) * p.r * .6 - P.x; it.mx = Math.abs(go) < .25 ? 0 : Math.sign(go); }
     if (sim.turbulence?.wind) it.mx = Math.max(-1, Math.min(1, it.mx - sim.turbulence.wind * .25)); // lean into the wind
     if (p && p.surgeArmed && p.surge < 0.25) it.jump = true;
     if (p && p.state === 'warn') { it.jump = true; it.mx = sd; }

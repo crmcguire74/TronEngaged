@@ -11,9 +11,11 @@ import type { DiscSim, Fighter } from './sim';
  * Decks: drop pods land on your side with a few throws of a different weapon, which replaces the disc until used up.
  */
 export interface Rack { x: number; z: number; /** seconds until it refills; 0 = ready */ wait: number }
-export type ArmsKind = 'javelin' | 'cleaver' | 'trident' | 'coil';
+export type ArmsKind = 'javelin' | 'cleaver' | 'trident' | 'coil' | 'maul' | 'vortex';
 export interface Pod { id: number; kind: ArmsKind; platform: number; ox: number; oz: number; x: number; y: number; z: number; /** seconds since it was dropped */ age: number }
-export const STAFF_HITS = 12, WAVE_COST = 2, SWING_REACH = 3, STRIKE_WINDUP = 0.62, STRIKE_REACH = 2.9;
+/** 👣 A strike at a rival just out of reach carries you to them: from how far away, and how close it leaves you. */
+export const LUNGE = { from: 6.2, to: 2, cone: 0.72 } as const;
+export const STAFF_HITS = 12, STAFF_REFILL = 6, WAVE_COST = 2, SWING_REACH = 3, STRIKE_WINDUP = 0.62, STRIKE_REACH = 2.9;
 /** 🥢 What a blow does: metres of reach, cosine of the half angle it covers, damage, push, seconds of stun. */
 export interface Blow { reach: number; cone: number; damage: number; knock: number; cd: number; points: number; name: string; /** goes through a raised shield */ pierce?: boolean; stun?: number }
 export type StaffMove = 'slash' | 'thrust' | 'spin' | 'slam' | 'hurl' | 'return';
@@ -32,16 +34,37 @@ export const ARMS: Readonly<Record<ArmsKind, { name: string; ammo: number; note:
   cleaver: { name: 'CLEAVER', ammo: 3, note: 'HEAVY HIT · CUTS COVER' },
   trident: { name: 'TRIDENT', ammo: 3, note: 'THREE BLADES A THROW' },
   coil: { name: 'STORM COIL', ammo: 3, note: 'LIGHTNING JUMPS TO THE NEXT RIVAL' },
+  maul: { name: 'METEOR MAUL', ammo: 2, note: 'BLAST THROWS EVERYONE NEAR IT' },
+  vortex: { name: 'VORTEX', ammo: 2, note: 'DRAGS RIVALS IN · SHIELDS DROP' },
 };
-export const KINDS: readonly ArmsKind[] = ['javelin', 'coil', 'trident', 'cleaver'];
+export const KINDS: readonly ArmsKind[] = ['javelin', 'coil', 'maul', 'trident', 'vortex', 'cleaver'];
+export const BLAST = { reach: 4.6, damage: 30, knock: 13 } as const;
+/** 🌀 A well of light: everything loose slides to the middle and guards drop for as long as it turns. */
+export interface Well { x: number; y: number; z: number; t: number; tick: number }
+export const WELL = { reach: 7.5, pull: 9, life: 2.6, tick: 0.5, damage: 7 } as const;
 
 export class Melee {
-  readonly racks: Rack[]; pods: Pod[] = [];
+  readonly racks: Rack[]; pods: Pod[] = []; wells: Well[] = [];
   private podT = 7; private podN = 0;
   constructor(private sim: DiscSim) { this.racks = (sim.cfg.arena.racks ?? []).map((r) => ({ ...r, wait: 0 })); }
 
+  /** 🔋 Clearing a district puts charge back into a staff you still carry. */
+  recharge() { const P = this.sim.player; if (P.staff) { P.staff = Math.min(STAFF_HITS, P.staff + STAFF_REFILL); this.sim.events.push({ type: 'staffCharged', left: P.staff }); } }
+  /** ⏱️ A swing pressed during the recovery of the last one follows straight on instead of being lost. */
+  ask(P: Fighter, thrust = false) { if (P.staff && P.staffOut) { P.swingAsk = 0.4; P.askThrust = thrust; } }
+  /** The rival a strike would go for: nearest in front, within lunging distance and in plain sight. Drives the ring at its feet too. */
+  mark(P: Fighter): { f: Fighter; d: number } | null {
+    const s = this.sim, h = Math.hypot(P.ax, P.az) || 1; let best: { f: Fighter; d: number } | null = null;
+    for (const f of s.fighters) {
+      if (f.team !== 1 || !f.alive || f.spawnT > 0 || f.falling) continue; const dx = f.x - P.x, dz = f.z - P.z, d = Math.hypot(dx, dz) || 1;
+      if (d > LUNGE.from || (d > 1.2 && (dx * P.ax + dz * P.az) / (d * h) < LUNGE.cone) || (best && best.d <= d) || s.blocked(P.x, P.y + 1.1, P.z, f.x, f.y + 1.1, f.z)) continue;
+      best = { f, d };
+    }
+    return best;
+  }
+
   step(dt: number) {
-    const s = this.sim, P = s.player; this.stepDive(P); this.stepFlight(dt, P);
+    const s = this.sim, P = s.player; this.stepDive(P); if ((P.swingAsk ?? 0) > 0) { P.swingAsk! -= dt; if ((P.swingCd ?? 0) <= dt && this.swing(P, P.askThrust)) P.swingAsk = 0; } this.stepFlight(dt, P);
     for (const r of this.racks) {
       r.wait = Math.max(0, r.wait - dt);
       if (r.wait > 0 || P.staff || Math.hypot(P.x - r.x, P.z - r.z) > 1.6) continue;
@@ -56,7 +79,28 @@ export class Melee {
         f.strike -= dt; if (f.strike <= 0) { f.strike = 0; this.land(f); }
       }
     }
+    if (this.wells.length) this.stepWells(dt);
     if (s.cfg.modifiers.includes('armory')) this.stepPods(dt);
+  }
+  /** 💥 A maul or a vortex goes off where it first strikes anything: a rival, a shield, a wall or the deck. */
+  detonate(kind: ArmsKind | 'wave' | undefined, x: number, y: number, z: number) {
+    const s = this.sim;
+    if (kind === 'maul') {
+      s.events.push({ type: 'maul', x, y, z });
+      for (const f of s.fighters) { if (f.team !== 1 || !f.alive || f.spawnT > 0 || f.falling) continue; const dx = f.x - x, dz = f.z - z, d = Math.hypot(dx, f.y + 1 - y, dz); if (d > BLAST.reach) continue; const l = Math.hypot(dx, dz) || 1, k = 1 - 0.5 * d / BLAST.reach; f.shieldUp = false; f.stagger = Math.max(f.stagger, 1.1); s.award(80, 'Maul blast'); s.damage(f, BLAST.damage * k, dx / l * BLAST.knock * k, dz / l * BLAST.knock * k, 'maul'); }
+    } else if (kind === 'vortex') { this.wells = [...this.wells, { x, y, z, t: 0, tick: 0 }]; s.events.push({ type: 'vortex', x, y, z }); }
+  }
+  private stepWells(dt: number) {
+    const s = this.sim;
+    for (const w of this.wells) {
+      w.t += dt; w.tick += dt; const hurt = w.tick >= WELL.tick; if (hurt) w.tick = 0;
+      for (const f of s.fighters) {
+        if (f.team !== 1 || !f.alive || f.spawnT > 0 || f.falling) continue; const dx = w.x - f.x, dz = w.z - f.z, d = Math.hypot(dx, dz); if (d > WELL.reach || Math.abs(f.y + 1 - w.y) > 5) continue;
+        const go = Math.min(d, WELL.pull * (1 - 0.6 * d / WELL.reach) * dt * (f.arch.boss ? 0.35 : 1)), q = s.platforms[f.platform], nx = f.x + (dx / (d || 1)) * go, nz = f.z + (dz / (d || 1)) * go, lim = q.r - 0.5, o = Math.hypot(nx - q.x, nz - q.z), m = o > lim ? lim / o : 1;
+        f.x = q.x + (nx - q.x) * m; f.z = q.z + (nz - q.z) * m; f.shieldUp = false; f.shieldLock = Math.max(f.shieldLock, 0.1); if (hurt) s.damage(f, WELL.damage, 0, 0, 'vortex');
+      }
+    }
+    this.wells = this.wells.filter((w) => w.t < WELL.life);
   }
 
   /**
@@ -73,7 +117,13 @@ export class Melee {
     const heavy = move === 'slash' && P.combo === 2; P.swingCd = heavy ? 0.55 : M.cd; P.swingT = 0.24;
     s.events.push({ type: 'swing', id: P.id, combo: P.combo, move });
     const landed = this.strike(P, M.reach, M.cone, heavy ? { ...M, damage: 46, knock: 13, name: 'Staff finisher', points: 90, pierce: true } : M);
-    if (this.bat(P, move === 'spin' ? 3.6 : 2.8) || landed) this.spend(P, 1);
+    // 👣 nobody in reach, but someone one step away: go to them, and land the blow on the way in
+    const near = !landed && move !== 'spin' ? this.mark(P) : null; let lunged = false;
+    if (near && near.d > LUNGE.to) {
+      const nx = (near.f.x - P.x) / near.d, nz = (near.f.z - P.z) / near.d, go = near.d - LUNGE.to; P.kx += nx * go * 7; P.kz += nz * go * 7;
+      s.events.push({ type: 'lunge', id: P.id }); lunged = true; this.blow(P, near.f, nx, nz, heavy ? { ...M, damage: 46, knock: 13, name: 'Staff finisher', points: 90, pierce: true } : M);
+    }
+    if (this.bat(P, move === 'spin' ? 3.6 : 2.8) || landed || lunged) this.spend(P, 1);
     return true;
   }
   /** Everyone in reach whose direction is within the cone (cosine) of the aim takes the blow. */
@@ -159,10 +209,10 @@ export class Melee {
     s.stats.throws++; const w = s.discs[s.discs.length - 1]; s.events.push({ type: 'swing', id: P.id, combo: 2 }, { type: 'split', id: P.id, discs: [w.id], x: w.x, y: w.y, z: w.z }, { type: 'staffWave' }); this.spend(P, WAVE_COST); return true;
   }
 
-  /** A duelist's blow, at the end of its wind-up. Step out of reach, dodge through it, block it, or parry it late. */
+  /** A rival's blow, at the end of its wind-up. A duelist swings a staff; everyone else cuts with the disc in hand. Step out of reach, dodge through it, block it, or parry it late. */
   private land(f: Fighter) {
     const s = this.sim, P = s.player, dx = P.x - f.x, dz = P.z - f.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d;
-    f.swingT = 0.24; f.swingCd = 1.25; s.events.push({ type: 'swing', id: f.id, combo: 1 });
+    const duel = !!f.arch.melee; f.swingT = 0.24; f.swingCd = duel ? 1.25 : 2.1 - 0.7 * (f.ai?.skill ?? 0.5); s.events.push({ type: 'swing', id: f.id, combo: 1 });
     if (d > STRIKE_REACH || P.falling || P.y > 1.2) return;
     if (P.invuln > 0) { s.events.push({ type: 'evade', id: P.id }); return; }
     if (P.shieldUp && -(nx * P.ax + nz * P.az) > 0.3) {
@@ -172,7 +222,7 @@ export class Melee {
       return;
     }
     s.events.push({ type: 'hit', id: P.id, by: f.id, x: P.x, y: 1.2, z: P.z, dx: nx, dz: nz, bounces: 0, parried: false });
-    s.damage(P, Math.round(17 * (s.cfg.enemyDmgMul ?? 1)), nx * 7, nz * 7, 'staff');
+    s.damage(P, Math.round((duel ? 17 : 12) * (s.cfg.enemyDmgMul ?? 1)), nx * 7, nz * 7, 'staff');
   }
 
   private stepPods(dt: number) {
@@ -208,4 +258,30 @@ export function duelistThink(sim: DiscSim, f: Fighter) {
   if (want > 0) for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) { const a = base + off * side; if (!sim.blocked(f.x, 0.5, f.z, f.x + Math.sin(a) * 2.6, 0.5, f.z + Math.cos(a) * 2.6)) { heading = a; break; } }
   it.mx = Math.sin(heading) * want + (ready ? 0 : it.az * side * 0.55); it.mz = Math.cos(heading) * want - (ready ? 0 : it.ax * side * 0.55);
   ai.mode = ready ? 'positioning' : 'recovering';
+}
+
+/** 🥊 One rival at a time closes in; the rest keep throwing. */
+export const BRAWL = { notice: 7.5, drawn: 13, strike: 2.45, windup: 0.7 } as const;
+/**
+ * Every rival on a street fights hand to hand once you are close, not only duelists. The nearest one drops its throw,
+ * guards against your swings, steps in and cuts with its disc. Draw the staff and it comes to meet you from further off.
+ * Returns true while the rival is brawling, so its throwing logic stands down.
+ */
+export function brawlThink(sim: DiscSim, f: Fighter): boolean {
+  const ai = f.ai!, it = ai.intent, P = sim.player, dx = P.x - f.x, dz = P.z - f.z, d = Math.hypot(dx, dz) || 1;
+  if (f.strike) { it.mx = it.mz = 0; it.ax = dx / d; it.ay = 0; it.az = dz / d; it.shield = it.throwHeld = false; ai.mode = 'attacking'; return true; }
+  if (f.winding || ai.throwHeld || f.arch.boss || P.falling || P.y > 2 || sim.approaching) return false;
+  const range = P.staffOut ? BRAWL.drawn : BRAWL.notice; if (d > range) return false;
+  const nearer = sim.fighters.some((o) => o !== f && o.team === 1 && o.alive && o.spawnT <= 0 && !o.arch.melee && (!!o.strike || Math.hypot(P.x - o.x, P.z - o.z) < d - 0.4));
+  if (nearer || sim.blocked(f.x, 1, f.z, P.x, 1, P.z)) return false;
+  it.ax = dx / d; it.ay = 0; it.az = dz / d; it.throwHeld = false; ai.cooldown = Math.max(ai.cooldown, 0.5);
+  // 🛡️ your swing is something to be read too: a rival in reach may meet it with its shield, which a finisher or a thrust breaks
+  if ((P.swingT ?? 0) > 0.2 && d < 3.6 && ai.shieldHold <= 0 && f.shield > 20 && f.shieldLock <= 0 && sim.rng.chance(0.12 + 0.3 * f.arch.shieldUse * (0.4 + ai.skill))) ai.shieldHold = 0.7;
+  if (ai.shieldHold > 0) { it.shield = true; it.mx = it.mz = 0; ai.mode = 'defending'; return true; }
+  const ready = (f.swingCd ?? 0) <= 0 && f.stagger <= 0;
+  if (ready && d < BRAWL.strike && P.spawnT <= 0) { f.strike = BRAWL.windup * (1.3 - 0.4 * ai.skill); ai.mode = 'attacking'; sim.events.push({ type: 'meleeTell', id: f.id, dur: f.strike }); return true; }
+  // ready: straight in. Recovering: back off and circle, which is your opening
+  const want = ready ? 1 : clamp((d - 4.4) / 1.4, -0.8, 0.8), side = f.id % 2 ? 1 : -1;
+  if (!it.dodge) { it.mx = it.ax * want + (ready ? 0 : it.az * side * 0.5); it.mz = it.az * want - (ready ? 0 : it.ax * side * 0.5); }
+  ai.mode = ready ? 'positioning' : 'recovering'; return true;
 }

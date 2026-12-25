@@ -42,6 +42,23 @@ not swap the composer's buffers; the comment there says why. VR skips the whole 
 
 Settings, **Reset progress** (second in the list, also from the pause menu) starts Disc Arena, all Cycles, Combat or Racing again, or clears everything.
 
+### Track shapes, moving floors and street fights
+
+- **Eleven race layouts** (`src/games/cycles/layouts.ts`): figure eight, triple knot, switchback climb, hex streets, twin
+  dragway, corkscrew, serpent, helix, cliff, terraces and the original circuit. Several cross over themselves on flyovers.
+- **Race events**: crosswinds that call their side first (`gusts`), and a checkpoint clock that each gate refills (`rush`).
+- **Seven combat floors** (`src/games/cycles/floors.ts`): open, cross, avenues, keep, pinwheel, colonnade, and one whose walls
+  sink and rise on a warning. In a **bounty** event one gold courier carries the core: derez it and the event is won.
+- **Disc venues**: a zero-gravity station (`orbit`) and a furnace with firing lanes (`foundry`), in `turbulence.ts`.
+- **Train beams** say what to do: striped low beams to jump, pairs to jump twice, and half gates to step or hop round, each
+  with arrows on the beam, a countdown and its own horn.
+- **No lost presses**: a throw, jump, hop or dodge pressed during a stagger, jam or wind-up is kept and runs when it is legal.
+  Holding throw with every disc out calls them home.
+- **Street rivals fight back**: they close in, wind up a visible strike and can be parried. The staff teaches its moves in
+  order. Weapon drops add the **Meteor Maul** and the **Vortex**.
+- **Cockpits**: a shared display housing, switch panel and stitched pad (`cluster` in `cockpitKit.ts`), carbon and lacquer
+  shaders, and four instrument layouts (`src/ui/instruments.ts`) chosen by machine.
+
 ### Launch and combat upgrades
 
 The concourse opens directly to campaign selection. Cyan marks Disc Arena and ember marks Light Cycles. Each card tracks clears across its campaign. Loading shows the event and asset progress on desktop and in WebXR. The browser's reduced motion preference disables the new entrance animations.

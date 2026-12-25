@@ -28,6 +28,8 @@ import { angleLerp, clamp, damp, lerp, smooth, wrapAngle } from '../../engine/ma
 import { buildRaceConfig, raceRivalModels } from '../../progression/build';
 import { raceFinalScore } from '../../progression/scoring';
 import { DIFFICULTIES, type DifficultyId, type TierDefinition } from '../../progression/types';
+import { LAYOUT_NAME, LAYOUT_NOTE } from './layouts';
+import { windView } from './arenaView';
 import { DiscAlarm, type DiscThreat } from './discAlarm';
 import { speak } from '../../app/lines';
 import { RaceSim, REBUILD, WALL_COOLDOWN, WALL_LAY, type RaceIntent } from './race';
@@ -221,15 +223,17 @@ export class RaceSession extends BaseSession {
         W.add(this.jetTrail.mesh);
       }
     }
+    if (sim.gust.on) this.wind = windView(W, ctx.xr.presenting || ctx.settings.quality === 'low' ? 90 : 220);
     this.lines = new SpeedLines(th.accent); W.add(this.lines.mesh);
     W.add(ctx.vfx.group); ctx.vfx.clear(); eng.setWorld(W); eng.scene.fog = this.fog;
     sim.freeFoot = true; this.foot = new FootView(ctx, W, this.colors[sim.racers.indexOf(sim.player)]); if (sim.gunship) this.guns = new GunshipView(ctx, W, 13);
     ctx.hud.show('race'); ctx.audio.playMusic('race'); ctx.audio.ambience(tier.environment); ctx.audio.intensity = 0.3; ctx.audio.setCrowdBed(0);
     const stages = Number(tier.params.stages ?? 1);
-    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}${stages > 1 ? ` · STAGE ${stage + 1}/${stages}` : ''}`, `${FORMAT_LABEL[cfg.format]} — ${this.goal()}`, this.introDur * 1000 - 400);
+    ctx.hud.banner(`${eventLabel(tier)} — ${tier.name.toUpperCase()}${stages > 1 ? ` · STAGE ${stage + 1}/${stages}` : ''}`, `${FORMAT_LABEL[cfg.format]}${t.spec.town ? ' · STREET CIRCUIT' : t.spec.layout && t.spec.layout !== 'loop' ? ' · ' + LAYOUT_NAME[t.spec.layout] : ''} — ${this.goal()}`, this.introDur * 1000 - 400);
     this.cv[sim.racers.indexOf(sim.player)].prepareCockpit(); this.camYaw = this.yawPrev = sim.player.h; this.view(0, 1, ctx.input.actions); this.start = new StartSequence(ctx, this.cv, this.colors, sim.racers.indexOf(sim.player));
   }
-  private goal() { const c = this.sim.cfg; return c.format === 'timetrial' ? `beat ${fmtTime(this.sim.parTime)}` : c.format === 'pursuit' ? 'catch the runner before it finishes' : c.format === 'gauntlet' ? 'finish with integrity remaining' : c.format === 'elimination' ? 'last place is cut at intervals — survive' : `finish in the top ${c.passPlace}`; }
+  private wind?: ReturnType<typeof windView>; private tick = 0; private lead = 0;
+  private goal() { const c = this.sim.cfg; return this.sim.clock < Infinity ? `beat the clock to every gate and finish in the top ${c.passPlace}` : c.format === 'timetrial' ? `beat ${fmtTime(this.sim.parTime)}` : c.format === 'pursuit' ? 'catch the runner before it finishes' : c.format === 'gauntlet' ? 'finish with integrity remaining' : c.format === 'elimination' ? 'last place is cut at intervals — survive' : `finish in the top ${c.passPlace}`; }
 
   protected intro(k: number, dt: number) {
     const P = this.sim.player, cam = this.ctx.engine.camera, vfx = this.ctx.vfx;
@@ -261,12 +265,14 @@ export class RaceSession extends BaseSession {
     }
     const sim = this.sim, s = sim.stats, won = sim.state === 'won', fs = raceFinalScore(s, won, this.tier.scoreMul, DIFFICULTIES[this.diff].scoreMul), { audio } = this.ctx, f = this.format;
     audio.engine(false); audio.intensity = 0.25; this.ctx.hud.coach(null); if (won) { audio.sfx('win'); audio.cheer(1.4); speak(audio, s.place === 1 ? 'raceWon' : 'racePlaced', true); } else { audio.sfx('lose'); speak(audio, 'raceLost', true); }
-    const detail = f === 'timetrial' ? `${fmtTime(s.time)} against ${fmtTime(sim.parTime)}` : f === 'pursuit' ? (won ? 'Runner intercepted' : 'The runner escaped') : f === 'gauntlet' ? (won ? 'Integrity held' : 'Integrity lost') : f === 'elimination' ? (won ? 'Last rider running' : 'Cut from the field') : `P${s.place} of ${s.field}${won ? '' : ` — top ${sim.cfg.passPlace} required`}`;
+    const detail = f === 'timetrial' ? `${fmtTime(s.time)} against ${fmtTime(sim.parTime)}` : sim.clock <= 0 ? 'The clock ran out' : f === 'pursuit' ? (won ? 'Runner intercepted' : 'The runner escaped') : f === 'gauntlet' ? (won ? 'Integrity held' : 'Integrity lost') : f === 'elimination' ? (won ? 'Last rider running' : 'Cut from the field') : `P${s.place} of ${s.field}${won ? '' : ` — top ${sim.cfg.passPlace} required`}`;
     this.contractRun.update(this.sim.stats).bank(fs, won);
     return { won, score: fs.total, lines: fs.lines, time: s.time, headline: won ? 'EVENT WON' : 'EVENT LOST', detail,
       stats: [['Position', `P${s.place} / ${s.field}`], ['Time', fmtTime(s.time)], ['Best lap', s.bestLap ? fmtTime(s.bestLap) : '—'], ['Overtakes', String(s.overtakes)], ['Takedowns', String(s.takedowns ?? 0)], ['Clean sectors', `${s.cleanSections} / ${s.sections}`], ['Rail contacts', String(s.scrapes)]] };
   }
 
+  /** Which way the wind pushes from the rider's seat: +1 right, -1 left. */
+  private gustSide() { const g = this.sim.gust, P = this.sim.player; return Math.sign(g.x * -Math.cos(P.h) + g.z * Math.sin(P.h)) || 1; }
   private onEvent(e: any) {
     const { vfx, audio, hud, engine, xr, input } = this.ctx, mine = e.id === this.sim.player.id || e.player, col = e.id ? this.colors[e.id - 1] : 0xffffff;
     const P0 = this.sim.player;
@@ -341,7 +347,7 @@ export class RaceSession extends BaseSession {
       case 'cleanSector': hud.toast('CLEAN SECTOR · FASTER RECHARGE', 'good'); break;
       case 'checkpoint': audio.sfx('checkpoint'); hud.toast(`CHECKPOINT ${e.index}  ${fmtTime(e.time)}`, 'info'); break;
       case 'lap': audio.sfx('lap'); hud.toast(`LAP ${fmtTime(e.time)}`, 'score'); if (e.final) { hud.banner('FINAL LAP', '', 1600); audio.say('Final lap.'); } break;
-      case 'overtake': hud.toast(`OVERTAKE — P${e.place}`, 'good'); if (e.place === 1) audio.cheer(0.8); break;
+      case 'overtake': hud.toast(`OVERTAKE — P${e.place}`, 'good'); if (e.place === 1) { audio.cheer(0.8); speak(audio, 'leadTaken'); } break;
       case 'finish': if (!mine) hud.toast(`RIVAL FINISHED — P${e.place}`, 'warn'); break;
       case 'eliminated': breakCycle(mine); audio.sfx('shatter', mine ? undefined : e); this.cv[e.id - 1].root.visible = false; if (!mine && e.rail) { hud.toast('RIVAL OFF THE ROAD', 'score'); audio.cheer(0.9); } else if (!mine && e.wall) { hud.toast(e.by === this.sim.player.id ? 'RIVAL DESTROYED ON YOUR WALL' : 'RIVAL DESTROYED', e.by === this.sim.player.id ? 'score' : 'warn'); if (e.by === this.sim.player.id) audio.cheer(1); } else if (!mine) { hud.toast(`RIDER CUT — ${e.left} LEFT`, 'warn'); if (e.left === 2) audio.say('Final runner remaining.'); } break;
       case 'takedown': {
@@ -379,6 +385,10 @@ export class RaceSession extends BaseSession {
         if (mineKill) { this.kills++; hud.banner('TAKEDOWN', e.cause==='rider' ? 'You intercepted a dismounted rival' : e.cause === 'wall' ? 'A rival derezzed on your light wall' : 'A rival was thrown off the road', 1700); hud.toast('TAKEDOWN  +220', 'score'); speak(audio, e.cause === 'wall' ? 'wallKill' : 'takedown'); audio.cheer(1.2); xr.pulse('both', 0.9, 160); input.rumble(0.8, 0.8, 200); }
         break;
       }
+      case 'gustWarn': { const right = this.gustSide() > 0; audio.sfx('interfere'); hud.banner(right ? 'CROSSWIND  ▶▶▶' : '◀◀◀  CROSSWIND', right ? 'Pushing right. Steer left.' : 'Pushing left. Steer right.', 1700); xr.pulse(right ? 'right' : 'left', .5, 200); speak(audio, 'crosswind'); break; }
+      case 'gust': audio.sfx('barrierDrop'); engine.addShake(.22); xr.pulse('both', .55, 420); input.rumble(.35, .6, 500); break;
+      case 'extend': audio.sfx('power'); hud.toast(`+${e.add.toFixed(1)}s ON THE CLOCK`, 'good'); break;
+      case 'clockOut': hud.banner('OUT OF TIME', 'The clock ran dry before the gate', 1800); audio.sfx('warn'); break;
       case 'trainBeat': hud.toast('BEAT THE TRAIN · BOOST FULL', 'score'); audio.sfx('nearMiss'); audio.cheer(1); xr.pulse('both', .7, 160); break;
       case 'slabWarn': audio.sfx('warn', e); if (Math.hypot(e.x - this.sim.player.x, e.z - this.sim.player.z) < 160) xr.pulse('both', 0.25, 60); break;
       case 'routStart': hud.banner('THE ROAD IS GOING', 'Do not slow down', 2000); audio.sfx('warn'); audio.sfx('explosion'); audio.say('Structural collapse.'); engine.addShake(0.35); xr.pulse('both', 0.7, 300); break;
@@ -641,6 +651,9 @@ export class RaceSession extends BaseSession {
     const laps = sim.totalLaps(), solo = this.format === 'timetrial' || this.format === 'gauntlet', active = sim.racers.filter((r) => !r.out).length;
     const tgt = sim.racers[0]; const data: Record<string, any> = { contract: this.contractRun.update(this.sim.stats), tier: this.tier, incoming: this.alarm.line, speed: P.speed, boost: P.boost, boosting: P.boosting, drift: P.drifting, draft: P.draft, pulse: sim.lightwalls ? P.wallCd : P.pulseCd, abilityName: sim.lightwalls ? 'LIGHT WALL' : 'PULSE', abilityKey: ctl(dev, 'E', 'B', xr.labels.ability), wallOn: sim.lightwalls ? P.wallT : 0, wallLay: WALL_LAY, wallMax: sim.lightwalls ? WALL_COOLDOWN : 0, takedowns: this.kills, place: P.place, field: active, active, solo, time: sim.time, best: sim.stats.bestLap, par: this.format === 'timetrial' ? sim.parTime : 0, score: (sim.stats.arches ?? 0)*80 + sim.stats.cleanSections*60 + sim.stats.overtakes*90 + (sim.stats.breaches ?? 0)*100 + Math.round(sim.stats.driftMeters*.8) + (sim.stats.takedowns ?? 0)*220, format: FORMAT_LABEL[this.format], storm: this.storm,
       lapLabel: T.closed ? `LAP ${clamp(P.lap + 1, 1, laps)}/${laps}` : `${Math.round((P.idx / T.n) * 100)}%`, radar: this.radarFn ??= () => { const sim = this.sim, T = sim.track; return { kind: 'track', threat: this.alarm.threat, fields:this.sim.fields, pts: this.radarPts, closed: T.closed, extent: this.ext.r, cx: this.ext.cx, cz: this.ext.cz, hazards: sim.hazards, discs: sim.discsOn ? sim.flying.map((d) => ({ x: d.x, z: d.z, mine: d.owner === sim.player.id, atMe: d.target === sim.player.id })) : null, walls: raceWallMarkers(sim.walls, this.colors), racers: sim.racers.map((r, i) => ({ x: r.x, z: r.z, h: r.h, color: css(this.colors[i]), player: r.isPlayer, out: r.out || r.downT > 0 })) }; } };
+    if (sim.clock < Infinity) { data.clock = sim.clock; const n = Math.ceil(sim.clock); if (this.phase === 'play' && n <= 5 && n !== this.tick) audio.sfx('warn'); if (n !== this.tick && n === 5) speak(audio, 'clockLow'); this.tick = n; }
+    if (this.phase === 'play' && active > 1 && !solo) { if (P.place > 1 && this.lead > 4) speak(audio, 'leadLost'); this.lead = P.place === 1 ? this.lead + dt : 0; }
+    this.wind?.(dt, t, sim.gust, P);
     if (this.format === 'gauntlet') data.integrity = P.integrity; if (this.format === 'elimination' && this.phase === 'play') data.elim = sim.elimT; if (this.format === 'pursuit' && !tgt.out) data.gap = Math.max(0, Math.round((tgt.progress - P.progress) * T.step));
     hud.update(data); hud.drawVR(dt); this.viewDiscs(dt, t); this.applyKillCam(dt);
   }

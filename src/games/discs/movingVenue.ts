@@ -18,6 +18,35 @@ export const tubeWall = (A: ArenaDef, color: number) => {
   return { wall, g: mergeStatic(g) };
 };
 
+/**
+ * 🚧 The beams that run down the express line. One per deck and never above it, so there is no wall of bars to read: a low
+ * beam sits at shin height with open air over it, a gate fills exactly half the deck. While it is on its way the deck
+ * itself shows the answer: arrows pointing up across the strip to jump from, or a lit half to stand in.
+ */
+function lineHazards(A: ArenaDef, F: Readonly<Record<string, THREE.Material>>) {
+  const group = new THREE.Group(), stripes = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 32; const x = c.getContext('2d')!; x.fillStyle = '#ffb21c'; x.fillRect(0, 0, 128, 32); x.fillStyle = '#17110a'; for (let k = -1; k < 5; k++) { x.beginPath(); x.moveTo(k * 32, 32); x.lineTo(k * 32 + 16, 32); x.lineTo(k * 32 + 32, 0); x.lineTo(k * 32 + 16, 0); x.closePath(); x.fill(); } const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t }); })();
+  const box = (to: THREE.Object3D, m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); if (m === stripes) { const uv = b.geometry.attributes.uv as THREE.BufferAttribute; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * Math.max(w, d) / 1.6); } to.add(b); };
+  const arrow = new THREE.Shape([[0, .62], [.6, -.05], [.24, -.05], [.24, -.6], [-.24, -.6], [-.24, -.05], [-.6, -.05]].map(([x, y]) => new THREE.Vector2(x, y))), cue = (c: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.7), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), jump = cue(0xffc24a), safe = cue(0x35e0ff);
+  const decks = A.platforms.map((p) => {
+    const w = p.r * 2 + 1.2, low = new THREE.Group(), gate = new THREE.Group();
+    // low beam: striped bar, glowing under-edge, a trolley at each end riding the line
+    box(low, stripes, 0, .52, 0, .26, .26, w); box(low, F.Hot, .15, .4, 0, .05, .05, w); box(low, F.Hot, -.15, .66, 0, .05, .05, w); for (const s of [-1, 1]) { box(low, F.Body, 0, .1, s * w / 2, 1.5, 1.3, .7); box(low, F.Steel, 0, -.62, s * w / 2, 2.2, .3, .5); box(low, F.Hot, .8, .3, s * w / 2, .1, .3, .4); } mergeStatic(low); const twin = low.clone();
+    // gate: a tall frame over half the deck, barred so nobody thinks of jumping it
+    const h = p.r + .5, mid = h / 2; for (const y of [.2, 3.9]) box(gate, stripes, 0, y, mid, .34, .36, h); for (let k = 0; k <= 5; k++) box(gate, k % 5 ? F.Hot : F.Body, 0, 2.05, k * h / 5, k % 5 ? .1 : .4, 3.7, k % 5 ? .1 : .4); box(gate, F.Body, 0, .1, h, 1.7, 1.4, .8); box(gate, F.Steel, 0, 4.3, mid, .7, .4, h); mergeStatic(gate);
+    const lane = new THREE.Mesh(new THREE.CircleGeometry(p.r * .93, 40, 0, Math.PI), safe), ups = new THREE.Group(); for (const x of [-1.5, 0, 1.5]) { const m = new THREE.Mesh(new THREE.ShapeGeometry(arrow), jump); m.position.set(x, 1.5, 0); ups.add(m); } mergeStatic(ups);
+    group.add(low, twin, gate, lane, ups); return { low, twin, gate, lane, ups };
+  });
+  let t = 0;
+  return { group, update(sim: DiscSim, dt: number) {
+    t += dt; const x = sim.gantryX, half = sim.gantryKind === 'half', due = sim.gantryIn > 0, blink = .5 + .35 * Math.sin(t * 11); jump.opacity = due && !half ? blink : 0; safe.opacity = due && half ? .24 + .2 * blink : 0;
+    decks.forEach(({ low, twin, gate, lane, ups }, i) => {
+      const p = sim.platforms[i], here = p.state !== 'down' && !p.def.ghost, side = sim.gantrySide; low.visible = here && x !== null && !half; twin.visible = low.visible && sim.gantryKind === 'double'; gate.visible = here && x !== null && half; ups.visible = here && due && !half && p.side === 0; lane.visible = here && due && half;
+      if (x !== null) { low.position.set(x, p.y, p.z); twin.position.set(x + (sim.gantryBeams[1] ?? 0), p.y, p.z); gate.position.set(x, p.y, p.z); gate.rotation.y = side > 0 ? 0 : Math.PI; }
+      lane.position.set(p.x, p.y + .09, p.z); lane.rotation.set(-Math.PI / 2, 0, side > 0 ? 0 : Math.PI); ups.position.set(p.x, p.y + .15 + .25 * Math.abs(Math.sin(t * 4)), p.z - p.r * .72);
+    });
+  } };
+}
+
 /** Two trains at full speed on parallel lines, the fighting decks slung between them. */
 export function expressVenue(A: ArenaDef, th: Theme, assets: Assets, lite: boolean, hole: THREE.Vector3): MovingVenue {
   const group = new THREE.Group(), F = kitFinish(th.accent, 0xffa02c), { wall, g } = tubeWall(A, th.accent); group.add(g);
@@ -50,15 +79,14 @@ export function expressVenue(A: ArenaDef, th: Theme, assets: Assets, lite: boole
   const arches = Array.from({ length: N }, (_, i) => { const a = arch.clone(); a.position.x = (i - N / 2) * GAP; group.add(a); return a; });
   const tram = new THREE.Group(); placeKit(assets, 'prop:tram', F, tram, 0, 0, 0, Math.PI / 2); placeKit(assets, 'prop:tram', F, tram, 9.2, 0, 0, Math.PI / 2); placeKit(assets, 'prop:tram', F, tram, 18.4, 0, 0, Math.PI / 2); mergeStatic(tram);
   const trams = Array.from({ length: lite ? 1 : 2 }, (_, i) => { const t = tram.clone(); t.position.set(i * 130, A.floor + .1, i ? -2.2 : 1); group.add(t); return t; });
-  // the low gantry: a hot bar that sweeps every deck at shin height
-  const bar = new THREE.Group(); for (const p of [0, 1, 2, 3.4, 6]) box(bar, F.Hot, 0, p + .55, -5, .16, .22, 52); for (const z of [21, -31]) box(bar, F.Body, 0, 2, z, 1.4, 8, 1); mergeStatic(bar); bar.visible = false; group.add(bar);
+  // 🚧 what the line carries: per deck, a shin-high beam on its own trolley to jump, or a tall gate over one half to walk round
+  const beams = lineHazards(A, F); group.add(beams.group);
   let run = 0;
   return { group, timed: [wall], update(dt, sim, calm) {
-    const gantryX = sim.gantryX;
     const v = calm ? 9 : 34; run += v * dt; bed.map.offset.x = -(run / 14) % 1; side.map.offset.x = -(run / 22) % 1;
     arches.forEach((a, i) => { a.position.x = (((i * GAP + run) % (N * GAP)) + N * GAP) % (N * GAP) - N * GAP / 2; });
     trams.forEach((t) => { t.position.x += (v + 40) * dt; if (t.position.x > 170) t.position.x -= 340; });
-    bar.visible = gantryX !== null; if (gantryX !== null) bar.position.x = gantryX;
+    beams.update(sim, dt);
   } };
 }
 

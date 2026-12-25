@@ -28,6 +28,7 @@ function combat(name: string, brief: string, enemies: EnemySpawn[], modifiers: s
     brief = 'Shoot the orange pillars to open a route and refill boost. ' + brief;
   }
   if (n >= 5 && (n - 1) % 6 === 4 && !['two-level', 'decks', 'pits'].some((m) => modifiers.includes(m))) { modifiers = [...modifiers, 'freight']; brief = 'A freight line crosses the arena. When the horn sounds, clear the rails: the train cuts every wall in its way. ' + brief; }
+  if ([15, 27, 41, 53, 69, 73, 87, 95, 101, 109, 115].includes(n) && !modifiers.includes('survival') && !modifiers.includes('relay')) { modifiers = [...modifiers, 'bounty']; brief = 'One rider carries the core, lit gold. Derez it and the event is over. ' + brief; }
   return { id: n, mode: 'cycle-combat', name, brief, environment: env, enemies, modifiers, objective: modifiers.includes('survival') ? 'survival' : 'last-rider-standing', unlocks, params: { half: 70, speed: 24, pillars: 0, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 function race(name: string, brief: string, rivals: number, skill: number, modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {
@@ -52,6 +53,8 @@ function race(name: string, brief: string, rivals: number, skill: number, modifi
   if ([8, 14, 20, 28, 38, 44, 58, 70, 78, 94, 110].includes(n)) { modifiers = [...modifiers, 'crumble']; brief = 'Slabs of road shake, then drop for good, so the lap gets narrower as you go. ' + brief; }
   if (n >= 6 && (n / 2) % 5 === 3 && !modifiers.includes('town')) { modifiers = [...modifiers, 'crossing']; brief = 'Freight trains cross the road. Read the countdown: beat the train or let it pass. ' + brief; }
   const format = String(params.format ?? 'circuit');
+  if ([18, 32, 46, 54, 66, 74, 82, 90, 100, 108, 118].includes(n) && !modifiers.includes('town') && !modifiers.includes('storm')) { modifiers = [...modifiers, 'gusts']; brief = 'Crosswinds hit the open road. The arrow shows which way you will be pushed: steer into it. ' + brief; }
+  if ([22, 36, 50, 60, 72, 86, 94, 106, 114].includes(n) && ['circuit', 'sprint'].includes(format) && !modifiers.includes('breakaway')) { modifiers = [...modifiers, 'rush']; brief = 'Checkpoint rush: the clock runs down, and each gate buys more time. Run dry and the race is over. ' + brief; }
   return { id: n, mode: 'cycle-race', name, brief, environment: env, enemies: [r('racer', rivals, skill)], modifiers, objective: format, unlocks, params: { format: 'circuit', laps: 2, radius: 190, wobble: 0.3, elevation: 0, width: 16, knots: 9, hazards: 0, pads: 3, passPlace: 3, stages: 1, seed: 1000 + n * 37, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 

@@ -81,7 +81,7 @@ describe('🚨 incoming disc warning', () => {
 describe('🗿 falling towers', () => {
   const tiers = DISC_TIERS.filter((t) => t.modifiers.includes('monoliths')), still = { mx: 0, mz: 0, ax: 0, ay: 0, az: -1, shield: false, throwHeld: false, dodge: false, jump: false, recall: false } as any;
   const make = (t = tiers[0]) => { const s = new DiscSim(buildDiscConfig(t, 'standard', 0)); for (const f of s.fighters) if (!f.isPlayer) f.spawnT = 0; return s; };
-  it('stand on both sides of every tower tier', () => { expect(tiers.length).toBeGreaterThan(8); for (const t of tiers) { const m = make(t).monoliths!; expect(m.list.filter((q) => q.side === 1).length, t.name).toBeGreaterThan(0); expect(m.list.filter((q) => q.side === 0).length, t.name).toBe(1); } });
+  it('stand on both sides of every tower tier', () => { expect(tiers.length).toBeGreaterThan(5); for (const t of tiers) { const m = make(t).monoliths!; expect(m.list.filter((q) => q.side === 1).length, t.name).toBeGreaterThan(0); expect(m.list.filter((q) => q.side === 0).length, t.name).toBe(1); } });
   it('a disc drops one on the rival beneath it, and it grows back', () => {
     const s = make(), m = s.monoliths!.list.find((q) => q.side === 1)!, foe = s.fighters.find((f) => f.team === 1)!; for (const f of s.fighters) f.stagger = 99; const hp = foe.hp; const park = () => { foe.x = foe.px = m.x + m.dx * 5; foe.z = foe.pz = m.z + m.dz * 5; foe.invuln = 0; };
     park(); expect(s.monoliths!.strike({ x: m.x, y: m.y + 3, z: m.z + 4 } as any, m.x, m.y + 3, m.z - 4)).toBe(true); expect(s.monoliths!.strike({ x: m.x, y: m.y + 3, z: m.z + 4 } as any, m.x, m.y + 3, m.z - 4)).toBe(false);

@@ -28,5 +28,13 @@ export function fairing(...sections: Section[]) {
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(Array.from({length:vertices.length/3},(_,i)=>i));
   geo.computeVertexNormals();
+  // light runs smoothly along the length of a panel; only the bevels between panels stay hard
+  const n=geo.attributes.normal as THREE.BufferAttribute, spans=rings.length-1, face=(i:number,k:number)=>new THREE.Vector3().fromBufferAttribute(n,i*(spans*6+6)+k*6);
+  for (let i=0;i<8;i++) {
+    const flat=Array.from({length:spans},(_,k)=>face(i,k));
+    const at=(k:number)=>(flat[k-1]??flat[k]).clone().add(flat[k]??flat[k-1]).normalize();
+    const edge=Array.from({length:rings.length},(_,k)=>at(k));
+    for (let k=0;k<spans;k++) [0,0,1,1,0,1].forEach((up,v)=>{ const e=edge[k+up]; if (e.lengthSq()>.5) n.setXYZ(i*(spans*6+6)+k*6+v,e.x,e.y,e.z); });
+  }
   return geo;
 }

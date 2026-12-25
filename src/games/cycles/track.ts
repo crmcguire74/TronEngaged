@@ -1,4 +1,5 @@
 import { Rng, TAU, wrapAngle } from '../../engine/math';
+import { layoutKnots, type Layout } from './layouts';
 
 /** Built sections of trackside world. The simulation ignores them; they drive what gets built around the ribbon. */
 export type FeatureKind = 'tunnel' | 'bridge' | 'canyon';
@@ -13,13 +14,17 @@ export interface TrackSpec { seed: number; closed: boolean; radius: number; wobb
   /** Trackside sections to build: enclosed tunnels, elevated bridge spans, and city canyons walled by towers. */ tunnels?: number; bridges?: number; canyons?: number;
   /** Corner banking: peak cross-slope (rise per metre of lateral offset) the outside of a corner is lifted by. */ bank?: number;
   /** Jumps to cut into the straightest parts of the lap, and how wide each break is in metres. */ jumps?: number; gapLength?: number;
-  /** Digital town: a street circuit traced round a carved grid of city blocks (right-angle corners), `town` = block size in metres. */ town?: number }
+  /** Digital town: a street circuit traced round a carved grid of city blocks (right-angle corners), `town` = block size in metres. */ town?: number;
+  /** A named course plan (see layouts.ts). Left out, or 'loop', gives the wobbled oval. */ layout?: Layout }
 export interface Track {
   spec: TrackSpec; closed: boolean; n: number; step: number; length: number; width: number;
   x: Float32Array; y: Float32Array; z: Float32Array; tx: Float32Array; tz: Float32Array; curv: Float32Array;
   /** Cross-slope at each sample: the surface height at lateral offset d is y[i] + bank[i] * d. */ bank: Float32Array;
   features: TrackFeature[]; gaps: Gap[];
+  /** 1 where another part of the course passes close by or over: nothing solid is built there. Only set for named plans. */ close?: Uint8Array;
 }
+/** True where the course runs beside, over or under itself. */
+export const crowded = (t: Track, a: number, b = a) => { if (!t.close) return false; for (let i = Math.floor(a); i <= b; i++) if (t.close[((i % t.n) + t.n) % t.n]) return true; return false; };
 /** The break sample i falls inside, if any. */
 export function gapAt(t: Track, i: number): Gap | undefined { for (const g of t.gaps) if (i > g.i0 && i < g.i1) return g; return undefined; }
 /** Surface height at a lateral offset, with the corner's cross-slope applied. */
@@ -34,7 +39,9 @@ function catmull(p0: number, p1: number, p2: number, p3: number, t: number) { co
 
 function generate(spec: TrackSpec, wobble: number, relax = 1): Track {
   const rng = new Rng(spec.seed), lobes = spec.closed ? spec.lobes ?? 0 : 0, depth = (spec.depth ?? 0) * relax; let K = Math.max(spec.knots, lobes * 5); const cx: number[] = [], cy: number[] = [], cz: number[] = [];
-  if (spec.closed && spec.town) townLoop(spec, rng, cx, cy, cz);
+  const plan = spec.layout && !spec.town ? layoutKnots(spec.layout, spec.closed, rng, spec.closed ? spec.radius * TAU * 1.08 : spec.length ?? 1400, 1 + (1 - relax) * 0.55) : null;
+  if (plan) { for (const [x, z, y] of plan) { cx.push(x); cz.push(z); cy.push(y ?? 0); } }
+  else if (spec.closed && spec.town) townLoop(spec, rng, cx, cy, cz);
   else if (spec.closed) {
     // lobes pull the loop inward at intervals, giving hairpins, esses and straights instead of one long bend
     const stretch = spec.stretch ?? 1, sx = rng.range(0.85, 1.3) * stretch, sz = rng.range(0.85, 1.3) / Math.sqrt(stretch), phase = rng.range(0, TAU);
@@ -47,7 +54,7 @@ function generate(spec: TrackSpec, wobble: number, relax = 1): Track {
     const L = spec.length ?? 1400, seg = L / (K - 1); let x = 0;
     for (let i = 0; i < K; i++) { if (i > 1) x += rng.range(-1, 1) * seg * wobble * 1.1; cx.push(x); cz.push(i * seg); cy.push(i < 2 ? 0 : spec.elevation * rng.range(-1, 1)); }
   }
-  if (spec.closed && spec.town) K = cx.length;
+  if (plan || (spec.closed && spec.town)) K = cx.length;
   // dense sampling, then resample at an even ~2 m arc-length spacing
   const dense: number[] = []; const segs = spec.closed ? K : K - 1, SUB = 40;
   const at = (i: number) => (spec.closed ? (i + K) % K : Math.max(0, Math.min(K - 1, i)));
@@ -68,7 +75,8 @@ function generate(spec: TrackSpec, wobble: number, relax = 1): Track {
   for (let i = 0; i < n; i++) { const a = idx(i - 1), b = idx(i + 1); t.curv[i] = wrapAngle(Math.atan2(t.tx[b], t.tz[b]) - Math.atan2(t.tx[a], t.tz[a])) / (2 * step); }
   // Rolling terrain: a long sine profile gives crests and dips a rider can read and commit to, where the knot noise
   // above only ever gave bumps. Two harmonics keep a lap from feeling like one repeated hump.
-  const hills = (spec.hills ?? 0) * relax;
+  // a plan that crosses itself keeps its levels apart, so the rolling ground under it is gentler
+  const hills = (spec.hills ?? 0) * relax * (plan ? 0.3 : 1);
   if (hills > 0.01) {
     const hc = Math.max(1, Math.round(spec.hillCount ?? 3)), ph = rng.range(0, TAU), ph2 = rng.range(0, TAU);
     for (let i = 0; i < n; i++) {
@@ -92,6 +100,7 @@ function generate(spec: TrackSpec, wobble: number, relax = 1): Track {
     // a banked lap must still meet itself level at the line
     if (spec.closed) { const ramp = Math.min(n / 5, Math.round(70 / step)); for (let k = 0; k < ramp; k++) { const w = k / ramp; t.bank[k] *= w; t.bank[idx(-1 - k)] *= w; } }
   }
+  if (plan) t.close = selfClose(t);
   t.features = placeFeatures(t, spec, rng);
   if (spec.jumps) cutGaps(t, spec);
   return t;
@@ -111,7 +120,7 @@ function cutGaps(t: Track, spec: TrackSpec) {
     let best = -1, bend = 0.018;
     const after = t.gaps.length ? t.gaps[t.gaps.length - 1].i1 + run + out : 0;
     for (let i = Math.max(after, Math.round(lo + share * k)); i < lo + share * (k + 1) - len; i += 2) {
-      if (bore(i - up, i + len + m(70))) continue; // a big jump would meet the crown of a bore
+      if (bore(i - up, i + len + m(70)) || crowded(t, i - up, i + len + m(40))) continue; // a big jump would meet the crown of a bore
       let c = 0; for (let j = i - run; j <= i + len + out; j += 2) c = Math.max(c, Math.abs(t.curv[j]));
       if (c < bend) { bend = c; best = i; }
     }
@@ -164,6 +173,13 @@ function townLoop(spec: TrackSpec, rng: Rng, cx: number[], cy: number[], cz: num
   }
 }
 
+/** Marks every sample with another stretch of the course within a building's width of it, at any height. */
+function selfClose(t: Track): Uint8Array {
+  const out = new Uint8Array(t.n), reach = t.width * 0.5 + 34, skip = Math.round(90 / t.step);
+  for (let i = 0; i < t.n; i += 2) for (let j = i + skip; j < t.n; j += 2) { if (t.closed && t.n - j + i < skip) continue; if (Math.abs(t.x[i] - t.x[j]) < reach && Math.hypot(t.x[i] - t.x[j], t.z[i] - t.z[j]) < reach) out[i] = out[j] = out[Math.min(t.n - 1, i + 1)] = out[Math.min(t.n - 1, j + 1)] = 1; }
+  return out;
+}
+
 function placeFeatures(t: Track, spec: TrackSpec, rng: Rng): TrackFeature[] {
   const out: TrackFeature[] = []; const n = t.n, step = t.step;
   const want: [FeatureKind, number, number][] = [ // kind, count, length in metres
@@ -183,7 +199,8 @@ function placeFeatures(t: Track, spec: TrackSpec, rng: Rng): TrackFeature[] {
   const scale = need > usable ? usable / need : 1;
   let cursor = lo + Math.round(rng.range(0, 20));
   for (const s of woven) {
-    const len = Math.max(14, Math.round(s.len * scale)), i0 = cursor, i1 = i0 + len;
+    const len = Math.max(14, Math.round(s.len * scale)); while (cursor + len <= hi && crowded(t, cursor, cursor + len)) cursor += 4; // clear of any flyover
+    const i0 = cursor, i1 = i0 + len;
     if (i1 > hi) break;
     out.push({ kind: s.kind, i0, i1 }); cursor = i1 + Math.max(10, Math.round(gap * scale));
   }

@@ -45,8 +45,9 @@ export interface Fighter {
   hop: { to: number; t: number; dur: number; sx: number; sy: number; sz: number; ox: number; oz: number } | null;
   alive: boolean; falling: boolean; fallT: number; spawnT: number; /** seconds until the shield can be raised again after a throw */ guardLock: number;
   winding: boolean; wind: number; throwCd: number; lastThrowHeld: boolean;
+  /** A throw the player asked for that has not happened yet: seconds left to honour it, and the aim if the button is already up. */ wantT?: number; queued?: { ax: number; ay: number; az: number; power: number } | null;
   discIds: number[]; ai: AiState | null; phase: number; moving: number;
-  /** Close combat: staff hits left, swing in progress, recovery, a rival's strike wind-up, and the combo step. */ staff?: number; /** the staff, not a disc, is in hand */ staffOut?: boolean; swingT?: number; swingCd?: number; strike?: number; combo?: number; lastSwing?: number;
+  /** Close combat: staff hits left, swing in progress, recovery, a rival's strike wind-up, and the combo step. */ staff?: number; /** the staff, not a disc, is in hand */ staffOut?: boolean; swingT?: number; swingCd?: number; strike?: number; combo?: number; lastSwing?: number; /** a swing asked for during the recovery of the last one: seconds left to honour it */ swingAsk?: number; askThrust?: boolean;
   /** A weapon from a drop pod and the throws left in it. */ arms?: { kind: ArmsKind; ammo: number } | null;
 }
 export interface Disc {
@@ -84,6 +85,10 @@ export const fallSpeed = (t: number) => Math.min(30, 4 + 26 * t);
 export const fallDepth = (t: number) => t < 1 ? 4 * t + 13 * t * t : 17 + 30 * (t - 1);
 /** How long after a throw the shield stays down. */
 export const THROW_GUARD_LOCK = 0.55;
+export type GantryKind = 'low' | 'double' | 'half';
+export const GANTRY = { horn: 9, start: 10.8, v: 21, reach: 38, one: [0], pair: [0, 23] } as const;
+/** ⏱️ How long a press made at a bad moment (staggered, recovering, empty-handed) is kept before it is dropped. */
+export const PRESS_KEEP = 0.9;
 export class DiscSim {
   readonly cfg: DiscSimConfig; readonly rng: Rng;
   platforms: Platform[] = []; barriers: Barrier[] = []; fighters: Fighter[] = []; discs: Disc[] = [];
@@ -120,21 +125,38 @@ export class DiscSim {
     return d.z - 13 + Math.max(0,this.sweepAge-4.5)*12;
   }
   strikeZone: {x:number;z:number;left:number} | null=null;
-  /** Express duels: x of the low gantry while it crosses the decks, and seconds until it arrives (counted from the horn). */
-  gantryX: number | null = null; gantryIn = 0; private gantryT = -3; private gantryHit = new Set<number>();
+  /**
+   * 🚆 Express duels: hazards carried down the line between the trains, one beam per deck, always at that deck's height.
+   * 'low' is a single shin-high beam (jump), 'double' is two of them a beat apart (jump, land, jump), and 'half' is a
+   * tall gate over one side of the deck (stand on the open side; it cannot be jumped).
+   */
+  gantryX: number | null = null; /** seconds until the next beam reaches the player, counted from the horn */ gantryIn = 0;
+  gantryKind: GantryKind = 'low'; /** the side of each deck a 'half' gate covers: 1 = nearer the player's train */ gantrySide: 1 | -1 = 1;
+  private gantryT = -3; private gantryHit = new Set<string>(); private gantryRun = 0;
+  /** How many metres each beam of this pass trails the first. */ get gantryBeams(): readonly number[] { return this.gantryKind === 'double' ? GANTRY.pair : GANTRY.one; }
   private stepGantry(dt: number) {
-    const before = this.gantryT; this.gantryT += dt; const HORN = 9, START = 10.8, V = 21;
-    if (before < HORN && this.gantryT >= HORN) { this.gantryHit.clear(); this.events.push({ type: 'gantryHorn' }); }
-    const x = 38 - (this.gantryT - START) * V, P = this.player; this.gantryX = this.gantryT >= START ? x : null;
-    this.gantryIn = this.gantryT >= HORN && x > P.x - 1 ? Math.max(0, START - this.gantryT) + (Math.min(38, x) - P.x) / V : 0;
-    if (this.gantryX === null) return;
-    for (const f of this.fighters) {
-      if (this.gantryHit.has(f.id) || !f.alive || f.spawnT > 0 || f.falling || x > f.x || x < f.x - 1.4) continue;
-      this.gantryHit.add(f.id); if (f.hop || f.jumpT > 0) { if (f.isPlayer) this.award(60, 'Gantry cleared'); continue; }
-      if (f.isPlayer) this.damage(f, Math.round(12 * this.cfg.hazardMul), 0, 0, 'gantry'); else { f.stagger = Math.max(f.stagger, 1.4); f.shieldUp = false; }
-      this.events.push({ type: 'gantryHit', id: f.id, x: f.x, y: f.y + .6, z: f.z });
+    const { horn, start, v, reach } = GANTRY, before = this.gantryT; this.gantryT += dt;
+    if (before < horn && this.gantryT >= horn) {
+      this.gantryHit.clear(); const kinds: GantryKind[] = this.cfg.modifiers.includes('gantry-mix') ? ['low', 'half', 'double'] : ['low'];
+      this.gantryKind = kinds[this.gantryRun++ % kinds.length]; this.gantrySide = this.rng.chance(0.5) ? 1 : -1;
+      this.events.push({ type: 'gantryHorn', kind: this.gantryKind });
     }
-    if (x < -38) { this.gantryT = 0; this.gantryX = null; }
+    const x = reach - (this.gantryT - start) * v, P = this.player, beams = this.gantryBeams, last = beams[beams.length - 1];
+    this.gantryX = this.gantryT >= start ? x : null; this.gantryIn = 0;
+    if (this.gantryT >= horn) { const next = beams.map((b) => x + b - P.x).find((d) => d > -1); if (next !== undefined) this.gantryIn = Math.max(0.001, next / v); }
+    if (this.gantryX === null) return;
+    beams.forEach((trail, k) => {
+      const at = x + trail;
+      for (const f of this.fighters) {
+        const key = f.id + ':' + k; if (this.gantryHit.has(key) || !f.alive || f.spawnT > 0 || f.falling || at > f.x || at < f.x - 1.4) continue;
+        this.gantryHit.add(key);
+        const deck = this.platforms[f.platform], clear = this.gantryKind === 'half' ? !!f.hop || (f.z - deck.z) * this.gantrySide < 0.15 : !!f.hop || f.jumpT > 0;
+        if (clear) { if (f.isPlayer) this.award(60, this.gantryKind === 'half' ? 'Gate cleared' : 'Beam cleared'); continue; }
+        if (f.isPlayer) this.damage(f, Math.round(12 * this.cfg.hazardMul), 0, 0, 'gantry'); else { f.stagger = Math.max(f.stagger, 1.4); f.shieldUp = false; }
+        this.events.push({ type: 'gantryHit', id: f.id, x: f.x, y: f.y + .6, z: f.z });
+      }
+    });
+    if (x + last < -reach) { this.gantryT = 0; this.gantryX = null; this.gantryIn = 0; }
   }
   private padHit = new Set<number>();
   /** Reactor vents and club pads share one clock: quiet, a 1.4 s glow, then 0.7 s live. */
@@ -212,7 +234,7 @@ export class DiscSim {
     this.player = this.makeFighter(0, 'player', { ...ARCHETYPES.sentinel, label: 'Runner', hp: cfg.playerHp, speed: 6.2, throwSpeed: 32, discs: cfg.playerDiscs }, P.x + (P.def.spawn?.x ?? 0), P.y, P.z + (P.def.spawn?.z ?? 0), home);
     this.player.isPlayer = true; this.player.maxShield = this.player.shield = cfg.playerShield; this.player.spawnT = 0;
     this.player.az = -1; this.player.yaw = Math.PI;
-    this.turbulence = cfg.modifiers.includes('storm') ? new Turbulence(this, 'storm') : cfg.modifiers.includes('topple') ? new Turbulence(this, 'topple') : null;
+    const weather = (['storm', 'topple', 'orbit', 'foundry'] as const).find((k) => cfg.modifiers.includes(k)); this.turbulence = weather ? new Turbulence(this, weather) : null;
     if (cfg.modifiers.includes('monoliths')) this.monoliths = new Monoliths(this);
     if (cfg.arena.sinkhole) this.plunge = new Plunge(this, cfg.arena.sinkhole);
     if (this.district) this.approaching = true;
@@ -297,7 +319,7 @@ export class DiscSim {
     this.stepNodes(dt); if (this.core) { this.core.rot += this.core.spin * dt; this.core.flash = Math.max(0, this.core.flash - dt); }
     if (this.ordnance.focusOn) this.ordnance.trigger(playerIntent.recall);
     const slow = dt * this.ordnance.rate;
-    if (playerIntent.hurl) this.melee.hurl(this.player); if (playerIntent.swing) this.melee.swing(this.player, playerIntent.thrust); if (playerIntent.wave) this.melee.wave(this.player);
+    if (playerIntent.hurl) this.melee.hurl(this.player); if (playerIntent.swing && !this.melee.swing(this.player, playerIntent.thrust)) this.melee.ask(this.player, playerIntent.thrust); if (playerIntent.wave) this.melee.wave(this.player);
     const dropped = this.plunge?.step(dt) ?? false;
     for (const f of this.fighters) {
       if (!f.alive || (dropped && f.isPlayer)) continue;
@@ -333,7 +355,7 @@ export class DiscSim {
         this.barriers[district.gate].alive = false;
         if (this.wave + 1 < this.cfg.waves.length) {
           this.wave++;
-          this.approaching = true;
+          this.approaching = true; this.melee.recharge();
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20);
           this.events.push({ type: 'streetOpen', name: this.district!.name, z: district.z - 15 });
           return;
@@ -425,20 +447,21 @@ export class DiscSim {
     }
     if (p.state === 'down') { this.startFall(f, 'collapse'); return; }
     if (f.stagger > 0) f.stagger -= dt;
-    const stunned = f.stagger > 0;
+    // 🏃 a hit shakes the player's hands and slows them, but it never takes jump, hop or dodge away
+    const stunned = f.stagger > 0, rooted = stunned && !f.isPlayer;
     // carried by platform
     f.x += p.dx; f.z += p.dz; f.y = p.y;
-    if (f.jumpT > 0) { f.jumpT -= dt; if (f.jumpT<=0) f.vault=false; f.y = p.y + Math.sin(Math.PI * clamp(1 - f.jumpT / 0.55, 0, 1)) * 1.55; }
+    if (f.jumpT > 0) { f.jumpT -= dt * (1 - 0.5 * (this.turbulence?.float ?? 0)); if (f.jumpT<=0) f.vault=false; f.y = p.y + Math.sin(Math.PI * clamp(1 - f.jumpT / 0.55, 0, 1)) * 1.55; }
 
     // jump / hop / dodge
     const ml = Math.hypot(it.mx, it.mz);
-    if (!stunned && it.jump && (f.jumpT <= 0 || f.isPlayer)) {
+    if (!rooted && it.jump && (f.jumpT <= 0 || f.isPlayer)) {
       let hopped = false; // the player may turn a jump already under way into a hop
-      if (ml > 0.3 && !(f.isPlayer && this.interfereT > 0)) hopped = this.tryHop(f, it.mx / ml, it.mz / ml);
+      if (ml > 0.3 && !(f.isPlayer && this.jammed(p))) hopped = this.tryHop(f, it.mx / ml, it.mz / ml);
       if (hopped) return;
       if (f.jumpT <= 0) { f.jumpT = 0.55; this.events.push({ type: 'jump', id: f.id }); }
     }
-    if (!stunned && it.dodge && f.dodgeCd <= 0 && f.dodgeT <= 0) {
+    if (!rooted && it.dodge && f.dodgeCd <= 0 && f.dodgeT <= 0) {
       let dx = it.mx, dz = it.mz; if (ml < 0.3) { dx = -f.ax; dz = -f.az; }
       const l = Math.hypot(dx, dz) || 1; f.ddx = dx / l; f.ddz = dz / l; f.dodgeT = 0.24; f.dodgeCd = 0.85;
       if (this.roam && f.jumpT<=0) { f.jumpT=.55; f.vault=true; }
@@ -447,7 +470,7 @@ export class DiscSim {
     }
     // movement: acceleration-smoothed
     let speed = f.arch.speed * (f.shieldUp ? 0.55 : 1) * (f.winding ? 0.8 : 1);
-    let tvx = stunned ? 0 : it.mx * speed, tvz = stunned ? 0 : it.mz * speed;
+    const grip = rooted ? 0 : stunned ? 0.45 : 1; let tvx = it.mx * speed * grip, tvz = it.mz * speed * grip;
     if (f.dodgeT > 0) {
       f.dodgeT = Math.max(0, f.dodgeT - dt);
       // A tap from the centre should leave braking room on a 4.6 m deck.
@@ -456,7 +479,7 @@ export class DiscSim {
       tvx = f.vx = f.ddx * velocity;
       tvz = f.vz = f.ddz * velocity;
     }
-    const acc = 46 * dt;
+    const acc = 46 * (this.turbulence?.footing(f) ?? 1) * dt;
     f.vx += clamp(tvx - f.vx, -acc, acc); f.vz += clamp(tvz - f.vz, -acc, acc);
     f.moving = Math.hypot(f.vx, f.vz);
     f.x += (f.vx + f.kx) * dt; f.z += (f.vz + f.kz) * dt;
@@ -464,7 +487,8 @@ export class DiscSim {
     // Exposed decks have no invisible rail. Streets retain their perimeter.
     const ox = f.x - p.x, oz = f.z - p.z, od = Math.hypot(ox, oz), lim = p.r - FIGHTER_R;
     const knocked = Math.hypot(f.kx, f.kz) > 2.2;
-    if (f.isPlayer && !this.roam) {
+    if (this.turbulence?.float && od > lim) { f.x = p.x + (ox / od) * lim; f.z = p.z + (oz / od) * lim; f.kx = f.kz = 0; } // 🛰️ a tether: nobody drifts off a deck
+    else if (f.isPlayer && !this.roam) {
       if (od > p.r) { this.startFall(f, knocked ? 'knock' : 'edge'); return; }
     } else if (od > lim) {
       if (!this.roam && knocked && od > p.r + 0.15 && !f.arch.boss) { this.startFall(f, 'knock'); return; }
@@ -494,18 +518,37 @@ export class DiscSim {
     else if (!want && f.shieldUp) { f.shieldUp = false; f.shieldRest = 0; this.events.push({ type: 'shieldDown', id: f.id }); }
     if (f.shieldUp) { f.shieldT += dt; f.shield -= 20 * dt; if (f.shield <= 0) this.breakShield(f); }
     else { f.shieldRest += dt; if (f.shieldRest > 0.9) f.shield = Math.min(f.maxShield, f.shield + 16 * dt); }
-    // throw: press to ready, release to throw
+    // throw: press to ready, release to throw. A rival needs a fresh press; the player's press is never thrown away:
+    // held through a stagger or an empty hand it starts the moment it can, and a tap is remembered for a beat
+    const fresh = it.throwHeld && !f.lastThrowHeld, held = this.heldDiscs(f), able = !stunned && f.throwCd <= 0 && held > 0;
+    if (f.isPlayer) {
+      if (fresh) { f.wantT = PRESS_KEEP; f.queued = null; if (!held) { this.callHome(f, 0.45); this.events.push({ type: 'noDisc', id: f.id }); } }
+      else if (it.throwHeld) { f.wantT = PRESS_KEEP; if (!held) this.callHome(f, 0.9); }
+      else f.wantT = Math.max(0, (f.wantT ?? 0) - dt);
+      if (!it.throwHeld && f.lastThrowHeld && !f.winding && f.wantT > 0) f.queued = { ax: f.ax, ay: f.ay, az: f.az, power: it.power ?? 1 };
+    }
     if (stunned) { f.winding = false; f.wind = 0; }
     else {
-      if (it.throwHeld && !f.lastThrowHeld && !f.winding && f.throwCd <= 0 && this.heldDiscs(f) > 0) { f.winding = true; f.wind = 0; this.events.push({ type: 'ready', id: f.id, dur: f.arch.windup, ai: !f.isPlayer }); }
+      if (able && !f.winding && (f.isPlayer ? it.throwHeld : fresh)) { f.winding = true; f.wind = 0; this.events.push({ type: 'ready', id: f.id, dur: f.arch.windup, ai: !f.isPlayer }); }
       if (f.winding) {
         f.wind += dt;
-        if (!it.throwHeld) { this.throwDisc(f, clamp(f.wind / 0.5, 0, 1), it.power ?? 1, it); f.winding = false; f.wind = 0; f.guardLock = THROW_GUARD_LOCK; }
+        if (!it.throwHeld) { this.throwDisc(f, clamp(f.wind / 0.5, 0, 1), it.power ?? 1, it); f.winding = false; f.wind = 0; f.wantT = 0; f.queued = null; f.guardLock = THROW_GUARD_LOCK; }
+      } else if (able && f.queued) {
+        // the button is already up: throw now, along the line it was let go on
+        const q = f.queued; f.queued = null; const now = { ax: f.ax, ay: f.ay, az: f.az }; Object.assign(f, { ax: q.ax, ay: q.ay, az: q.az });
+        if ((f.wantT ?? 0) > 0) { this.throwDisc(f, 0.35, q.power, it); f.guardLock = THROW_GUARD_LOCK; } Object.assign(f, now); f.wantT = 0;
       }
     }
     f.lastThrowHeld = it.throwHeld;
-    if (it.recall) { let any = false; for (const id of f.discIds) { const d = this.disc(id)!; if (d.state === 'flying') { d.state = 'returning'; any = true; } } if (any) this.events.push({ type: 'recall', id: f.id }); }
+    if (it.recall) this.callHome(f, 0);
   }
+  /** Turns a fighter's flying discs for home once they have been out for `age` seconds. */
+  private callHome(f: Fighter, age: number) {
+    const out = f.discIds.map((id) => this.disc(id)!).filter((d) => d.state === 'flying' && d.age >= age);
+    out.forEach((d) => { d.state = 'returning'; }); if (out.length) this.events.push({ type: 'recall', id: f.id });
+  }
+  /** Transfers are jammed, unless the deck underfoot is about to go: nobody is ever trapped on a falling platform. */
+  jammed(p: Platform | undefined) { return this.interfereT > 0 && p?.state === 'up'; }
 
   private stepSiege() {
     const p = this.player, paired = this.cfg.modifiers.includes('salvo');
@@ -558,17 +601,17 @@ export class DiscSim {
   private breakShield(f: Fighter) { f.shield = 0; f.shieldUp = false; f.shieldLock = 2.2; f.shieldRest = 0; f.stagger = Math.max(f.stagger, 0.5); this.events.push({ type: 'shieldBreak', id: f.id }); }
 
   /** The player gets a little extra reach, so a deck that drifts for a moment is still a jump away. */
-  private inReach(f: Fighter, p: Platform, q: Platform) { const slack = f.isPlayer ? 1.6 : 0; return Math.hypot(q.x - p.x, q.z - p.z) - p.r - q.r <= HOP_GAP + slack && Math.abs(q.y - p.y) <= HOP_RISE + slack; }
+  private inReach(f: Fighter, p: Platform, q: Platform) { const slack = f.isPlayer ? 2.4 : 0; return Math.hypot(q.x - p.x, q.z - p.z) - p.r - q.r <= HOP_GAP + slack && Math.abs(q.y - p.y) <= HOP_RISE + slack; }
   /** 🚫 Why the platform straight ahead takes no hop, or '' when none of the player's own is there. */
   hopRefused(f: Fighter, dx: number, dz: number): '' | 'jammed' | 'down' | 'far' {
-    const p = this.platforms[f.platform]; if (!p) return ''; if (this.interfereT > 0) return this.hopTarget(f, dx, dz) >= 0 ? 'jammed' : '';
+    const p = this.platforms[f.platform]; if (!p) return ''; if (this.jammed(p)) return this.hopTarget(f, dx, dz) >= 0 ? 'jammed' : '';
     const ahead = this.platforms.filter((q, i) => i !== f.platform && q.side === p.side && ((q.x - f.x) * dx + (q.z - f.z) * dz) / (Math.hypot(q.x - f.x, q.z - f.z) || 1) > 0.85);
     return !ahead.length ? '' : ahead.every((q) => q.state === 'down') ? 'down' : 'far';
   }
   /** Assisted platform transfer: only ever selects a reachable platform in the pushed direction. */
   /** The platform a hop in direction (dx, dz) would reach, or -1. Used for the on-screen hop target as well as the hop itself. */
   hopTarget(f: Fighter, dx: number, dz: number): number {
-    const p = this.platforms[f.platform]; if (!p || f.hop || f.falling) return -1; let best = -1, bestDot = 0.55;
+    const p = this.platforms[f.platform]; if (!p || f.hop || f.falling) return -1; let best = -1, bestDot = f.isPlayer ? 0.42 : 0.55;
     for (let i = 0; i < this.platforms.length; i++) {
       const q = this.platforms[i]; if (i === f.platform || q.side !== p.side || q.state === 'down' || !this.inReach(f, p, q)) continue;
       const tx = q.x - f.x, tz = q.z - f.z, tl = Math.hypot(tx, tz) || 1, dot = (tx / tl) * dx + (tz / tl) * dz;
@@ -577,7 +620,7 @@ export class DiscSim {
     return best;
   }
   tryHop(f: Fighter, dx: number, dz: number, exact = -1): boolean {
-    const p = this.platforms[f.platform]; let best = -1, bestDot = 0.55;
+    const p = this.platforms[f.platform]; let best = -1, bestDot = f.isPlayer ? 0.42 : 0.55;
     for (let i = 0; i < this.platforms.length; i++) {
       const q = this.platforms[i]; if (i === f.platform || q.side !== p.side || q.state === 'down') continue;
       if (!this.inReach(f, p, q)) continue;
@@ -640,8 +683,8 @@ export class DiscSim {
     const pierce = !d.rail && f.isPlayer && this.buff === 'pierce'; if (pierce) this.buff = '';
     const arms = !d.rail && !pierce && f.isPlayer ? f.arms?.kind : undefined;
     if (arms && --f.arms!.ammo <= 0) { f.arms = null; this.events.push({ type: 'armsSpent' }); }
-    d.arms = arms; d.light = arms === 'cleaver' ? 1.7 : arms === 'javelin' ? 1.35 : arms === 'coil' ? 1.15 : undefined;
-    const w = (d.weapon = pierce || d.rail || arms === 'javelin' ? 'lance' : arms === 'cleaver' ? 'arc' : f.arch.weapon ?? 'disc');
+    d.arms = arms; d.light = arms === 'cleaver' ? 1.7 : arms === 'javelin' ? 1.35 : arms === 'coil' ? 1.15 : arms === 'maul' ? 1.2 : arms === 'vortex' ? 0.5 : undefined;
+    const w = (d.weapon = pierce || d.rail || arms === 'javelin' ? 'lance' : arms === 'cleaver' || arms === 'maul' ? 'arc' : f.arch.weapon ?? 'disc');
     const vk = w === 'lance' ? 1.55 : w === 'arc' ? 0.62 : 1;
     d.vx = f.ax * speed * vk; d.vy = f.ay * speed * vk; d.vz = f.az * speed * vk;
     d.homing = w === 'lance' ? 0 : f.arch.homing; d.target = f.isPlayer ? 0 : this.player.id;
@@ -886,7 +929,7 @@ export class DiscSim {
           d.vx = (d.vx - 2 * dot * nx) * (1 - ENERGY_LOSS); d.vy = (d.vy - 2 * dot * ny) * (1 - ENERGY_LOSS); d.vz = (d.vz - 2 * dot * nz) * (1 - ENERGY_LOSS);
           d.x += nx * 0.01; d.y += ny * 0.01; d.z += nz * 0.01;
         } else { d.x -= nx * 0.01; d.y -= ny * 0.01; d.z -= nz * 0.01; }
-        if (!cut) { d.bounces++; if (d.owner === this.player.id) d.homing = 0; } remaining *= 1 - tHit;
+        if (!cut) { d.bounces++; if (d.team === 0 && (d.arms === 'maul' || d.arms === 'vortex')) { const kind = d.arms; d.arms = undefined; this.melee.detonate(kind, d.x, d.y, d.z); } if (d.owner === this.player.id) d.homing = 0; } remaining *= 1 - tHit;
         if (bHit?.def.glass) this.glassBank(d,bHit);
         this.events.push({ type: 'bounce', disc: d.id, kind, cut, x: d.x, y: d.y, z: d.z, nx, ny, nz, team: d.team, weapon: d.weapon });
         // a lance does not ricochet: it spends itself where it lands
@@ -934,6 +977,7 @@ export class DiscSim {
   }
 
   private hitFighter(d: Disc, f: Fighter) {
+    if (d.team === 0 && (d.arms === 'maul' || d.arms === 'vortex') && f.invuln <= 0) { const kind = d.arms; d.arms = undefined; this.melee.detonate(kind, f.x, f.y + 1, f.z); if (!f.alive) { d.state = 'returning'; return; } }
     if (d.arms === 'coil' && d.team === 0 && !d.hit.has(f.id) && f.invuln <= 0) this.melee.arcFrom(f);
     const sp = Math.hypot(d.vx, d.vy, d.vz) || 1, dx = d.vx / sp, dz = d.vz / sp;
     if (f.invuln > 0) {
@@ -1044,7 +1088,7 @@ export class DiscSim {
     if (this.warder(f)) { amount *= 0.45; this.events.push({ type: 'warded', id: f.id, x: f.x, y: f.y + 1, z: f.z }); }
     f.hp -= amount; if (cause !== 'burn') { f.stagger = Math.max(f.stagger, cause === 'surge' ? 0.3 : 0.38); f.kx += kx; f.kz += kz; f.winding = false; f.wind = 0; }
     f.strike = 0;
-    if (f.isPlayer) { this.lastCause = cause; this.stats.damageTaken += amount; this.combo = 0; if (this.rally > 1) { this.rally = 1; this.events.push({ type: 'rally', value: 1, broken: true }); } }
+    if (f.isPlayer) { if (cause !== 'burn') f.stagger = Math.min(f.stagger, 0.3); this.lastCause = cause; this.stats.damageTaken += amount; this.combo = 0; if (this.rally > 1) { this.rally = 1; this.events.push({ type: 'rally', value: 1, broken: true }); } }
     this.events.push({ type: 'damage', id: f.id, amount, cause, hp: f.hp });
     if (f.hp <= 0) this.eliminate(f, cause);
   }

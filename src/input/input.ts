@@ -19,7 +19,7 @@ export class Input {
   readonly actions = blankActions();
   /** XR layer writes here each frame; merged into `actions` when a session is presenting. */
   xr: Partial<Actions> | null = null;
-  private keys = new Set<string>(); private pressed = new Set<string>(); private mouseDX = 0; private mouseDY = 0; private buttons = 0; private settings!: Settings;
+  private keys = new Set<string>(); private pressed = new Set<string>(); private mouseDX = 0; private mouseDY = 0; private buttons = 0; /** buttons that went down since the last frame, even if already up again */ private clicked = 0; private settings!: Settings;
   private padPrev: boolean[] = []; private padAxisPrev = 0; private capture: ((code: string) => void) | null = null;
   locked = false; wantLock = false; lastPad = false; onAnyInput: () => void = () => {}; onLockLost: () => void = () => {};
 
@@ -32,7 +32,7 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.buttons = 0; });
-    canvas.addEventListener('mousedown', (e) => { this.onAnyInput(); this.buttons |= 1 << e.button; if (this.wantLock && !this.locked) canvas.requestPointerLock?.(); this.lastPad = false; });
+    canvas.addEventListener('mousedown', (e) => { this.onAnyInput(); this.buttons |= 1 << e.button; this.clicked |= 1 << e.button; if (this.wantLock && !this.locked) canvas.requestPointerLock?.(); this.lastPad = false; });
     addEventListener('mouseup', (e) => { this.buttons &= ~(1 << e.button); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (this.locked) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; } });
@@ -56,7 +56,7 @@ export class Input {
     a.moveX = (R ? 1 : 0) - (L ? 1 : 0); a.moveY = (U ? 1 : 0) - (D ? 1 : 0);
     a.steer = a.moveX; a.accel = U ? 1 : 0; a.brake = D ? 1 : 0;
     const sens = 0.0022 * s.sensitivity; a.lookX = this.mouseDX * sens; a.lookY = this.mouseDY * sens * (s.invertY ? -1 : 1); this.mouseDX = this.mouseDY = 0;
-    a.throwHeld = this.locked && (this.buttons & 1) !== 0; a.shieldHeld = (this.locked && (this.buttons & 4) !== 0) || k.has('KeyF');
+    a.throwHeld = this.locked && ((this.buttons | this.clicked) & 1) !== 0; this.clicked = 0; a.shieldHeld = (this.locked && (this.buttons & 4) !== 0) || k.has('KeyF');
     a.boost = this.b('boost');
     a.jump = this.p('jump'); a.dodge = this.p('dodge'); a.recall = this.p('recall'); a.pause = this.p('pause') || pr.has('KeyP'); a.ability = this.p('ability'); a.disc = this.p('disc'); a.camera = this.p('camera');
     a.confirm = pr.has('Enter') || pr.has('Space'); a.back = pr.has('Escape') || pr.has('Backspace');

@@ -3,6 +3,7 @@ import { DIRS, type CombatSim, type Cycle, type CycleIntent } from './combat';
 /** Tactical profiles (PRD 12.2): aggressive trapping, evasive survival, coordinated containment, opportunistic interception. */
 export interface CycleAi { profile: 'vesper' | 'aggressor' | 'evader' | 'container' | 'opportunist' | 'champion'; skill: number; thinkT: number; slot: number; lastTurn: number; intent: CycleIntent; warned?: boolean }
 
+const clampTo = (v: number, m: number) => Math.max(-m, Math.min(m, v));
 const qx = new Int16Array(4096), qz = new Int16Array(4096);
 /** Bounded flood fill over the occupancy map: how much room is reachable from a cell. */
 export function floodSpace(sim: CombatSim, x: number, z: number, cap: number): number {
@@ -55,6 +56,8 @@ export function aiDrive(sim: CombatSim, c: Cycle, dt: number): CycleIntent {
     else if (ai.profile === 'container') { const side = ai.slot % 2 ? 1 : -1, lead = 12; tx = P.x + pdx * lead - pdz * side * 11; tz = P.z + pdz * lead + pdx * side * 11; w = 1.3; }
     else if (ai.profile === 'opportunist') { const pressed = sim.freeDist(P.x, P.z, P.dir, 30) < 16; tx = P.x + pdx * (pressed ? 9 : -6); tz = P.z + pdz * (pressed ? 9 : -6); w = pressed ? 2 : 0.7; }
   }
+  // the courier wants nothing to do with the player: it heads for the far side of the arena
+  if (c.id === sim.courier && P.alive) { tx = clampTo(-P.x * 0.8, sim.half * 0.7); tz = clampTo(-P.z * 0.8, sim.half * 0.7); w = pd < 40 ? 1.9 : 0.9; }
   // Vesper cuts across the next flux field in the player's path, then chases the exit.
   if (ai.profile === 'vesper') {
     tx=P.x+pdx*14; tz=P.z+pdz*14; w=1.8;
