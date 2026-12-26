@@ -1,4 +1,5 @@
 import { stereoProfile } from './stereo';
+import type { HeadPose } from './seat';
 import * as THREE from 'three';
 import type { Engine } from './engine';
 import type { Actions } from '../input/input';
@@ -8,6 +9,11 @@ import { CycleThrow } from './cycleThrow';
 import { GloveHand } from './hands';
 
 const MENU_HOLD = 0.4;
+/**
+ * Everything here is played from one spot, so only a floor height is asked for. `bounded-floor` is a room-scale space:
+ * requesting it makes the headset want a drawn room boundary, and nothing in the game reads one.
+ */
+export const SESSION_FEATURES = ['local-floor'];
 interface Hand { ray: THREE.Group; grip: THREE.Group; model: THREE.Group; gamepad: Gamepad | null; prev: boolean[]; hist: THREE.Vector3[]; histT: number[]; vel: THREE.Vector3; line: THREE.Line; source: XRInputSource | null; bias: [number, number]; rest: [number, number]; restT: number }
 
 /**
@@ -79,7 +85,7 @@ export class XRManager {
   async enter() {
     const xr = (navigator as any).xr; if (!xr || !this.supported) { this.onError('Immersive VR is not available on this device or browser.'); return; }
     try {
-      const session: XRSession = await xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+      const session: XRSession = await xr.requestSession('immersive-vr', { optionalFeatures: SESSION_FEATURES });
       const r = this.engine.renderer; r.xr.setReferenceSpaceType('local-floor');
       const profile = stereoProfile(this.settings, (window as any).XRWebGLLayer?.getNativeFramebufferScaleFactor?.(session));
       r.xr.setFramebufferScaleFactor(profile.scale);
@@ -93,6 +99,7 @@ export class XRManager {
         this.engine.applySettings(this.settings);
         this.onEnd();
       }, { once:true });
+      this.watch(session, r.xr.getReferenceSpace());
       this.engine.renderer.shadowMap.enabled = false;
       try {
         const rates = (session as any).supportedFrameRates as Float32Array | undefined;
@@ -105,6 +112,16 @@ export class XRManager {
       this.presenting = true; this.onStart();
     } catch (e: any) { this.onError(e?.name === 'SecurityError' || e?.name === 'NotAllowedError' ? 'VR permission was denied.' : 'Could not start VR: ' + (e?.message ?? e)); }
   }
+  /** Counts every time the headset moved its origin, and every return from a system dialog. A seat measured under older numbers is stale. */ originMoves = 0; returns = 0;
+  /** True while a system dialog (boundary, menu, taken-off headset) covers the game: the player can't see or steer. */
+  get interrupted() { const s = this.engine.renderer.xr.getSession?.(); return !!s && (s.visibilityState ?? 'visible') !== 'visible'; }
+  /** 🧭 The headset can move its origin at any time. Both events that go with it make every seat get measured again. */
+  private watch(session: XRSession, space: XRReferenceSpace | null) {
+    space?.addEventListener('reset', () => { this.originMoves++; this.lastPose = null; });
+    session.addEventListener('visibilitychange', () => { this.clearEdges(); if (session.visibilityState === 'visible') { this.returns++; this.lastPose = null; } });
+  }
+  /** Foveation can change between frames, for both eyes at once. The eye buffer's size can't. */
+  setFoveation(level: number) { const xr = this.engine.renderer.xr; if (xr.isPresenting && xr.getFoveation?.() !== level) xr.setFoveation(level); }
   /** Either trigger is pulled. */
   get triggerDown() { return [this.hands.left, this.hands.right].some((h) => (h.gamepad?.buttons[0]?.value ?? 0) > 0.2); }
   exit() { void this.engine.renderer.xr.getSession()?.end(); }
@@ -133,12 +150,10 @@ export class XRManager {
     const xr = this.engine.renderer.xr; if (!xr.isPresenting) return null;
     try { const f = xr.getFrame() as XRFrame | null, rs = xr.getReferenceSpace(); return (f && rs && f.getViewerPose(rs)?.transform) || null; } catch { return null; }
   }
-  /** Current headset position in rig space. Wait for tracking before seating a rider. */
-  trackedHeadPosition(out: THREE.Vector3): boolean {
-    const pose = this.viewer();
-    if (!pose) return false;
-    out.set(pose.position.x, pose.position.y, pose.position.z);
-    return true;
+  /** The tracked head in rig space, or null while tracking is out. Never the last known pose: a seat measured from one is wrong for good. */
+  headPose(): HeadPose | null {
+    const t = this.posed(); if (!t) return null; const { x, y, z, w } = t.orientation;
+    return { x: t.position.x, y: t.position.y, z: t.position.z, yaw: Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)) };
   }
   headWorld(out: THREE.Vector3) {
     const t = this.viewer(); if (!t) return this.engine.camera.getWorldPosition(out);

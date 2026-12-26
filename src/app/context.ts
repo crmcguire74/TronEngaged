@@ -19,7 +19,7 @@ export interface HudApi {
   /** Persistent goal/controls line; null clears it. */ coach(text: string | null): void;
   /** Where the in-headset HUD lives: 'dash' = on the cockpit screen, 'belt' = a low panel that follows the head. */ vrMode: 'belt' | 'dash'; menuHint: string;
   drawVR(dt: number): boolean; readonly vrTexture: import('three').CanvasTexture;
-  /** VR: the head's seated position in rig space. The overhead map panel hangs beside it; null hides the panel. */ vrSeat: { x: number; y: number; z: number } | null; mapPlace: string;
+  /** VR: the head's seated position in rig space. The overhead map panel hangs beside it; null hides the panel. */ vrSeat: import('../engine/seat').HeadPose | null; mapPlace: string;
 }
 export interface Ctx { engine: Engine; assets: Assets; audio: AudioEngine; input: Input; xr: XRManager; vfx: Vfx; store: SaveStore; hud: HudApi; settings: Settings }
 export interface SessionResult { won: boolean; score: number; lines: [string, number][]; stats: [string, string][]; time: number; headline: string; detail: string }

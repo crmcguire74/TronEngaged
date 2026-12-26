@@ -51,7 +51,7 @@ export class VRPanels {
       this.hudMesh.quaternion.setFromEuler(this.e.set(-0.85, this.hudYaw + Math.PI, 0, 'YXZ')).premultiply(this.q.copy(rig.quaternion).invert());
     } else this.hudPlaced = false;
     const seat = this.hud.vrSeat, where = this.hud.mapPlace, mo = MAP_OFFSET[where]; this.mapMesh.visible = playing && !s && (this.hud.vrMode !== 'dash' || this.hud.extraMap) && !!seat && !!mo && this.hud.mode !== 'discs';
-    if (this.mapMesh.visible && seat && mo) { this.d.set(seat.x + mo[0], seat.y + mo[1], seat.z + mo[2]); this.mapMesh.position.copy(this.d); this.o.set(seat.x, seat.y, seat.z); this.mapMesh.quaternion.setFromRotationMatrix(this.m4.lookAt(this.o, this.d, THREE.Object3D.DEFAULT_UP)); }
+    if (this.mapMesh.visible && seat && mo) { this.d.fromArray(mo).applyAxisAngle(THREE.Object3D.DEFAULT_UP, seat.yaw); this.d.x += seat.x; this.d.y += seat.y; this.d.z += seat.z; this.mapMesh.position.copy(this.d); this.o.set(seat.x, seat.y, seat.z); this.mapMesh.quaternion.setFromRotationMatrix(this.m4.lookAt(this.o, this.d, THREE.Object3D.DEFAULT_UP)); }
     const page = s ?? this.launch;
     this.panel.visible = !!page; this.xr.showRays = !!s; if (!page) { this.placedFor = null; this.dot.visible = false; return; }
     // the panel comes back to the player if it is ever out of reach, or has been out of sight for a second

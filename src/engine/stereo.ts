@@ -7,9 +7,14 @@ export function stereoProfile(settings: Settings, nativeScale = 1) {
   return {
     scale: Math.min(nativeScale > 0 ? nativeScale : 1, scale[settings.quality]),
     rate: stable || settings.quality !== 'high' ? 72 : 90,
-    foveation: stable ? 0 : .35,
+    foveation: FOVEATION[0],
   };
 }
+/**
+ * Shading rate towards the edge of each lens, by load level. It thins only what the optics blur anyway, is applied
+ * to both eyes together, and is the cheapest pixel time to be had on a standalone headset.
+ */
+export const FOVEATION = [.34, .67, 1] as const;
 
 /** Track the fraction of time lost over a short window. Alternating missed frames
  * matter as much as a contiguous stall. A lone asset upload shouldn't drop detail. */

@@ -11,21 +11,21 @@ describe('VR frame stability', () => {
   it('upgrades existing headset settings while keeping the preferred hand', () => {
     const {settings} = migrate({settings:{vr:{leftHanded:true}}});
     expect(settings.vr).toMatchObject({leftHanded:true, extraMap:false, stableStereo:true});
-    expect(stereoProfile(settings)).toEqual({scale:.92, foveation:0, rate:72});
+    expect(stereoProfile(settings)).toEqual({scale:.92, foveation:.34, rate:72});
   });
 
   it('keeps both eyes uniform on every preset and respects device limits', () => {
     const s=defaultSettings();
     for (const quality of ['low','medium','high'] as const) {
       s.quality=quality;
-      expect(stereoProfile(s,.65)).toEqual({scale:.65, foveation:0, rate:72});
+      expect(stereoProfile(s,.65)).toEqual({scale:.65, foveation:.34, rate:72});
     }
     s.vr.stableStereo=false;
     expect(stereoProfile(s,1.2).rate).toBe(90);
   });
 
   it('centres a cycle seat from the first tracked pose even if the render camera is stale', () => {
-    let pose: { transform: { position: THREE.Vector3 } } | null = null;
+    let pose: { transform: { position: THREE.Vector3; orientation: THREE.Quaternion } } | null = null;
     const camera = new THREE.PerspectiveCamera();
     camera.position.set(8, 4, 2);
     const engine = {
@@ -40,12 +40,11 @@ describe('VR frame stability', () => {
       } },
     };
     const xr = new XRManager(engine as unknown as Engine);
-    const offset = new THREE.Vector3();
-    expect(xr.trackedHeadPosition(offset)).toBe(false);
-    expect(offset.toArray()).toEqual([0, 0, 0]);
-    pose = { transform: { position: new THREE.Vector3(.18, 1.12, -.32) } };
-    expect(xr.trackedHeadPosition(offset)).toBe(true);
-    expect(offset.equals(pose.transform.position)).toBe(true);
+    expect(xr.headPose()).toBeNull();
+    pose = { transform: { position: new THREE.Vector3(.18, 1.12, -.32), orientation: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), .5) } };
+    expect(xr.headPose()).toMatchObject({ x: .18, y: 1.12, z: -.32 }); expect(xr.headPose()!.yaw).toBeCloseTo(.5);
+    // tracking lost: a stale pose must never seat a rider
+    pose = null; expect(xr.headPose()).toBeNull();
   });
 
   it('responds to alternating frame loss, with slow recovery and full session reset', () => {

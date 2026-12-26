@@ -1,4 +1,5 @@
-import { StereoBudget } from '../engine/stereo';
+import { FOVEATION, StereoBudget } from '../engine/stereo';
+import { revealForCompile } from '../engine/prewarm';
 import { TRIALS } from '../progression/trials';
 import * as THREE from 'three';
 import { Engine } from '../engine/engine';
@@ -39,6 +40,7 @@ async function trimmed(url: string): Promise<string> {
   } catch { return url; }
 }
 
+/** The longest a run waits for its shaders (ms). Past this it starts and the rest compile as they appear. */ const PREWARM_LIMIT = 6000;
 export class App {
   readonly engine: Engine; readonly assets = new Assets(); readonly audio = new AudioEngine(); readonly vfx = new Vfx(); readonly store = new SaveStore(); readonly input: Input; readonly xr: XRManager;
   readonly hud: Hud; readonly menu = new Menu(); readonly menuDom: MenuDom; readonly vr: VRPanels; ctx!: Ctx;
@@ -157,13 +159,15 @@ export class App {
     const fail = (why: string) => { if (settled || run !== this.launchId) return; settled = true; this.assets.dropPending(); this.vr.launch = null; this.loadingEl.style.display = 'none'; this.toMenu(); this.menu.reset(() => loadFailed(this, c.tier.name, why)); };
     // no progress for this long means a download has stalled, not that it is slow
     const watch = setInterval(() => { if (settled || run !== this.launchId) clearInterval(watch); else if (performance.now() - moved > 20000 && !document.hidden) { clearInterval(watch); fail('The download stalled. Check the connection and try again.'); } }, 1000);
-    void this.assets.load(sessionAssets(c.tier, s), (d, n) => { moved = performance.now(); if (run === this.launchId) this.progress(d / n); }).then(() => {
+    void this.assets.load(sessionAssets(c.tier, s), (d, n) => { moved = performance.now(); if (run === this.launchId) this.progress(d / n); }).then(async () => {
       if (settled || run !== this.launchId) return; settled = true;
-      this.vr.launch = null;
       this.session?.dispose(); this.session = null; this.engine.derez = this.engine.derezTarget = 0; this.menuScene = null;
-      try { this.session = createSession(this.ctx, c.tier, diff, c.salt, c.stage); } catch (e) { console.error(e); this.loadingEl.style.display = 'none'; this.toMenu(); this.menu.reset(() => loadFailed(this, c.tier.name, 'This tier failed to start.')); return; }
-      this.prewarm();
-      this.loadingEl.style.display = 'none'; this.state = 'play'; this.playClock = 0;
+      try { this.session = createSession(this.ctx, c.tier, diff, c.salt, c.stage); } catch (e) { console.error(e); this.vr.launch = null; this.loadingEl.style.display = 'none'; this.toMenu(); this.menu.reset(() => loadFailed(this, c.tier.name, 'This tier failed to start.')); return; }
+      // ⏳ the loading screen stays up until the shaders are ready, so the first seconds of a run aren't spent compiling them
+      const ses = this.session, world = this.engine.world, ready = this.prewarm(); world.visible = false;
+      await Promise.race([ready, new Promise((r) => setTimeout(r, PREWARM_LIMIT))]); world.visible = true;
+      if (run !== this.launchId || this.session !== ses) return;
+      this.vr.launch = null; this.loadingEl.style.display = 'none'; this.state = 'play'; this.playClock = 0;
       if (c.trial === undefined && c.track !== 'endless') { this.store.data.last = { game: c.tier.mode === 'discs' ? 'discs' : 'cycles', track: c.track, tier: c.tier.id }; this.store.save(); }
       if (this.assets.errors.length) this.note('Some assets failed to load; placeholders are in use.');
     }).catch((e) => { console.error(e); settled = false; fail('Something went wrong while loading.'); });
@@ -172,12 +176,11 @@ export class App {
   /**
    * Compiles every shader the new scene can use before the first frame, hidden objects included (cockpit, effects
    * pools, LOD copies). Otherwise each one compiles the first time it appears, mid-race, as a dropped frame: on a
-   * headset that is a visible judder. Fire-and-forget: KHR_parallel_shader_compile finishes it off the main thread.
+   * headset that is a visible judder. KHR_parallel_shader_compile finishes it off the main thread.
    */
-  private prewarm() {
-    const hidden: THREE.Object3D[] = []; this.engine.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-    try { void this.engine.renderer.compileAsync(this.engine.scene, this.engine.camera).catch(() => {}); } catch { /* older drivers: compile lazily */ }
-    for (const o of hidden) o.visible = false;
+  private prewarm(): Promise<unknown> {
+    const { scene, camera, renderer } = this.engine, restore = revealForCompile(scene);
+    try { return renderer.compileAsync(scene, camera).catch(() => {}); } catch { return Promise.resolve(); /* older drivers: compile lazily */ } finally { restore(); }
   }
   pause() { if (this.state !== 'play' || !this.session || this.session.phase === 'done') return; this.state = 'paused'; this.xr.clearEdges(); this.xr.showHands = true; this.input.setPointerLock(false); this.audio.engine(false); this.menu.reset(() => pauseScreen(this)); }
   resume() { if (this.state !== 'paused') return; this.menu.close(); this.state = 'play'; this.xr.clearEdges(); if (this.session?.mode === 'discs') this.input.setPointerLock(true); }
@@ -254,7 +257,8 @@ export class App {
     else if (this.state === 'loading') { /* keep last frame */ }
     else if (this.state === 'play' && this.session) {
       this.playClock += dt;
-      if (a.pause && this.session.phase !== 'done') this.pause();
+      // 🛑 a system dialog (boundary, headset menu) covers the game: hold the run rather than race it blind
+      if ((a.pause || (xr && this.xr.interrupted)) && this.session.phase !== 'done') this.pause();
       else { this.session.update(dt, a); if (this.session.phase === 'done') this.finishSession(); }
     } else if (this.state === 'paused') { if (xr) this.xr.update(dt, false); this.menu.handle(a); if (a.pause) this.resume(); }
     else if (this.state === 'results' && this.session) { try { this.session.update(dt, a); } catch (e) { if (!this.backdropFailed) { this.backdropFailed = true; console.error(e); } } this.menu.handle(a); } // the scene behind the results never blocks them
@@ -302,6 +306,7 @@ export class App {
   private applyPerf() {
     this.engine.lodScale = [.88, .66, .46][this.perf];
     this.vfx.density = [.7, .46, .25][this.perf];
+    this.xr.setFoveation(FOVEATION[this.perf]);
   }
   /** QA hook: steps the frame loop synchronously (background tabs throttle requestAnimationFrame). Not used by gameplay. */
   debugAdvance(seconds: number, step = 1 / 60) { let t = this.last; const n = Math.round(seconds / step); for (let i = 0; i < n; i++) { t += step * 1000; this.frame(t); } return this.state; }

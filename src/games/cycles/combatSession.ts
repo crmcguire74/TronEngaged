@@ -12,6 +12,7 @@ import { skyline } from '../../engine/skyline';
 import { fluxView } from './fluxView';
 import { eventLabel } from '../../progression/types';
 import * as THREE from 'three';
+import { stepSeat, type SeatState } from '../../engine/seat';
 import { mergeStatic } from '../../engine/merge';
 import { BaseSession, ctl, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
@@ -47,7 +48,7 @@ export class CombatSession extends BaseSession {
   readonly mode = 'cycle-combat' as const; sim: CombatSim; private th: Theme; private intent: CycleIntent = { turn: 0, accel: 0, boost: false, ability: false };
   private cv: CycleView[] = []; private trails: WallTrail[] = []; private colors: number[] = []; private walls: THREE.Mesh[] = []; private obs: (THREE.Object3D | null)[] = []; private pick = new Map<number, THREE.Object3D>();
   private timed: THREE.ShaderMaterial[] = []; private floor: THREE.Mesh; private crowd: Crowd | null = null; private patrol: Patrol; private drones: Drones; private carrier: Carrier; private look = new THREE.Vector3(); private yokeYaw = 0; private ionSeen = false; private yokeKick = 0; private lines: SpeedLines;
-  private camYaw = Math.PI; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private recentred = false; private shrinking = false; private deadT = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private surgeT = 0; private boostPrev = false; private seatDirty = false; private turned = false; private proxT = 0; private early: boolean;
+  private camYaw = Math.PI; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private seat: SeatState | null = null; private shrinking = false; private deadT = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private surgeT = 0; private boostPrev = false; private seatDirty = false; private turned = false; private proxT = 0; private early: boolean;
 
   static assets(tier: TierDefinition, cycle: string): string[] { return [...cycleAssets([cycle, ...combatRivalModels(tier)], 'azure'), 'craft', 'drone', 'recognizer', ...(tier.environment === 'championship' ? ['stand', 'pylon', 'arena'] : [])]; }
 
@@ -58,7 +59,7 @@ export class CombatSession extends BaseSession {
     if (sim.discsOn) this.discBatch = flightDiscs(W,4.1);
     this.drawShutters = shutterView(sim.shutters, W); if (sim.freight) this.drawFreight = freightView({ x: 0, y: 0, z: sim.freight.z, ax: 1, az: 0, reach: sim.freight.reach, length: TRAIN.length, road: 0 }, W, ctx.engine ? this.th.accent : 0xffffff);
     this.drawFlux = fluxView(sim.fields, W); this.hazardView = gridHazardView(sim.hazards, W, H);
-    const sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70);
+    const sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70, ctx.xr.presenting);
     if (tier.environment==='classic-grid' || tier.modifiers.includes('breach')) {
       const {bowl,audience}=grandstand(H*1.64,4);
       W.add(bowl); this.timed.push(audience);
@@ -389,24 +390,26 @@ export class CombatSession extends BaseSession {
     // cockpit: a 90° turn flicks the yoke over and back; the lamps glow steadily because the trail is always laying
     const dy = Math.atan2(Math.sin(yaw - this.yokeYaw), Math.cos(yaw - this.yokeYaw)); this.yokeYaw = yaw; this.yokeKick = clamp(this.yokeKick * Math.exp(-7 * dt) - dy * 0.9, -1, 1);
     this.cv[0].drive(this.yokeKick, this.phase === 'play' ? clamp(this.intent.accel + 0.5, 0, 1) : 0, this.phase === 'play' ? clamp(-this.intent.accel, 0, 1) : 0, sp01, P.boosting, dt, P.speed * 3.6); this.cv[0].setWall('charging', 1); if (this.phase === 'outro' && P.alive) this.cv[0].unseal(); hud.vrMode = first ? 'dash' : 'belt';
-    if (this.xr && !this.recentred) {
-      this.recentred = xr.trackedHeadPosition(this.offset);
-      this.vrYaw = yaw;
+    if (this.xr) {
+      // 💺 measured again on mounting, whenever the headset moves its origin, and if the rider settles somewhere new
+      const had = this.seat, seat = this.seat = stepSeat(had, xr.headPose(), { origin: xr.originMoves, stage: xr.returns * 2 + (seated ? 1 : 0) }, dt);
+      if (seat) this.offset.set(seat.x, seat.y, seat.z); if (!had) this.vrYaw = yaw;
     }
-    if (P.fallen?.walk && this.phase !== 'intro') { this.foot.view(P.fallen, { x: px, y: py, z: pz }, footFirst, a, dt, this.offset); hud.vrSeat = null; this.vrYaw = this.camYaw = yaw; }
-    else if (this.xr && !seated) { this.start.placeBeside(px, 0, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
+    const turned = this.seat?.yaw ?? 0;
+    if (P.fallen?.walk && this.phase !== 'intro') { this.foot.view(P.fallen, { x: px, y: py, z: pz }, footFirst, a, dt, this.offset, turned); hud.vrSeat = null; this.vrYaw = this.camYaw = yaw; }
+    else if (this.xr && !seated) { this.start.placeBeside(px, 0, pz, yaw, this.offset, turned); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
     else if (this.xr) {
       // head-tracked and never rolled; classic turns are snap turns. Chase view sits above and behind for readability.
       const rig = engine.rig;
       // a 90° turn is eased over a fraction of a second (the cockpit turns with the rider), not a hard cut
       const turning = Math.abs(Math.atan2(Math.sin(yaw - this.vrYaw), Math.cos(yaw - this.vrYaw))) / (Math.PI / 2);
       this.vrYaw = angleLerp(this.vrYaw, yaw, 1 - Math.exp(-(first ? 13 : 7.5) * dt)); if (first) this.cv[0].seatCockpit(this.vrYaw, py);
-      rig.rotation.set(0, this.vrYaw + Math.PI, 0); const off = this.v.copy(this.offset).applyQuaternion(rig.quaternion), fx = Math.sin(this.vrYaw), fz = Math.cos(this.vrYaw);
+      rig.rotation.set(0, this.vrYaw + Math.PI - turned, 0); const off = this.v.copy(this.offset).applyQuaternion(rig.quaternion), fx = Math.sin(this.vrYaw), fz = Math.cos(this.vrYaw);
       const back = first ? -EYE.z : 6.4, up = first ? EYE.y : 3.4;
       // right stick up / down trims the seat, so the dash sits where the rider wants it
       const vs = this.ctx.settings.vr; if (first && xr.dashAdjust && this.phase !== 'intro') { vs.seat = clamp((vs.seat ?? 0) + xr.dashAdjust * 0.3 * dt, -0.35, 0.35); this.seatDirty = true; }
       rig.position.set(px - fx * back - off.x, py + up + (first ? vs.seat ?? 0 : vs.height) - this.offset.y, pz - fz * back - off.z);
-      hud.vrSeat = this.offset; xr.showHands = !first || !!this.start?.handsFree;
+      hud.vrSeat = this.seat; xr.showHands = !first || !!this.start?.handsFree;
       xr.update(dt, false); engine.vignetteAmount = this.ctx.settings.vr.vignette * clamp(sp01 * (first ? 0.6 : 0.3) + (P.boosting ? 0.2 : 0) + turning * 0.5 + (P.airT > 0 ? 0.35 : 0), 0, 1) * (this.phase === 'play' ? 1 : 0);
     } else if (this.phase !== 'intro') {
       this.camYaw = angleLerp(this.camYaw, yaw, 1 - Math.exp(-(first ? 60 : 7.5) * dt)); const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);

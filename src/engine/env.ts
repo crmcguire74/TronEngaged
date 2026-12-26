@@ -286,13 +286,14 @@ export function edgeBlock(w: number, h: number, d: number, color: number, body =
   return g;
 }
 
-export function lights(group: THREE.Group, th: Theme, shadows = true, span = 40) {
+export function lights(group: THREE.Group, th: Theme, shadows = true, span = 40, xr = false) {
   const hemi = new THREE.HemisphereLight(new THREE.Color(th.horizon).lerp(new THREE.Color(0xffffff), 0.6), 0x0a0c12, 1.25);
   const key = new THREE.DirectionalLight(0xe8f0ff, 2.0); key.position.set(18, 42, 22);
   if (shadows) { key.castShadow = true; key.shadow.mapSize.set(2048, 2048); const c = key.shadow.camera; c.left = -span; c.right = span; c.top = span; c.bottom = -span; c.near = 1; c.far = 140; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.03; }
   const rim = new THREE.DirectionalLight(th.accent, 2.2); rim.position.set(-20, 14, -30);
   const fill = new THREE.DirectionalLight(th.accent2, 0.45); fill.position.set(26, 8, -6);
-  group.add(hemi, key, key.target, rim, fill);
+  // 🥽 every light is paid for again at every lit pixel, in both eyes: the faint fill joins the sky light instead
+  if (xr) { hemi.color.lerp(fill.color, .12); hemi.intensity += .16; group.add(hemi, key, key.target, rim); } else group.add(hemi, key, key.target, rim, fill);
   return { hemi, key, rim, fill };
 }
 

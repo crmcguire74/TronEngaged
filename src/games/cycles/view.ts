@@ -61,6 +61,9 @@ const WHITE = new THREE.Color(1, 1, 1);
  * as thin lit lines, and the gloss black around them stays black.
  */
 const TRIM_EMISSIVE = 0.9;
+/** A headset draws every machine twice, and the whole grid lines up inside 30 m: rivals go to their light copies at half the distance. */
+const XR_NEAR = 0.52;
+/** Seconds between dial redraws in a headset. The two dials take turns. */ const GAUGE_XR = 0.09;
 // clearcoatRoughness is deliberately not mirror-sharp: at 0.03 a single point light makes a pinpoint highlight that
 // bloom then blows into a white disc sitting over the instruments. Spreading it keeps the sheen and loses the blob.
 // Plain standard material, not physical clearcoat: the cockpit fills most of the view in a headset, and a clearcoat
@@ -123,7 +126,7 @@ export class CycleView {
   private riderDetail?: (distance:number,scale:number)=>void;
   private cockpitBuildRadius = { value: BUILT };
   private yoke: THREE.Object3D | null = null; private canopy: THREE.Object3D | null = null; private canopyK = 0; private canopyTarget = 0; private sealAt = -9; private canopyMoving = false; private lamps: THREE.MeshBasicMaterial[] = []; private lampCol = new THREE.Color();
-  private gauges: HoloGauge[] = []; private dialV = [0, 0]; private rings: THREE.Object3D[] = [];
+  private gauges: HoloGauge[] = []; private gaugeT = 0; private gaugeNext = 0; private dialV = [0, 0]; private rings: THREE.Object3D[] = [];
   /** Distance LOD: a geometry-only low-detail copy sharing this machine's materials, and the rider dropped when far. */
   private lod: Instance | null = null; private lodOn = false; private riderFar = false; private riderWanted = true; /** a far rival's much lighter rider, swapped in past 42 m at full quality */ private riderLo: Instance | null = null; private riderLoOn = false;
   /** Ignition sweep state (see buildMaterials). `built` turns true when the machine is whole. */
@@ -367,7 +370,7 @@ export class CycleView {
   /** Builds the cockpit up front (hidden), so its shaders compile during loading rather than on the first switch. */
   prepareCockpit() {
     const a = this.ctx.assets; if (this.cockpit || !['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].some((k) => a.has(k))) return;
-    this.cockpit = this.buildCockpit(); if (a.has('cockpit5') && !hasKit(this.model)) this.cockpit.add(binnacle(this.color),consoleFrame(this.color),bladeCluster(this.color)); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
+    this.cockpit = this.buildCockpit(); if (a.has('cockpit5') && !hasKit(this.model)) this.cockpit.add(binnacle(this.color),consoleFrame(this.color),bladeCluster(this.color, this.ctx.xr.presenting)); this.cockpit.visible = this.fp; this.root.add(this.cockpit);
   }
   private buildCockpit() {
     const assets = this.ctx.assets, key = ['cockpit5', 'cockpit4', 'cockpit3', 'cockpit2'].find((k) => assets.has(k))!, c = assets.instance(key, { cloneMaterials: true }).root, holo = key === 'cockpit5';
@@ -398,7 +401,7 @@ export class CycleView {
       else if (name === 'Alloy') m.envMapIntensity = 1.4;
     });
     // 🏍️ the machine's own bodywork takes the place of the sculpted one, on the same bars, hands and display
-    const kit = key === COCKPIT ? cockpitKit(this.model, this.color) : null;
+    const kit = key === COCKPIT ? cockpitKit(this.model, this.color, this.ctx.xr.presenting) : null;
     if (kit) {
       for (const n of ['Body', 'Satin', 'Trim']) { const o = c.getObjectByName(n); if (o) o.visible = false; }
       const w = c.getObjectByName('WheelF'), r = c.getObjectByName('WheelR'); if (r) r.visible = false; if (w) { w.visible = kit.wheel > 0; w.scale.multiplyScalar(kit.wheel || 1); }
@@ -459,7 +462,8 @@ export class CycleView {
     this.driveArms();
     // gauges: left reads speed, right reads drive (throttle, pinned while boosting); light arcs fill 270° clockwise from bottom-left
     const target = [clamp(speed01, 0, 1), boosting ? 1 : this.throttleV * 0.8];
-    this.gauges.forEach((g, i) => { this.dialV[i] = damp(this.dialV[i], target[i], 6, dt); g.set(this.dialV[i], i ? String(Math.round(this.dialV[i] * 100)).padStart(3, '0') : String(Math.round(kmh)).padStart(3, '0')); });
+    const xr = this.ctx.xr.presenting; let due = -1; if (xr && (this.gaugeT -= dt) <= 0) { this.gaugeT = GAUGE_XR; due = this.gaugeNext; this.gaugeNext = (this.gaugeNext + 1) % Math.max(1, this.gauges.length); }
+    this.gauges.forEach((g, i) => { this.dialV[i] = damp(this.dialV[i], target[i], 6, dt); if (!xr || i === due) g.set(this.dialV[i], i ? String(Math.round(this.dialV[i] * 100)).padStart(3, '0') : String(Math.round(kmh)).padStart(3, '0')); });
   }
   /** Light-wall lamps beside the display: off, recharging (k: 0..1), ready, or laying a wall (bright, strobing). */
   setWall(state: 'none' | 'charging' | 'ready' | 'on', k = 0) {
@@ -612,11 +616,11 @@ export class CycleView {
     if (this.canopy && this.canopyK !== this.canopyTarget) { if (!this.canopyMoving && this.fp) this.ctx.audio.sfx('canopy'); this.canopyMoving = true; this.canopyK = this.canopyTarget > this.canopyK ? Math.min(this.canopyTarget, this.canopyK + dt / 0.9) : Math.max(this.canopyTarget, this.canopyK - dt / 0.9); this.poseCanopy(); } else this.canopyMoving = false;
     if (this.fireT <= 0) { const a = this.parked ? (!this.canopyTarget && this.inst.actions.CanopyOpenIdle ? 'CanopyOpenIdle' : 'Idle') : this.inst.actions.DriveFast && speed01 > 0.75 ? 'DriveFast' : 'Drive'; this.inst.play(a, 0.3); this.lod?.play(a, 0.3); if (!this.parked && this.inst.actions[a]) this.inst.actions[a].timeScale = 0.4 + speed01 * 1.6; }
     // distance LOD, measured from last frame's eye: the machine swaps to its light copy and the rider drops out
-    const eng = this.ctx.engine, vp = eng.viewPos, d = Math.hypot(x - vp.x, y - vp.y, z - vp.z), k = eng.lodScale;
+    const eng = this.ctx.engine, vp = eng.viewPos, d = Math.hypot(x - vp.x, y - vp.y, z - vp.z), k = eng.lodScale * (this.ctx.xr.presenting ? XR_NEAR : 1), kr = Math.max(this.ctx.xr.presenting ? .3 : .6, k);
     const far = !!this.lod && !this.fp && d > (this.lodOn ? 26 : 30) * k; if (far !== this.lodOn) { this.lodOn = far; this.inst.root.visible = !far; this.lod!.root.visible = far; }
     this.riderDetail?.(d,k);
-    const rf = !!this.riderLo && d > (this.riderFar ? 62 : 68) * Math.max(.6,k);
-    const lo = !!this.riderLo && d > (this.riderLoOn ? 37 : 42) * Math.max(.6,k); if (rf !== this.riderFar || lo !== this.riderLoOn) { this.riderFar = rf; this.riderLoOn = lo; this.syncRider(); }
+    const rf = !!this.riderLo && d > (this.riderFar ? 62 : 68) * Math.max(.6, eng.lodScale);
+    const lo = !!this.riderLo && d > (this.riderLoOn ? 37 : 42) * kr; if (rf !== this.riderFar || lo !== this.riderLoOn) { this.riderFar = rf; this.riderLoOn = lo; this.syncRider(); }
     // Both meshes must complete the hinge motion even if the viewing distance changes.
     if (this.inst.actions.CanopyClose && (this.parked || this.fireT > 0)) {
       this.inst.mixer?.update(dt);
@@ -821,9 +825,9 @@ export class StartSequence {
     else audio.sfx('spawn', { x: p.x, y: p.y + 1, z: p.z });
   }
   /** VR, before mounting: stands the viewer behind and beside their machine, facing it. `offset` = head position in rig space. */
-  placeBeside(px: number, py: number, pz: number, yaw: number, offset: THREE.Vector3) {
+  placeBeside(px: number, py: number, pz: number, yaw: number, offset: THREE.Vector3, turned = 0) {
     const rig = this.ctx.engine.rig, fx = Math.sin(yaw), fz = Math.cos(yaw), sx = px + fz * 4.4 - fx * 3, sz = pz - fx * 4.4 - fz * 3;
-    rig.rotation.set(0, Math.atan2(-(px - sx), -(pz - sz)), 0); const off = this.tmp.copy(offset).setY(0).applyQuaternion(rig.quaternion); rig.position.set(sx - off.x, py + this.ctx.settings.vr.height, sz - off.z);
+    rig.rotation.set(0, Math.atan2(-(px - sx), -(pz - sz)) - turned, 0); const off = this.tmp.copy(offset).setY(0).applyQuaternion(rig.quaternion); rig.position.set(sx - off.x, py + this.ctx.settings.vr.height, sz - off.z);
   }
 }
 

@@ -41,25 +41,30 @@ const carbon = <T extends THREE.MeshStandardMaterial>(m: T) => detail(m, 'carbon
   rough: 'roughnessFactor = mix(roughnessFactor, .26 + .3 * (1. - wv.x), wv.z);',
   glow: 'float rimC = pow(1. - abs(dot(normalize(vViewPosition), normal)), 4.); totalEmissiveRadiance += vec3(.05, .075, .1) * rimC;',
 });
-/** 🎨 Lacquered bodywork: metal flake, shut lines with fasteners, and a carbon skirt under a pinstripe. */
-const paintwork = <T extends THREE.MeshStandardMaterial>(m: T, accent: number) => detail(m, 'paint', `uniform vec3 uPin; ${WEAVE}
+/** 🎨 Lacquered bodywork: metal flake, shut lines with fasteners, and a carbon skirt under a pinstripe. `lite` drops the flake, which is finer than a headset pixel and would only shimmer there. */
+const paintwork = <T extends THREE.MeshStandardMaterial>(m: T, accent: number, lite = false) => detail(m, lite ? 'paint-lite' : 'paint', `${lite ? '#define LITE' : ''}
+  uniform vec3 uPin; ${WEAVE}
   float h3(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
   float shut(vec3 p, out float bolt) { float ax = abs(p.x); vec4 d = vec4(p.z - .55 + .32 * ax, p.z - 1.02 + .22 * ax, p.z - .06 - .3 * ax, (ax - .235 - .05 * sin(p.z * 3.4)) * step(.0, p.z)); vec4 a = abs(d); float l = min(min(a.x, a.y), min(a.z, d.w == 0. ? 1. : a.w));
     float run = a.w < min(a.x, min(a.y, a.z)) ? p.z : p.x; bolt = 1. - smoothstep(.0021, .0032, length(vec2(l - .0085, (fract(run / .052) - .5) * .052))); return l; }`, {
   color: `float bolt, line = shut(vCP, bolt), fw = fwidth(line) + .0004, seam = 1. - smoothstep(.0011, .0011 + fw, line), lip = (1. - smoothstep(.0011, .0042, line)) * (1. - seam);
     float skirt = vCP.y - (.835 + .09 * vCP.z), low = smoothstep(.0012, -.0012, skirt), pin = 1. - smoothstep(.0016, .0028, abs(skirt - .004)); vec3 wv = weave(vCP, normalize(vCN));
+    vec3 paint = diffuseColor.rgb;
+    #ifndef LITE
     float flakeFade = 1. - smoothstep(.4, 1.2, fwidth(vCP.x * 620.) + fwidth(vCP.z * 620.)), flake = h3(floor(vCP * 620.));
-    vec3 paint = diffuseColor.rgb * (1. + flakeFade * (flake - .5) * .5) + diffuseColor.rgb * step(.965, flake) * flakeFade * 2.2; paint = mix(paint, vec3(.012, .016, .022) * (.5 + 1.4 * mix(.6, wv.x, wv.z)), low);
+    paint = diffuseColor.rgb * (1. + flakeFade * (flake - .5) * .5) + diffuseColor.rgb * step(.965, flake) * flakeFade * 2.2;
+    #endif
+    paint = mix(paint, vec3(.012, .016, .022) * (.5 + 1.4 * mix(.6, wv.x, wv.z)), low);
     diffuseColor.rgb = mix(paint * (1. + lip * 1.3) + lip * .012, vec3(.002), seam); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .48, .54), bolt * .8);`,
   rough: 'roughnessFactor = mix(mix(roughnessFactor * .82, .4, low), .9, seam); roughnessFactor = mix(roughnessFactor, .3, bolt);',
   glow: 'float rimP = pow(1. - abs(dot(normalize(vViewPosition), normal)), 3.); totalEmissiveRadiance *= 1. - .85 * max(seam, low); totalEmissiveRadiance += diffuseColor.rgb * rimP * 1.3 + uPin * pin * .55;',
 }, { uPin: { value: new THREE.Color(accent) } });
 
 /** The tools every design is made with. All parts of one finish are merged into a single draw afterwards. */
-function bench(color: number, kit: Kit) {
+function bench(color: number, kit: Kit, lite = false) {
   const root = new THREE.Group(), glassy: THREE.Mesh[] = [];
   const mats: Record<Mat, THREE.Material> = {
-    shell: paintwork(new THREE.MeshStandardMaterial({ color: kit.paint, metalness: kit.metalness ?? .55, roughness: kit.roughness ?? .34, envMapIntensity: 1.35, emissive: kit.paint, emissiveIntensity: .16 }), kit.accent),
+    shell: paintwork(new THREE.MeshStandardMaterial({ color: kit.paint, metalness: kit.metalness ?? .55, roughness: kit.roughness ?? .34, envMapIntensity: 1.35, emissive: kit.paint, emissiveIntensity: .16 }), kit.accent, lite),
     dark: carbon(new THREE.MeshStandardMaterial({ color: 0x0a0f16, metalness: .55, roughness: .4, envMapIntensity: 1 })),
     metal: new THREE.MeshStandardMaterial({ color: 0x8b98a6, metalness: 1, roughness: .26, envMapIntensity: 1.1 }),
     light: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.25) }),
@@ -326,20 +331,20 @@ export const hasKit = (model: string) => model in KITS;
 export const KIT_MODELS = Object.keys(KITS);
 
 /** The bodywork, dials and roof for a model, or null for the blade, whose sculpted cockpit is already its own. */
-export function cockpitKit(model: string, color: number) {
+export function cockpitKit(model: string, color: number, lite = false) {
   const kit = KITS[model]; if (!kit) return null;
-  const b = bench(color, kit); kit.build(b); cluster(b, kit.dial.style, color, kit.accent);
+  const b = bench(color, kit, lite); kit.build(b); cluster(b, kit.dial.style, color, kit.accent);
   // dial cups, in the machine's own shape
   const { sides, r } = kit.dial, turn = sides === 4 ? Math.PI / 4 : sides === 3 ? Math.PI / 2 : sides === 8 ? Math.PI / 8 : 0;
   b.both((s) => { const face = b.add('dark', new THREE.CircleGeometry(r + .012, Math.max(sides, 3), turn), [s * GAUGE_X, 1.058, .31]); face.lookAt(0, 1.27, -.2); face.translateZ(-.012);
     for (const [m, rr, w, out] of [['dark', r + .012, .011, 0], ['light', r + .003, .0022, .008]] as const) { const o = b.ring(m, [s * GAUGE_X, 1.058, .31], rr, w, [0, 0, 0], 1, sides, 5); o.lookAt(0, 1.27, -.2); o.translateZ(out); o.rotateZ(turn); } });
   let roof: THREE.Group | null = null;
-  if (kit.roof) { const t = bench(color, kit); kit.roof(t); roof = t.finish(); roof.name = 'Canopy'; roof.position.set(0, 1.57, 0); }
+  if (kit.roof) { const t = bench(color, kit, lite); kit.roof(t); roof = t.finish(); roof.name = 'Canopy'; roof.position.set(0, 1.57, 0); }
   return { body: b.finish(), roof, dial: kit.dial, wheel: kit.wheel };
 }
 /** 🗡️ The Blade keeps its sculpted body and gets the same housing and switchgear round its display. */
-export function bladeCluster(color: number) {
-  const b = bench(color, { paint: 0x0c1a26, accent: 0xd8fbff, dial: { sides: 48, r: .05, style: 'arc' }, wheel: 1, build: () => {} }); cluster(b, 'arc', color, 0xd8fbff); return b.finish();
+export function bladeCluster(color: number, lite = false) {
+  const b = bench(color, { paint: 0x0c1a26, accent: 0xd8fbff, dial: { sides: 48, r: .05, style: 'arc' }, wheel: 1, build: () => {} }, lite); cluster(b, 'arc', color, 0xd8fbff); return b.finish();
 }
 const hex = (c: number) => '#' + new THREE.Color(c).getHexString();
 /** 🎛️ How the live display is dressed for a machine. */

@@ -208,7 +208,7 @@ export class DiscSession extends BaseSession {
   private fv = new Map<number, FighterView>(); private dv = new Map<number, DiscView>(); private pv: PlatView[] = []; private bv: THREE.Object3D[] = []; private av: { shutter?: THREE.Mesh<THREE.PlaneGeometry,THREE.ShaderMaterial>; label: THREE.Sprite; g: THREE.Group; fill: THREE.MeshBasicMaterial; mast: THREE.Mesh }[] = []; private ampSeen = false;
   private yaw = Math.PI; private pitch = -0.027; private crowd?: Crowd; private drones?: Drones; private look = new THREE.Vector3(); private sky: THREE.Mesh; private floor: THREE.Mesh; private wallMats: THREE.ShaderMaterial[] = []; private timed: THREE.ShaderMaterial[] = [];
   private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private camPos = new THREE.Vector3(); private camLook = new THREE.Vector3();
-  private hopFade = false; private offset = new THREE.Vector3(); private recentred = false; private vrDisc: THREE.Object3D | null = null; private introDone = false; private bossName = ''; private totalEnemies: number; private interfere = false; private lastHp: number; private early: boolean; private threw = false; private shielded = false; private drawT = 9; private called = false; private eye = new THREE.Vector3(); private arrows: THREE.Mesh[] = []; private slowT = 0; private slowDur = 1; private slowMin = 1; private tickAt = 0;
+  private hopFade = false; private offset = new THREE.Vector3(); private recentred = -1; private vrDisc: THREE.Object3D | null = null; private introDone = false; private bossName = ''; private totalEnemies: number; private interfere = false; private lastHp: number; private early: boolean; private threw = false; private shielded = false; private drawT = 9; private called = false; private eye = new THREE.Vector3(); private arrows: THREE.Mesh[] = []; private slowT = 0; private slowDur = 1; private slowMin = 1; private tickAt = 0;
 
   private hangar?: Patrol;
   private street?: StreetView; private venue?: MovingVenue; private shaft?: FallShaft; private hole = new THREE.Vector3(); private quake?: ReturnType<typeof deckCracks>; private weapons!: WeaponsView;
@@ -235,7 +235,7 @@ export class DiscSession extends BaseSession {
     this.arms = ordnanceView(this.sim, W); this.bolts = new Bolts(W); if (this.sim.monoliths) this.drawMonoliths = monolithView(this.sim.monoliths, W, this.th.accent, 0xff5a34);
     if (tier.modifiers.includes('siege')) this.drawSiege = siegeView(W,tier.modifiers.includes('salvo') ? 2 : 1);
     this.sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(this.sky); this.timed.push(this.sky.material as THREE.ShaderMaterial);
-    const L = lights(W, th, !A.districts && ctx.settings.quality === 'high' && !ctx.xr.presenting, 34); L.key.position.set(10, 34, 16);
+    const L = lights(W, th, !A.districts && ctx.settings.quality === 'high' && !ctx.xr.presenting, 34, ctx.xr.presenting); L.key.position.set(10, 34, 16);
     const city = district(A.radius*2.35,th,tier.id,ctx.xr.presenting || ctx.settings.quality==='low');
     W.add(city);
     this.timed.push(city.material);
@@ -1203,7 +1203,7 @@ export class DiscSession extends BaseSession {
       const palm = xr.handAnchor(xr.dominant), vd = this.vrDisc!; if (vd.parent !== palm) palm.add(vd); this.drawT += dt;
       const draw = clamp((this.drawT - 0.55) / 0.22, 0, 1); vd.visible = sim.heldDiscs(P) > 0 && draw > 0 && !this.tool; this.weapons.update(dt, t, cam, true, this.tool, sim.heldDiscs(P) > 0 ? draw : 0, clamp(this.waveT / WAVE_HOLD, 0, 1), palm); xr.swapTap = !!P.staff;
       poseHeldDisc(vd, xr.dominant, draw, P.winding ? t * 24 : 0); xr.showHands = true;
-      if (!this.recentred) { this.recentred = true; this.offset.copy(cam.position).setY(0); engine.rig.rotation.set(0, 0, 0); }
+      if (this.recentred !== xr.originMoves) { const h = xr.headPose(); if (h) { if (this.recentred < 0) engine.rig.rotation.set(0, 0, 0); this.recentred = xr.originMoves; this.offset.set(h.x, 0, h.z); } }
       const rig = engine.rig, off = this.v.copy(this.offset).applyQuaternion(rig.quaternion);
       const px = lerp(P.px, P.x, alpha), pz = lerp(P.pz, P.z, alpha), plat = sim.platforms[P.platform];
       const seatY = (this.ctx.settings.vr.seated ? 0.45 : 0) + this.ctx.settings.vr.height;

@@ -3,6 +3,9 @@ import { eventLabel } from '../progression/types';
 import * as THREE from 'three';
 import type { HudApi } from '../app/context';
 import { fmtTime } from '../app/context';
+import type { HeadPose } from '../engine/seat';
+/** Seconds between dash redraws in a headset. */ const DASH_XR = 0.16;
+/** Frames between map redraws in a headset: no faster than the dash that shows it. */ const RADAR_XR = 9;
 
 const el = (tag: string, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 const POWER_ICON: Record<string, string> = { phase: '◇ PHASE', purge: '⌫ PURGE', shock: '⚡ SHOCK', boost: '» BOOST', leap: '⤴ LEAP' };
@@ -12,7 +15,7 @@ export class Hud implements HudApi {
   readonly root = el('div', 'hud'); mode: 'discs' | 'combat' | 'race' | null = null; data: Record<string, any> = {};
   private cache = new Map<string, string>(); private q: Record<string, HTMLElement> = {}; private toasts = el('div', 'hud-toasts'); private bannerEl = el('div', 'hud-banner'); private countEl = el('div', 'hud-count'); private subEl = el('div', 'hud-sub'); private flashEl = el('div', 'hud-flash'); private coachEl = el('div', 'hud-coach'); private coachText = '';
   /** Canvas HUD shared by the cockpit dash screen and the in-headset panel. */ readonly vrTexture: THREE.CanvasTexture; vrMode: 'belt' | 'dash' = 'belt';
-  /** Aerial map (arena / track) as a texture for the in-headset side panel, and the seated head position it hangs beside. */ readonly mapTexture: THREE.CanvasTexture; vrSeat: { x: number; y: number; z: number } | null = null; private _mapPlace = 'left';
+  /** Aerial map (arena / track) as a texture for the in-headset side panel, and the seated head position it hangs beside. */ readonly mapTexture: THREE.CanvasTexture; vrSeat: HeadPose | null = null; private _mapPlace = 'left';
   /** Overhead map position: drives the headset panel and the desktop corner. */ get mapPlace() { return this._mapPlace; } set mapPlace(v: string) { this._mapPlace = v; this.root.dataset.map = v; }
   private radar = document.createElement('canvas'); private radarT = 0; private bannerTimer: any = 0; private subTimer: any = 0; subtitles = true; threatShapes = true;
   readonly vrCanvas = document.createElement('canvas'); private vrT = 0; private lastToast = ''; private lastToastT = 0; private bannerText = ''; private countText = '';
@@ -38,7 +41,13 @@ export class Hud implements HudApi {
   show(mode: 'discs' | 'combat' | 'race' | null) { this.mode = mode; this.root.dataset.mode = mode ?? 'none'; this.root.style.display = mode ? '' : 'none'; this.cache.clear(); if (!mode) { this.toasts.innerHTML = ''; this.bannerEl.classList.remove('on'); this.count(null); this.coach(null); this.data = {}; this.vrSeat = null; this.vrMode = 'belt'; this.bannerText = this.lastToast = '';
       this.subEl.classList.remove('on'); this.vrT = this.radarT = 0; } }
 
-  immersive = false;
+  /** In a headset the page behind is never seen, so its layout is skipped, and the dash screen is uploaded without the mip chain. */
+  get immersive() { return this.inHeadset; }
+  set immersive(on: boolean) {
+    if (on === this.inHeadset) return; this.inHeadset = on; this.root.style.setProperty('content-visibility', on ? 'hidden' : '');
+    for (const t of [this.vrTexture, this.mapTexture]) { t.dispose(); t.generateMipmaps = !on; t.minFilter = on ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.needsUpdate = true; }
+  }
+  private inHeadset = false;
   private _extraMap = false;
   get extraMap() { return this._extraMap; }
   set extraMap(v: boolean) { this._extraMap = v; this.root.classList.toggle('extra-map', v); }
@@ -46,7 +55,7 @@ export class Hud implements HudApi {
   update(d: Record<string, any>) {
     this.data = d; if (!this.mode) return; const tier = d.tier;
     if (this.mode !== 'discs') {
-      this.radarT -= 1; if (this.radarT <= 0) { this.radarT = 3; this.drawRadar(typeof d.radar === 'function' ? d.radar() : d.radar); }
+      this.radarT -= 1; if (this.radarT <= 0) { this.radarT = this.immersive ? RADAR_XR : 3; this.drawRadar(typeof d.radar === 'function' ? d.radar() : d.radar); }
     }
     // Headset panels read the same data directly. Avoid rebuilding invisible desktop markup.
     if (this.immersive) return;
@@ -169,13 +178,14 @@ export class Hud implements HudApi {
 
   /**
    * Instrument-panel rendering of the HUD: shown on the cockpit dash screen and on the in-headset panel
-   * (DOM overlays do not render inside a WebXR session). Redrawn at ~12 Hz.
+   * (DOM overlays do not render inside a WebXR session). Redrawn at ~12 Hz, and at half that in a headset, where each
+   * redraw and upload has to fit inside one 13.9 ms frame.
    */
   /** Look of the cockpit cluster: set by whichever machine is being ridden. */ skin?: DashSkin;
   drawVR(dt: number): boolean {
     this.root.classList.toggle('cockpit', this.vrMode === 'dash');
     if (!this.immersive && this.vrMode !== 'dash') return false;
-    this.vrT -= dt; if (this.vrT > 0) return false; this.vrT = 0.08;
+    this.vrT -= dt; if (this.vrT > 0) return false; this.vrT = this.immersive ? DASH_XR : 0.08;
     const c = this.vrCanvas.getContext('2d')!, W = 1024, H = 512, d = this.data; c.clearRect(0, 0, W, H); this.vrTexture.needsUpdate = true;
     c.fillStyle = 'rgba(3,7,12,0.94)'; c.fillRect(0, 0, W, H); if (!this.mode || !d.tier) return true;
     if (this.vrMode==='dash' && this.mode!=='discs') {

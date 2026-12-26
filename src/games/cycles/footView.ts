@@ -24,7 +24,7 @@ export class FootView {
   end() {
     if (!this.on) return; this.on = false; this.beacon.visible = false; this.ctx.input.setPointerLock(false); if (this.dark) { this.dark = false; this.ctx.engine.fadeTo(0, 5); }
   }
-  view(f: FallenRider, bike: { x: number; y: number; z: number }, first: boolean, a: Actions, dt: number, offset: THREE.Vector3) {
+  view(f: FallenRider, bike: { x: number; y: number; z: number }, first: boolean, a: Actions, dt: number, offset: THREE.Vector3, turned = 0) {
     const w = f.walk!, { engine, xr, settings } = this.ctx, cam = engine.camera, calm = engine.reducedMotion, t = engine.elapsed;
     this.pos.x = damp(this.pos.x, f.x, 45, dt); this.pos.y = damp(this.pos.y, f.y, 30, dt); this.pos.z = damp(this.pos.z, f.z, 45, dt);
     this.beacon.position.set(bike.x, bike.y, bike.z); this.beacon.children[2].position.y = 2.6 + 0.2 * Math.sin(t * 5); this.beacon.children[2].rotation.y = t * 2; this.ring.position.y = 0.1 + 0.5 * (0.5 + 0.5 * Math.sin(t * 4));
@@ -36,7 +36,7 @@ export class FootView {
       if (dark !== this.dark) { this.dark = dark; engine.fadeTo(dark ? 1 : 0, dark ? 12 : 5); }
       // the turn to face the bike happens in the blink, never as a swing of the whole world
       if (!this.faced && f.age > 0.86) { this.faced = true; xr.turn(wrapAngle(home - xr.headYaw())); }
-      const fx = Math.sin(rig.rotation.y + Math.PI), fz = Math.cos(rig.rotation.y + Math.PI), back = first ? 0 : 4.8;
+      const fx = Math.sin(rig.rotation.y + turned + Math.PI), fz = Math.cos(rig.rotation.y + turned + Math.PI), back = first ? 0 : 4.8;
       this.off.copy(offset).applyQuaternion(rig.quaternion);
       rig.position.set(this.pos.x - fx * back - this.off.x, this.pos.y + (first ? EYE - 0.75 * low + w.lift * (calm ? 0 : 0.6) : 2.7) + settings.vr.height - offset.y, this.pos.z - fz * back - this.off.z);
       xr.showHands = true; xr.update(dt, true); engine.vignetteAmount = settings.vr.vignette * (rising || f.flip > 0 ? 0.95 : w.moving ? 0.45 : 0); return;

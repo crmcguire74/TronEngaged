@@ -245,8 +245,8 @@ The VR hands are the supplied rigged glove model, posed in code (`src/engine/han
 A standalone headset draws every frame twice. What keeps it inside budget, and where each lever lives:
 
 - Eye buffer at the runtime default on Medium (`setFramebufferScaleFactor`, `src/engine/xr.ts`), 72 Hz lock, and a
-  frame-time governor in `App.govern` that pulls LOD distances in, thins particles and raises foveation when frames
-  run long, then eases back.
+  frame-time governor in `App.govern` that pulls LOD distances in, thins particles and raises foveation (`FOVEATION`
+  in `src/engine/stereo.ts`, light by default) when frames run long, then eases back.
 - Distance LODs for rival machines (30 m) and riders in `CycleView.pose`, scaled by `engine.lodScale`: a rival rider
   uses a 16-19k triangle copy up close, a 6-7k copy past 15 m (`*.lod2.glb`), and drops out past 42 m.
 - Draw calls: `scripts/build-lods.mjs` merges every static part that shares a material (Moto 54 draws to 4, the
@@ -256,8 +256,17 @@ A standalone headset draws every frame twice. What keeps it inside budget, and w
   into one draw per material at load by `mergeStatic` (`src/engine/merge.ts`). Race tier 20 went from 270 draws to
   184, combat tier 35 from 296 to 221.
 - Skinned meshes are frustum-culled with padded rest-pose bounds (`cullSkinned` in `src/engine/assets.ts`).
-- Shaders are prewarmed at load (`App.prewarm`), so nothing compiles mid-race.
+- Shaders are prewarmed at load (`App.prewarm`) and the loading screen waits for them, so they don't compile mid-race.
+  The light count is part of every shader: `revealForCompile` keeps hidden lights out, or the wrong set gets built.
+- In a headset, rivals go to their light copies at about half the distance (`XR_NEAR`), the faint fill light is folded
+  into the sky light, and the paint drops its metal flake.
+- Canvas screens cost a redraw and an upload each time: the dash runs at 6 Hz, the map at 8, and the two dials take
+  turns (`DASH_XR`, `RADAR_XR`, `GAUGE_XR`).
 - Ambient sky traffic and beacons (`src/engine/ambient.ts`) are one instanced draw each, animated on the GPU.
+
+The rider's seat (`src/engine/seat.ts`) is measured again on mounting, when the headset moves its origin, and when a
+system dialog closes; a rider who settles to one side is followed slowly. Only `local-floor` is requested: adding
+`bounded-floor` makes the session a room-scale one. A system dialog pauses the run.
 
 To measure: build, `npx vite preview --port 5189`, then load `?play=race:20&nosplash&qa` in Playwright, call
 `__GAME__.debugAdvance(7)` and read `__GAME__.engine.info()` (triangles and draw calls for the last frame).

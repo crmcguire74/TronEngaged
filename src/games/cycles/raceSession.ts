@@ -16,6 +16,7 @@ import { skyline } from '../../engine/skyline';
 import { fluxView } from './fluxView';
 import { eventLabel } from '../../progression/types';
 import * as THREE from 'three';
+import { stepSeat, type SeatState } from '../../engine/seat';
 import { BaseSession, ctl, fmtTime, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
 import type { SimEvent } from '../../engine/events';
@@ -72,7 +73,7 @@ export class RaceSession extends BaseSession {
   private tauntIndex=0;
   readonly mode = 'cycle-race' as const; sim: RaceSim; private th: Theme; private intent: RaceIntent = { steer: 0, accel: 0, brake: 0, boost: false, ability: false };
   private cv: CycleView[] = []; private tails: Ribbon[] = []; private colors: number[] = []; private drawHazards: () => void; private drawPanels: (time: number) => void; private drawHaulers: (time: number) => void; private cameraSpeed = 0; private eyeFloor?: number; private timed: THREE.ShaderMaterial[] = []; private lines: SpeedLines; private fog: THREE.FogExp2;
-  private patrol!: Patrol; private drones!: Drones; private carrier!: Carrier; private look = new THREE.Vector3(); private reformFade = false; private camYaw = 0; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private recentred = false; private radarPts: number[] = []; private ext = { cx: 0, cz: 0, r: 1 }; private storm = false; private padT = 0; private format: string; private yawPrev = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private wallMesh: THREE.InstancedMesh | null = null; private m4 = new THREE.Matrix4(); private q4 = new THREE.Quaternion(); private s4 = new THREE.Vector3(); private col4 = new THREE.Color(); private walled = false; private surgeT = 0; private boostPrev = false; private seatDirty = false; private early: boolean; private moved = false; private kills = 0; private seen = { slab: 0, jump: 0, panel: 0, hauler: 0, hazard: 0, pad: 0, slow: 0, gate: 0 }; private gv: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []; private jet: THREE.Object3D | null = null; private flight?: InterceptorFlight; private jetTrail: Ribbon | null = null; private inTunnel = false; private noteT = 0; private note = ''; /** per-rider damped nose attitude, so rolling ground never judders the frame */ private pitchS: number[] = []; /** start lamps on the gantry: red through the countdown, green on GO */ private lamps: THREE.MeshBasicMaterial | null = null;
+  private patrol!: Patrol; private drones!: Drones; private carrier!: Carrier; private look = new THREE.Vector3(); private reformFade = false; private camYaw = 0; private camPos = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private cockpit: boolean; private offset = new THREE.Vector3(); private seat: SeatState | null = null; private radarPts: number[] = []; private ext = { cx: 0, cz: 0, r: 1 }; private storm = false; private padT = 0; private format: string; private yawPrev = 0; private vrFirst: boolean; private vrYaw = 0; private start!: StartSequence; private wallMesh: THREE.InstancedMesh | null = null; private m4 = new THREE.Matrix4(); private q4 = new THREE.Quaternion(); private s4 = new THREE.Vector3(); private col4 = new THREE.Color(); private walled = false; private surgeT = 0; private boostPrev = false; private seatDirty = false; private early: boolean; private moved = false; private kills = 0; private seen = { slab: 0, jump: 0, panel: 0, hauler: 0, hazard: 0, pad: 0, slow: 0, gate: 0 }; private gv: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []; private jet: THREE.Object3D | null = null; private flight?: InterceptorFlight; private jetTrail: Ribbon | null = null; private inTunnel = false; private noteT = 0; private note = ''; /** per-rider damped nose attitude, so rolling ground never judders the frame */ private pitchS: number[] = []; /** start lamps on the gantry: red through the countdown, green on GO */ private lamps: THREE.MeshBasicMaterial | null = null;
 
   static assets(tier: TierDefinition, cycle: string): string[] { return [...(tier.modifiers.includes('gunship') ? ['gunship'] : []), ...cycleAssets([cycle, ...raceRivalModels(tier, cycle), 'azure'], 'azure'), ...(['metropolis', 'neon-circuit'].includes(tier.environment) ? ['city'] : []), ...(tier.modifiers.includes('interceptor') ? ['jet'] : []), 'craft', 'drone', 'gantry', tier.environment === 'outlands' ? 'hauler' : 'recognizer']; }
 
@@ -85,7 +86,7 @@ export class RaceSession extends BaseSession {
     if (sim.discsOn) this.discBatch = flightDiscs(W,3.6);
     this.drawShutters = shutterView(sim.shutters, W); this.trains = sim.crossings.map((c) => freightView({ x: c.x, y: c.y, z: c.z, ax: c.ax, az: c.az, reach: CROSS.reach, length: CROSS.length, road: c.half }, W, this.th.accent));
     this.drawFlux = fluxView(sim.fields, W, t, sim.fieldIndices);
-    const sky = arenaSky(th, ctx.assets, venueFor(tier), -.25 - Math.atan2(t.tz[0], t.tx[0]) / (2 * Math.PI)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, false);
+    const sky = arenaSky(th, ctx.assets, venueFor(tier), -.25 - Math.atan2(t.tz[0], t.tx[0]) / (2 * Math.PI)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, false, 40, ctx.xr.presenting);
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, minY = 1e9; for (let i = 0; i < t.n; i++) { minX = Math.min(minX, t.x[i]); maxX = Math.max(maxX, t.x[i]); minZ = Math.min(minZ, t.z[i]); maxZ = Math.max(maxZ, t.z[i]); minY = Math.min(minY, t.y[i]); if (i % 3 === 0) this.radarPts.push(t.x[i], t.z[i]); }
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, R = Math.max(maxX - minX, maxZ - minZ) / 2; this.ext = { cx, cz, r: R + 10 }; const groundY = minY - 26;
     if (t.closed && (tier.environment==='neon-circuit' || tier.environment==='championship')) {
@@ -557,21 +558,23 @@ export class RaceSession extends BaseSession {
     // cockpit: the yoke and hands follow the controls, and the lamps beside the display show the light wall's state
     const live = this.phase === 'play' && !P.fallen; me.drive(live ? this.intent.steer : 0, live ? this.intent.accel : 0, live ? this.intent.brake : 0, sp01, P.boosting, dt, P.speed * 3.6);
     me.setWall(!sim.lightwalls ? 'none' : P.wallT > 0 ? 'on' : P.wallCd <= 0 ? 'ready' : 'charging', 1 - P.wallCd / WALL_COOLDOWN); if (this.phase === 'outro' && !P.out && !down) me.unseal(); hud.vrMode = first ? 'dash' : 'belt';
-    if (this.xr && !this.recentred) {
-      this.recentred = xr.trackedHeadPosition(this.offset);
-      this.vrYaw = yaw;
+    if (this.xr) {
+      // 💺 measured again on mounting, whenever the headset moves its origin, and if the rider settles somewhere new
+      const had = this.seat, seat = this.seat = stepSeat(had, xr.headPose(), { origin: xr.originMoves, stage: xr.returns * 2 + (seated ? 1 : 0) }, dt);
+      if (seat) this.offset.set(seat.x, seat.y, seat.z); if (!had) this.vrYaw = yaw;
     }
-    if (P.fallen?.walk && this.phase !== 'intro') { this.foot.view(P.fallen, P, footFirst, a, dt, this.offset); hud.vrSeat = null; this.vrYaw = this.camYaw = yaw; }
-    else if (this.xr && !seated) { this.start.placeBeside(px, py, pz, yaw, this.offset); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
+    const turned = this.seat?.yaw ?? 0;
+    if (P.fallen?.walk && this.phase !== 'intro') { this.foot.view(P.fallen, P, footFirst, a, dt, this.offset, turned); hud.vrSeat = null; this.vrYaw = this.camYaw = yaw; }
+    else if (this.xr && !seated) { this.start.placeBeside(px, py, pz, yaw, this.offset, turned); hud.vrSeat = null; xr.showHands = true; xr.update(dt, false); engine.vignetteAmount = 0; }
     else if (this.xr) {
       // rider-relative frame: follows heading in yaw only (horizon stabilised), with a speed/turn-scaled comfort vignette
       const rig = engine.rig;
       // the view frame follows a lightly filtered heading, so small steering corrections do not shake the whole world
       this.vrYaw = angleLerp(this.vrYaw, yaw, 1 - Math.exp(-(first ? 12 : 6) * dt)); if (first) me.seatCockpit(this.vrYaw, eyeFloor);
-      rig.rotation.set(0, this.vrYaw + Math.PI, 0); const off = this.v.copy(this.offset).applyQuaternion(rig.quaternion), back = first ? -EYE.z : P.fallen ? 7 : 5.6, up = first ? EYE.y : 2.9;
+      rig.rotation.set(0, this.vrYaw + Math.PI - turned, 0); const off = this.v.copy(this.offset).applyQuaternion(rig.quaternion), back = first ? -EYE.z : P.fallen ? 7 : 5.6, up = first ? EYE.y : 2.9;
       const vs = this.ctx.settings.vr; if (first && xr.dashAdjust && this.phase !== 'intro') { vs.seat = clamp((vs.seat ?? 0) + xr.dashAdjust * 0.3 * dt, -0.35, 0.35); this.seatDirty = true; }
       rig.position.set(px - Math.sin(this.vrYaw) * back - off.x, eyeFloor + up + (first ? vs.seat ?? 0 : vs.height) - this.offset.y, pz - Math.cos(this.vrYaw) * back - off.z);
-      hud.vrSeat = this.offset; xr.showHands = !first || !!this.start?.handsFree;
+      hud.vrSeat = this.seat; xr.showHands = !first || !!this.start?.handsFree;
       xr.update(dt, false); engine.vignetteAmount = this.phase === 'play' ? this.ctx.settings.vr.vignette * clamp(sp01 * 0.5 + yawRate * 0.5, 0, 1) : 0;
     } else if (this.phase !== 'intro') {
       this.cameraSpeed = damp(this.cameraSpeed, sp01, 5, dt);
