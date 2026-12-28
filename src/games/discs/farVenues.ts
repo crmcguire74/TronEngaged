@@ -90,7 +90,7 @@ export function foundryVenue(A: ArenaDef, th: Theme, assets: Assets, lite: boole
   const skin = scroller('panels', 0xc2a48e, .95), side = scroller('facade', 0xa8806a, .8), hall = new THREE.Group(), box = boxes(hall), W = 58;
   // the hall: riveted walls, buttresses, furnace mouths, gantries
   for (const s of [-1, 1]) {
-    const w = new THREE.Mesh(clad(150, 74, 2, 16, 16), skin.mat); w.position.set(0, 14, s * W); hall.add(w); const e = new THREE.Mesh(clad(2, 74, 120, 16, 16), side.mat); e.position.set(s * 72, 14, 0); hall.add(e);
+    const w = new THREE.Mesh(clad(150, 74, 2, 16, 16), skin.mat); w.position.set(0, 14, s * W); hall.add(w); const e = new THREE.Mesh(clad(2, 74, 120, 30, 30), side.mat); e.position.set(s * 72, 14, 0); hall.add(e);
     for (let k = -3; k <= 3; k++) {
       const x = k * 20; box(F.Body, x + 10, 12, s * (W - 3), 3, 70, 5); box(F.Hot, x + 10, 12, s * (W - 5.6), .3, 60, .2);
       // furnace mouth: heavy lintel, a white-hot throat, teeth across it

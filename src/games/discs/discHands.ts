@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Assets } from '../../engine/assets';
 import { GloveHand } from '../../engine/hands';
 import { mergeStatic } from '../../engine/merge';
+import { discClock, discEdge, forgedDisc } from './discModel';
 import { clamp, damp } from '../../engine/math';
 
 /** Desktop arms share the tracked glove rig. All distances are in the camera's local metres. */
@@ -35,18 +36,11 @@ export class DiscHands {
       }
       hand.root.add(mergeStatic(cuff));
     }
-    // A beveled hollow disc with separate light rails inside and outside its grip.
-    for (const [r,w,y,m] of [[.118,.021,0,shell],[.138,.005,0,this.edge],[.1,.005,.008,ion],[.126,.002,.019,this.edge]] as const) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r,w,8,64),m);
-      ring.rotation.x = Math.PI / 2; ring.position.y = y; this.disc.add(ring);
-    }
-    for (let i=0;i<24;i++){
-      const a=i*Math.PI/12;
-      const notch = new THREE.Mesh(new THREE.BoxGeometry(i%3 ? .003 : .009,.003,.014), i%3 ? this.edge : shell);
-      notch.position.set(.115*Math.sin(a),.021,.115*Math.cos(a));
-      notch.rotation.y=a; this.disc.add(notch);
-    }
-    this.root.add(mergeStatic(this.disc));
+    // The forged disc carries its own lights; this outer hairline is the one that turns gold on a perfect parry.
+    const hairline = new THREE.Mesh(new THREE.TorusGeometry(.1405, .0018, 6, 64), this.edge);
+    hairline.rotation.x = Math.PI / 2;
+    this.disc.add(forgedDisc(style), hairline);
+    this.root.add(this.disc);
   }
 
   update(cam: THREE.Camera, dt: number, age: number, loaded: boolean, winding: boolean, guard: boolean, amplified: boolean, /** where a found weapon's handle is, relative to the eye */ grip: THREE.Vector3 | null = null) {
@@ -65,8 +59,8 @@ export class DiscHands {
     this.disc.scale.setScalar(clamp((age - .4) * 6, 0, 1));
     this.disc.position.copy(right.position).addScaledVector(forward, 1);
     this.disc.rotation.set(.24 + k * .22, 0, -.36 - k * .5);
-    const edgeColor = this.style === 'crimson' ? 0xff5832 : this.style === 'ivory' ? 0xeafaff : 0x25ddff;
-    this.edge.color.setHex(amplified ? 0xffb532 : edgeColor).multiplyScalar(1.8 + k * 1.2);
+    discClock.value += dt;
+    this.edge.color.setHex(amplified ? 0xffb532 : discEdge(this.style)).multiplyScalar(1.8 + k * 1.2);
   }
 }
 const forward = new THREE.Vector3(-.054, .021, -.115);

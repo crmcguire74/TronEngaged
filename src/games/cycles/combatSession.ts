@@ -37,6 +37,8 @@ const yawOf = (dir: number) => Math.atan2(DIRS[dir][0], DIRS[dir][1]);
 const ION_LANE = 0xffc23a;
 const POWER_COLOR: Record<string, number> = { phase: 0xb57bff, purge: 0xffffff, shock: 0xffe14a, boost: 0x4fe3ff, leap: 0x8dff6a };
 
+/** Seconds after a loss: when the view closes, and when it opens again from the perch. */
+const BLINK_AT = .95, PERCH_AT = 1.12;
 /** Cycle Combat: classic 90° hardlight-wall duels. Presentation over the shared CombatSim. */
 export class CombatSession extends BaseSession {
   private gridBreak?: GridBreak;
@@ -215,6 +217,7 @@ export class CombatSession extends BaseSession {
   }
   protected ended() { if (this.sim.state === 'lost') { this.deadT += 1 / 120; return this.deadT > 0.05; } return this.sim.state !== 'active'; }
   private handDisc = new HandDisc();
+  /** Seconds since the player was lost from the cockpit. */ private lostT = 0;
   private drawShutters: (time:number) => void; private drawFreight?: ReturnType<typeof freightView>; private leapt = false;
   private drawFlux: (time:number) => void;
   private hazardView: ReturnType<typeof gridHazardView>;
@@ -384,7 +387,13 @@ export class CombatSession extends BaseSession {
     this.start?.tick(dt); const seated = !this.start || this.start.seated;
     if (!P.fallen && a.camera && this.xr && seated && this.phase !== 'intro') { this.vrFirst = !this.vrFirst; this.ctx.settings.vr.cycleView = this.vrFirst ? 'cockpit' : 'chase'; hud.toast(this.vrFirst ? 'COCKPIT VIEW' : 'CHASE VIEW', 'info'); }
     // A fixed chase frame shows the throw and dodge without rolling the headset.
-    const first = !P.fallen && !this.onFootDeath && (this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro');
+    // 🎥 Lost from the cockpit, the headset used to stay nose-on to whatever it hit. Once the canopy has broken up, a short
+    // blink cuts to a perch back along the last line driven, so the wall that ended the run and the arena are both in view.
+    const lost = this.xr && this.vrFirst && !P.alive && !P.fallen && !this.onFootDeath, was = this.lostT; this.lostT = lost ? was + dt : 0;
+    if (lost && was < BLINK_AT && this.lostT >= BLINK_AT) engine.fadeTo(1, 9);
+    if (lost && was < PERCH_AT && this.lostT >= PERCH_AT) { engine.fadeTo(0, 4); engine.derezTo(0, 6); }
+    const perched = this.lostT >= PERCH_AT;
+    const first = !P.fallen && !this.onFootDeath && !perched && (this.xr ? this.vrFirst && seated : this.cockpit && this.phase !== 'intro');
     this.trails[0].mat.uniforms.uChase.value = !first && P.alive ? 1 : 0;
     this.cv[0].firstPerson(first); this.cv[0].setPower(this.phase === 'intro' ? smooth(clamp(this.t / this.introDur * 1.4 - 0.2, 0, 1)) : 1);
     // cockpit: a 90° turn flicks the yoke over and back; the lamps glow steadily because the trail is always laying
@@ -405,10 +414,11 @@ export class CombatSession extends BaseSession {
       const turning = Math.abs(Math.atan2(Math.sin(yaw - this.vrYaw), Math.cos(yaw - this.vrYaw))) / (Math.PI / 2);
       this.vrYaw = angleLerp(this.vrYaw, yaw, 1 - Math.exp(-(first ? 13 : 7.5) * dt)); if (first) this.cv[0].seatCockpit(this.vrYaw, py);
       rig.rotation.set(0, this.vrYaw + Math.PI - turned, 0); const off = this.v.copy(this.offset).applyQuaternion(rig.quaternion), fx = Math.sin(this.vrYaw), fz = Math.cos(this.vrYaw);
-      const back = first ? -EYE.z : 6.4, up = first ? EYE.y : 3.4;
+      const back = first ? -EYE.z : perched ? 13 : 6.4, up = first ? EYE.y : perched ? 6.2 : 3.4, rim = sim.half0 - 2;
       // right stick up / down trims the seat, so the dash sits where the rider wants it
       const vs = this.ctx.settings.vr; if (first && xr.dashAdjust && this.phase !== 'intro') { vs.seat = clamp((vs.seat ?? 0) + xr.dashAdjust * 0.3 * dt, -0.35, 0.35); this.seatDirty = true; }
-      rig.position.set(px - fx * back - off.x, py + up + (first ? vs.seat ?? 0 : vs.height) - this.offset.y, pz - fz * back - off.z);
+      const ex = px - fx * back, ez = pz - fz * back;
+      rig.position.set((perched ? clamp(ex, -rim, rim) : ex) - off.x, py + up + (first ? vs.seat ?? 0 : vs.height) - this.offset.y, (perched ? clamp(ez, -rim, rim) : ez) - off.z);
       hud.vrSeat = this.seat; xr.showHands = !first || !!this.start?.handsFree;
       xr.update(dt, false); engine.vignetteAmount = this.ctx.settings.vr.vignette * clamp(sp01 * (first ? 0.6 : 0.3) + (P.boosting ? 0.2 : 0) + turning * 0.5 + (P.airT > 0 ? 0.35 : 0), 0, 1) * (this.phase === 'play' ? 1 : 0);
     } else if (this.phase !== 'intro') {

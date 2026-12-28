@@ -1,5 +1,6 @@
-import { FOVEATION, StereoBudget } from '../engine/stereo';
+import { StereoBudget } from '../engine/stereo';
 import { revealForCompile } from '../engine/prewarm';
+import { singlePass } from '../engine/uploads';
 import { TRIALS } from '../progression/trials';
 import * as THREE from 'three';
 import { Engine } from '../engine/engine';
@@ -179,7 +180,7 @@ export class App {
    * headset that is a visible judder. KHR_parallel_shader_compile finishes it off the main thread.
    */
   private prewarm(): Promise<unknown> {
-    const { scene, camera, renderer } = this.engine, restore = revealForCompile(scene);
+    const { scene, camera, renderer, uploads } = this.engine; singlePass(scene); uploads.preload(scene); const restore = revealForCompile(scene);
     try { return renderer.compileAsync(scene, camera).catch(() => {}); } catch { return Promise.resolve(); /* older drivers: compile lazily */ } finally { restore(); }
   }
   pause() { if (this.state !== 'play' || !this.session || this.session.phase === 'done') return; this.state = 'paused'; this.xr.clearEdges(); this.xr.showHands = true; this.input.setPointerLock(false); this.audio.engine(false); this.menu.reset(() => pauseScreen(this)); }
@@ -306,7 +307,6 @@ export class App {
   private applyPerf() {
     this.engine.lodScale = [.88, .66, .46][this.perf];
     this.vfx.density = [.7, .46, .25][this.perf];
-    this.xr.setFoveation(FOVEATION[this.perf]);
   }
   /** QA hook: steps the frame loop synchronously (background tabs throttle requestAnimationFrame). Not used by gameplay. */
   debugAdvance(seconds: number, step = 1 / 60) { let t = this.last; const n = Math.round(seconds / step); for (let i = 0; i < n; i++) { t += step * 1000; this.frame(t); } return this.state; }

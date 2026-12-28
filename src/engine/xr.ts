@@ -120,8 +120,6 @@ export class XRManager {
     space?.addEventListener('reset', () => { this.originMoves++; this.lastPose = null; });
     session.addEventListener('visibilitychange', () => { this.clearEdges(); if (session.visibilityState === 'visible') { this.returns++; this.lastPose = null; } });
   }
-  /** Foveation can change between frames, for both eyes at once. The eye buffer's size can't. */
-  setFoveation(level: number) { const xr = this.engine.renderer.xr; if (xr.isPresenting && xr.getFoveation?.() !== level) xr.setFoveation(level); }
   /** Either trigger is pulled. */
   get triggerDown() { return [this.hands.left, this.hands.right].some((h) => (h.gamepad?.buttons[0]?.value ?? 0) > 0.2); }
   exit() { void this.engine.renderer.xr.getSession()?.end(); }

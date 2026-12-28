@@ -1,4 +1,6 @@
 import { angularOverlay } from './stereo';
+import { TextureUploads } from './uploads';
+import { installNeonTone, toneFor } from './neonTone';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -28,13 +30,20 @@ export class Engine {
   /** Multiplies every LOD distance: below 1 pulls detail in sooner. Lowered by the frame-time governor under load. */ lodScale = 1;
   /** Damage flash: a red glow round the edge of the view, heaviest on the side the hit came from. A mesh on the camera, so it shows in a headset. */
   private hurtMesh: THREE.Mesh; private hurtAmt = 0; private hurtDir = new THREE.Vector3(); private hq = new THREE.Quaternion();
+  readonly uploads: TextureUploads;
   elapsed = 0; private stats = { calls: 0, triangles: 0 } as { calls: number; triangles: number };
 
   constructor(canvas: HTMLCanvasElement) {
+    installNeonTone(); // 🌈 before the first shader is built
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false }));
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.xr.enabled = true; r.info.autoReset = false;
     this.scene.background = new THREE.Color(0x020308);
+    // 👁️ three calls this once per frame, after sorting the scene (so bones are posed) and before the first eye is
+    // cleared or drawn: the one moment every texture can be sent without landing inside the left eye's pass
+    const uploads = (this.uploads = new TextureUploads(r)), shadows = r.shadowMap.render.bind(r.shadowMap);
+    r.shadowMap.render = (lights, scene, camera) => { if (r.xr.isPresenting) uploads.flush(scene); shadows(lights, scene, camera); };
+    r.xr.addEventListener('sessionstart', () => { r.toneMapping = toneFor(true); }); r.xr.addEventListener('sessionend', () => { r.toneMapping = toneFor(false); });
     // a night-grid reflection probe, not a white studio: see gridEnvironment
     const pm = new THREE.PMREMGenerator(r); const envScene = gridEnvironment(); this.scene.environment = pm.fromScene(envScene, 0.03).texture; this.scene.environmentIntensity = 1.15; pm.dispose();
     envScene.traverse((o: any) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });

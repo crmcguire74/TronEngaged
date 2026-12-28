@@ -10,8 +10,8 @@ export interface SeatState extends HeadPose { readonly mark: SeatMark; /** secon
 
 export const SEAT = {
   /** Leaning this far (metres) is the player looking around. */ lean: 0.24, height: 0.2,
-  /** ...unless they stay there this long: then the seat has moved. */ dwell: 1.4,
-  /** The seat slides over at this speed, and stops within `rest`. */ speed: 0.3, rest: 0.03,
+  /** ...unless they stay there this long: then the seat has moved. Longer than anyone leans into a corner. */ dwell: 3,
+  /** The seat slides over at this speed, and stops within `rest`. Any faster and the cockpit is seen to move, which turns stomachs. */ speed: 0.08, rest: 0.03,
   /** No one leans this far: the origin moved. */ jump: 0.9,
   /** Facing within this of forward is a glance, not a turned chair. */ glance: 0.35,
 } as const;

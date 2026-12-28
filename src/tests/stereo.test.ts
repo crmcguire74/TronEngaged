@@ -11,14 +11,14 @@ describe('VR frame stability', () => {
   it('upgrades existing headset settings while keeping the preferred hand', () => {
     const {settings} = migrate({settings:{vr:{leftHanded:true}}});
     expect(settings.vr).toMatchObject({leftHanded:true, extraMap:false, stableStereo:true});
-    expect(stereoProfile(settings)).toEqual({scale:.92, foveation:.34, rate:72});
+    expect(stereoProfile(settings)).toEqual({scale:.92, foveation:0, rate:72});
   });
 
   it('keeps both eyes uniform on every preset and respects device limits', () => {
     const s=defaultSettings();
     for (const quality of ['low','medium','high'] as const) {
       s.quality=quality;
-      expect(stereoProfile(s,.65)).toEqual({scale:.65, foveation:.34, rate:72});
+      expect(stereoProfile(s,.65)).toEqual({scale:.65, foveation:0, rate:72});
     }
     s.vr.stableStereo=false;
     expect(stereoProfile(s,1.2).rate).toBe(90);

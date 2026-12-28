@@ -64,11 +64,11 @@ export function cityStreet(arena: ArenaDef, seed: number, gates: THREE.Object3D[
     if (b.street === 'tower' && hz === BLOCK / 2) continue; // drawn with the district below
     if (b.street === 'divider') {
       // an island block: shops on all four sides, offices above, a lit crown and a hologram turning over the fork
-      add(i, clad(2 * hx, 6, 2 * hz, 11.6, 6, .1), shops, x, 3, z); add(i, clad(2 * hx - .8, 9, 2 * hz - .8, 12, 12), facade, x, 10.4, z);
+      add(i, clad(2 * hx, 6, 2 * hz, 11.6, 6, .1), shops, x, 3, z); add(i, clad(2 * hx - .8, 9, 2 * hz - .8, 22, 22), facade, x, 10.4, z);
       box(i, F.Steel, x, 6.05, z, 2 * hx + 1.4, .22, 2 * hz + 1.4); box(i, F.Light, x, 5.9, z, 2 * hx + 1.3, .07, 2 * hz + 1.3); box(i, F.Hot, x, 14.95, z, 2 * hx - .6, .1, 2 * hz - .6);
       ad(i, i + 2, 7, x, 19.2, z, 0); continue;
     }
-    add(i, clad(2 * hx, 2 * hy, 2 * hz, 9, 9), hz < 4 && hx > 10 ? metal : facade, x, y, z);
+    add(i, clad(2 * hx, 2 * hy, 2 * hz, hz < 4 && hx > 10 ? 9 : 18, hz < 4 && hx > 10 ? 9 : 18), hz < 4 && hx > 10 ? metal : facade, x, y, z);
     box(i, F.Light, x, 2 * hy + .05, z, 2 * hx + .1, .1, 2 * hz + .1);
   }
 
@@ -85,7 +85,7 @@ export function cityStreet(arena: ArenaDef, seed: number, gates: THREE.Object3D[
 
   function skylineTowers(i: number, z: number, from: number) {
     for (const s of [-1, 1]) for (let k = 0; k < 5; k++) {
-      const h = rng.range(26, 92), w = rng.range(10, 17); add(i, clad(w, h, w, 16, 16, rng.next()), far, s * (from + rng.range(0, 34)), h / 2 - 6, z + (k - 2) * 11 + rng.range(-3, 3));
+      const h = rng.range(26, 92), w = rng.range(10, 17); add(i, clad(w, h, w, 34, 34, rng.next()), far, s * (from + rng.range(0, 34)), h / 2 - 6, z + (k - 2) * 11 + rng.range(-3, 3));
     }
   }
   function walls(i: number, z: number, mat: THREE.Material, h: number, tw: number, th: number, inset = 0) {
@@ -95,7 +95,7 @@ export function cityStreet(arena: ArenaDef, seed: number, gates: THREE.Object3D[
     const { z, zone } = d;
     if (zone === 'market') {
       walls(i, z, shops, 6.4, 13.4, 6.4);
-      for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { const h = rng.range(18, 52); add(i, clad(9, h, 12.4, 13, 13, rng.next()), facade, s * (STREET_HALF + 5.4), 6.4 + h / 2, z + (k - 1.5) * 13); }
+      for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { const h = rng.range(18, 52); add(i, clad(9, h, 12.4, 24, 24, rng.next()), facade, s * (STREET_HALF + 5.4), 6.4 + h / 2, z + (k - 1.5) * 13); }
       for (const s of [-1, 1]) { box(i, F.Steel, s * 18.7, 6.5, z, 1.4, .2, BLOCK); box(i, F.Hot, s * 18, 6.42, z, .07, .07, BLOCK); }
       // lanterns strung across the street on slack cables, and hologram boards hung over the stalls
       for (let k = 0; k < 7; k++) { const lz = z - 18 + k * 6.2; for (let j = -5; j <= 5; j++) { const y = 7.6 + j * j * .07; box(i, j % 2 ? F.Hot : F.Light, j * 3, y, lz, .42, .56, .42, j + k); box(i, F.Dark, j * 3 + 1.5, y + .42 + (j + .5) * .07, lz, 3.02, .025, .025, 0, (2 * j + 1) * .023); } }

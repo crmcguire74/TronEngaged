@@ -245,8 +245,13 @@ The VR hands are the supplied rigged glove model, posed in code (`src/engine/han
 A standalone headset draws every frame twice. What keeps it inside budget, and where each lever lives:
 
 - Eye buffer at the runtime default on Medium (`setFramebufferScaleFactor`, `src/engine/xr.ts`), 72 Hz lock, and a
-  frame-time governor in `App.govern` that pulls LOD distances in, thins particles and raises foveation (`FOVEATION`
-  in `src/engine/stereo.ts`, light by default) when frames run long, then eases back.
+  frame-time governor in `App.govern` that pulls LOD distances in and thins particles when frames run long, then
+  eases back. Foveation is fixed for the session, off with Stable stereo on: stepping it broke up neon edges mid-race.
+- The headset has no bloom, so it uses its own tone curve (`src/engine/neonTone.ts`): saturated light keeps its hue instead of
+  clipping to white. It adds no pass and no draw calls. Discs carry their own rim spill for the same reason (`discModel.ts`).
+- Nothing is uploaded while an eye is being drawn. three sends a texture at its first draw, which is always in the left
+  eye's pass, so bones, dash and dials used to cut that pass up (32 uploads a frame on Cycle tier 6, none in the right
+  eye). `TextureUploads` (`src/engine/uploads.ts`) sends them all before the first eye, and new scenes while loading.
 - Distance LODs for rival machines (30 m) and riders in `CycleView.pose`, scaled by `engine.lodScale`: a rival rider
   uses a 16-19k triangle copy up close, a 6-7k copy past 15 m (`*.lod2.glb`), and drops out past 42 m.
 - Draw calls: `scripts/build-lods.mjs` merges every static part that shares a material (Moto 54 draws to 4, the

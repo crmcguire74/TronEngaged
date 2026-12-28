@@ -26,7 +26,7 @@ describe('💺 VR seat', () => {
     expect(hold(hold(s, shifted, SEAT.dwell * .8), HOME, .5)).toMatchObject(HOME);
     const a = hold(s, shifted, SEAT.dwell + .5), b = stepSeat(a, shifted, MARK, DT);
     expect(beside(b, a!)).toBeLessThanOrEqual(SEAT.speed * DT + 1e-6);
-    expect(beside(hold(s, shifted, 5), shifted)).toBeLessThanOrEqual(SEAT.rest + 1e-6);
+    expect(beside(hold(s, shifted, SEAT.dwell + 8), shifted)).toBeLessThanOrEqual(SEAT.rest + 1e-6);
   });
   it('faces a turned chair, but not a glance on mounting', () => {
     expect(stepSeat(null, { ...HOME, yaw: 1.2 }, MARK, DT)!.yaw).toBe(1.2); expect(stepSeat(null, { ...HOME, yaw: .2 }, MARK, DT)!.yaw).toBe(0);
