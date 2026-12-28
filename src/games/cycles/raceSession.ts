@@ -586,7 +586,7 @@ export class RaceSession extends BaseSession {
     me.updateImpact(dt);
     // light walls: one instanced slab per piece, in its owner's colour, sinking away as it expires
     if (sim.lightwalls) {
-      if (!this.wallMesh) { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0); this.wallMesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide }), 420); this.wallMesh.frustumCulled = false; this.world.add(this.wallMesh); }
+      if (!this.wallMesh) { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0); this.wallMesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), 420); this.wallMesh.frustumCulled = false; this.world.add(this.wallMesh); }
       const wm = this.wallMesh, n = Math.min(420, sim.walls.length);
       for (let i = 0; i < n; i++) { const w = sim.walls[i], dx = w.x1 - w.x0, dz = w.z1 - w.z0, len = Math.hypot(dx, dz), life = w.until - sim.time; this.s4.set(0.14, 1.5 * clamp(life / 0.6, 0, 1), len + 0.05); this.q4.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(dx, dz)); this.v.set((w.x0 + w.x1) / 2, w.y, (w.z0 + w.z1) / 2); wm.setMatrixAt(i, this.m4.compose(this.v, this.q4, this.s4)); wm.setColorAt(i, this.col4.setHex(raceWallColor(w.owner, this.colors)).multiplyScalar(1.3)); }
       wm.count = n; wm.instanceMatrix.needsUpdate = true; if (wm.instanceColor) wm.instanceColor.needsUpdate = true;

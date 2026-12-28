@@ -1,21 +1,19 @@
 import type { Settings } from '../persistence/store';
 
-/** Swapchain size and refresh rate are fixed for a session. Never change them mid-frame. */
+/**
+ * Swapchain size, refresh rate and foveation are fixed for a session. Never change them while it runs.
+ * Foveation especially: neon on black is the worst case for it (hard edges break into blocks towards the lens rim), and
+ * stepping it with the load made those blocks jump about mid-race. Load is shed with detail and effects instead.
+ */
 export function stereoProfile(settings: Settings, nativeScale = 1) {
   const stable = settings.vr.stableStereo !== false;
   const scale = stable ? { low: .7, medium: .82, high: .92 } : { low: .8, medium: 1, high: 1.1 };
   return {
     scale: Math.min(nativeScale > 0 ? nativeScale : 1, scale[settings.quality]),
     rate: stable || settings.quality !== 'high' ? 72 : 90,
-    foveation: FOVEATION[0],
+    foveation: stable ? 0 : .34,
   };
 }
-/**
- * Shading rate towards the edge of each lens, by load level. It thins only what the optics blur anyway, is applied
- * to both eyes together, and is the cheapest pixel time to be had on a standalone headset.
- */
-export const FOVEATION = [.34, .67, 1] as const;
-
 /** Track the fraction of time lost over a short window. Alternating missed frames
  * matter as much as a contiguous stall. A lone asset upload shouldn't drop detail. */
 export class StereoBudget {
