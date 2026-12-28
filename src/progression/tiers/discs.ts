@@ -2,7 +2,9 @@ import type { EnemySpawn, TierDefinition } from '../types';
 
 type P = Record<string, number | string>;
 const e = (type: string, count: number, difficulty: number): EnemySpawn => ({ type, count, difficulty });
-const ENV = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-lattice', 'corruption-zone', 'grand-colosseum', 'null-sector', 'ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon'];
+const ENV = ['classic-stadium', 'vertical-chamber', 'data-core', 'fractured-lattice', 'corruption-zone', 'grand-colosseum', 'null-sector', 'ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon', 'monsoon', 'canopy', 'chronoworks', 'midnight-carnival'];
+/** Past tier 120 the regions show their own scenery, and only these events board something that moves. */
+const BOARDED: Record<number, 'storm' | 'express' | 'descent' | 'foundry' | 'topple' | 'orbit' | 'monoliths'> = { 122: 'storm', 125: 'express', 128: 'descent', 131: 'storm', 134: 'foundry', 137: 'topple', 140: 'orbit', 143: 'express' };
 let n = 0, venue = 0, far = 0;
 function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: string[], params: P, extra: Partial<TierDefinition> = {}): TierDefinition {
   n++;
@@ -70,9 +72,9 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
   // collapsing tower or the open chamber,
   // and never the same one twice running.
   const open = !['roam', 'icehouse', 'skybridge', 'meridian', 'maze'].some(m => modifiers.includes(m));
-  if (open) {
+  if (open && (n <= 120 || BOARDED[n])) {
     // two more buildings join the rotation once the first five have been seen
-    const next = n < 16 ? (['express', 'storm', 'descent', 'topple', 'monoliths'] as const)[venue++ % 5] : (['orbit', 'express', 'foundry', 'storm', 'topple', 'orbit', 'monoliths', 'foundry', 'descent'] as const)[far++ % 9];
+    const next = BOARDED[n] ?? (n < 16 ? (['express', 'storm', 'descent', 'topple', 'monoliths'] as const)[venue++ % 5] : (['orbit', 'express', 'foundry', 'storm', 'topple', 'orbit', 'monoliths', 'foundry', 'descent'] as const)[far++ % 9]);
     const kind = next === 'storm' && extra.boss ? 'descent' : next; // a boss is enough to fight without the wind
     if (kind) modifiers.push(kind);
     if (kind === 'express' && n > 20) modifiers.push('gantry-mix');
@@ -95,7 +97,7 @@ function tier(name: string, brief: string, enemies: EnemySpawn[], modifiers: str
 }
 
 /**
- * 84 authored Disc Arena tiers. Every fifth tier changes arena design, enemy behaviour or mechanics, and three
+ * 144 authored Disc Arena tiers. Every fifth tier changes arena design, enemy behaviour or mechanics, and three
  * fight-changing systems rotate through the ladder so consecutive tiers ask for different things:
  *   rally   - momentum: clean exchanges make your throws faster and harder, a hit taken resets it
  *   core    - a second way to win: break a shielded core through its turning gap, and the rival side goes with it
@@ -202,7 +204,7 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   elite('Black Tide', 'hunter hunter breaker commander', 'roam cutter rally', 'Separate the hunters from their commander.'),
   elite('Zero Margin', 'vanguard ricochet lancer', 'fragile-platforms energy-surge amp', 'Jump the surge and keep the central platform intact.'),
   elite('Infinite Regression', 'striker guardian / breaker hunter / vanguard lancer / commander ricochet', 'moving-both pickups', 'Four waves. Save the healing nodes until you need them.'),
-  elite('Crown of Ash', 'boss-null', 'rally', 'Use rally to keep pace with five weapon changes.'),
+  elite('Crown of Ash', 'boss-null', 'rally pickups', 'Use rally to keep pace with five weapon changes, and hop for the healing nodes between them.'),
   elite('Last Firewall', 'vanguard hunter commander disruptor', 'collapsing rapid-shift cutter pickups', 'The floor reforms. Move before the warning rings close.'),
   elite('Eclipse Protocol', 'boss-eclipse', 'amp rally', 'Five phases. Break the escort, read the shifts and save your counters for totality.', ['trail:eclipse']),
 
@@ -248,6 +250,35 @@ export const DISC_TIERS: readonly TierDefinition[] = [
   elite('Zero Horizon', 'flicker flicker', 'open-floor cutter rally', 'Two ghosts on one wide floor. There is no gap to hide behind.'),
   elite('Last Defence', 'bastion bombard / flicker weaver / hive lancer', 'fragile-platforms energy-surge pickups', 'Three waves with everything the outer regions taught you.'),
   elite('Helion', 'boss-helion', 'amp pulsar rally', 'Five phases, every weapon. Nothing here is new. All of it is faster.', ['trail:helion']),
+
+  // ---------------------------------------------------------------- The far regions, 121-144
+  elite('Neon Downpour', 'weaver striker', 'barriers amp', 'Rain on the glass and a tether at your ankles. Jump first, throw on the way down.'),
+  elite('Gale Warning', 'flicker lancer', 'pickups', 'The wind bends your disc and theirs. Watch where the glow gathers, then aim upwind of it.'),
+  elite('Billboard Alley', 'hive ricochet / bombard weaver', 'cover barriers', 'Seekers round the corners, shells over the top. Never use the same cover twice.'),
+  elite('Overflow', 'bastion weaver', 'carousel volatile', 'The shield-bearer turns with the court. Break it as it comes round to your side.'),
+  elite('Last Train Out', 'flicker hive / striker lancer', 'rally', 'Beams on the line and ghosts on the roof. Save your jump for the horn.'),
+  elite('Undertide', 'boss-undertide', 'amp cover', 'It pulls the rain into tethers, then into blades. Clear the first and Focus through the second.', ['skin:monsoon']),
+
+  elite('Understory', 'hive weaver', 'rally pickups', 'Light seeds drift in threes. Parry the first and Nova takes the rest.'),
+  elite('Long Drop', 'flicker bombard', 'amp', 'Everything is falling, the shells included. Read the marker, not the shell.'),
+  elite('Heartwood', 'bastion hive', 'core rotating-shields', 'A living core behind turning bark. Six clean hits end it.'),
+  elite('Pollen Storm', 'hive hive / weaver flicker', 'volatile moving-platforms', 'Drifting cells and drifting decks. One good throw can clear half the sky.'),
+  elite('Canopy Wind', 'lancer flicker / bombard hive', 'cutter', 'Gusts from the side, cut lines across the deck. Shield up to hold your ground.'),
+  elite('Verdance', 'boss-verdance', 'carousel pickups', 'It grows a new guard each time you cut one down. Leave the guards and go for the root.', ['trail:verdance']),
+
+  elite('Escapement', 'striker lancer', 'pulsar rally', 'Tick: the pendulum. Tock: the lance. Move on the beat and throw between.'),
+  elite('Blast Hour', 'bombard weaver', 'pickups', 'The vents keep perfect time. Find the cold lane, then look up for the shell.'),
+  elite('Gear Teeth', 'bastion ricochet / flicker striker', 'carousel barriers', 'Two wheels turning against each other. The gap comes round every few seconds.'),
+  elite('Mainspring', 'hive lancer', 'core pulsar', 'Wind the core down before it winds you up.'),
+  elite('Striking Twelve', 'flicker weaver / bastion bombard', 'amp', 'The tower comes down on the hour. Jump the slam, and hit whoever did not.'),
+  elite('Meridian', 'boss-meridian', 'pulsar rotating-shields', 'Four hands, four weapons, one clock. Each phase is faster than the last.', ['cycle:chronos']),
+
+  elite('Opening Night', 'striker flicker', 'amp-3 amp rally', 'Three gold hoops and a crowd that wants a show. Give them a triple.'),
+  elite('Zero-G Waltz', 'hive weaver / flicker striker', 'pickups', 'The floor lets go of everyone at once. That is your cue.'),
+  elite('Hall of Mirrors', 'flicker flicker ricochet', 'midwall rotating-shields', 'No straight lines and two that are never where they stand. Bank everything.'),
+  elite('Knife Act', 'lancer lancer / weaver weaver', 'fragile-platforms pulsar', 'Decks that will not last, and nobody throwing soft.'),
+  elite('Ghost Train', 'bastion hive / flicker bombard lancer', 'cutter', 'The last ride of the night. Two waves, every trick, no brakes.'),
+  elite('Ringmaster', 'boss-ringmaster', 'amp pulsar rally', 'The final act. It calls the troupe, takes their weapons and then does it all alone.', ['trail:carnival']),
 ];
 
 // A slash separates waves. The factory keeps enemy budgets and arena dimensions bounded.

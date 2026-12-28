@@ -101,36 +101,90 @@ export function discRotors(radius:number, color:number) {
   return group;
 }
 
-/** Four banks of raked fins stand behind the square collision fence. */
-export function arenaFins(half:number,color:number) {
+export type FinStyle = 'fins'|'arches'|'crystals'|'pipes'|'ribs'|'battlements';
+/** What stands behind the walls at each venue, so no two regions share a boundary. */
+export const FINS:Partial<Record<string,FinStyle>>={
+  foundry:'pipes',glacier:'crystals',abyss:'ribs',helios:'arches',dominion:'battlements',horizon:'crystals',
+  tempest:'fins',orbit:'arches',rift:'crystals',sundown:'ribs',spire:'pipes',vault:'battlements',umbra:'ribs',aurora:'arches',
+  monsoon:'battlements',canopy:'ribs',chrono:'pipes',carnival:'arches',
+};
+
+/** Four banks of structure behind the square collision fence. */
+export function arenaFins(half:number,color:number,style:FinStyle='fins') {
   const {group,mount}=foundry(color);
   for(let wall=0;wall<4;wall++){
-    const angle=wall*Math.PI/2;
+    const angle=wall*Math.PI/2, c=Math.cos(angle), s=Math.sin(angle);
+    // along the wall, height, and distance out from the fence
+    const put=(g:THREE.BufferGeometry,x:number,y:number,out:number,lit=false)=>{
+      const z=half+out, m=mount(g,x*c+z*s,y,z*c-x*s,lit);
+      m.rotation.set(0,angle,0,'YXZ'); return m;
+    };
     for(let i=-5;i<=5;i++){
-      const x=i*.18*half, h=half*(.15+.31*Math.pow(i/5,2)+(i===0 ? .21:0));
-      const z=half+7;
-      const wx=x*Math.cos(angle)+z*Math.sin(angle), wz=z*Math.cos(angle)-x*Math.sin(angle);
-      const width=half*.04;
-      for(const lit of [false,true]){
+      const x=i*.18*half, h=half*(.15+.31*Math.pow(i/5,2)+(i===0 ? .21:0)), width=half*.04, odd=i&1;
+      if(style==='fins') for(const lit of [false,true]){
         const w=lit ? .065 : width;
         const g=fairing([ -6,0,0,w,2],[h*.64,0,1,w,1.6],[h,0,5,w*.42,.6]);
-        const m=mount(g,wx,0,wz,lit);
+        const m=mount(g,x*c+(half+7)*s,0,(half+7)*c-x*s,lit);
         m.rotation.set(-Math.PI/2,angle,0,'YXZ');
         if(lit) m.translateX(width*.25).translateY(.15);
+      }
+      else if(style==='arches') {
+        // overlapping hoops, tall and short by turns
+        const r=half*(odd ? .13:.19);
+        put(new THREE.TorusGeometry(r,half*.013,8,40,Math.PI),x,odd ? 0:h*.25,7+odd*2.5);
+        put(new THREE.TorusGeometry(r*.93,half*.0035,5,40,Math.PI),x,odd ? 0:h*.25,6.1+odd*2.5,true);
+        if(!odd) for(const e of [-1,1]) put(new THREE.BoxGeometry(half*.03,h*.25+6,half*.03),x+e*r,h*.125-3,7);
+      }
+      else if(style==='crystals') for(let k=0;k<3;k++){
+        const tall=h*(k===1 ? 1.25:.62+.13*k), lean=(k-1)*.3+(odd ? .07:-.07), px=x+(k-1)*half*.045;
+        put(new THREE.CylinderGeometry(half*.004,half*(k===1 ? .036:.024),tall,5),px-Math.sin(lean)*tall*.5,tall*.46,9+k*.8).rotateZ(lean);
+        put(new THREE.CylinderGeometry(half*.0008,half*.0034,tall*.98,4),px-Math.sin(lean)*tall*.5,tall*.47,9+k*.8-half*.02,true).rotateZ(lean);
+      }
+      else if(style==='pipes') for(let k=-2;k<=2;k++){
+        const tall=h*(1.1-.17*Math.abs(k)), px=x+k*half*.03, r=half*.0125;
+        put(new THREE.CylinderGeometry(r,r,tall+6,12),px,tall/2-3,8.5);
+        put(new THREE.CylinderGeometry(r*1.35,r*1.35,half*.012,12),px,tall*.84,8.5);
+        put(new THREE.TorusGeometry(r*1.05,half*.0024,5,14),px,tall,8.5,true).rotateX(Math.PI/2);
+        if(!k) put(new THREE.BoxGeometry(half*.15,half*.012,half*.02),x,tall*.42,8.5);
+      }
+      else if(style==='ribs') for(const lit of [false,true]){
+        // a tide of tapering ribs that curl back over the stands
+        const lean=lit ? half*.018:0, r=lit ? half*.0028:half*.014, tall=h*1.3;
+        const path=new THREE.CatmullRomCurve3([[0,-6,3],[0,tall*.4,0],[0,tall*.78,3],[0,tall,half*.12]].map(([px,py,pz])=>new THREE.Vector3(px,py,pz-lean)));
+        const g=new THREE.TubeGeometry(path,16,r,6), p=g.attributes.position;
+        for(let v=0;v<p.count;v++){ const ring=Math.floor(v/7)/16, at=path.getPointAt(ring), k=1.25-ring; p.setXYZ(v,(p.getX(v)-at.x)*k+at.x,(p.getY(v)-at.y)*k+at.y,(p.getZ(v)-at.z)*k+at.z); }
+        put(g,x,0,9,lit);
+      }
+      else {
+        // stepped towers with a lit slot and a crenellated crown
+        const w=half*(odd ? .05:.078);
+        put(new THREE.BoxGeometry(w,h+6,half*.05),x,h/2-3,9.5);
+        put(new THREE.BoxGeometry(w*1.22,half*.022,half*.064),x,h*.82,9.5);
+        for(const e of [-1,0,1]) put(new THREE.BoxGeometry(w*.24,half*.03,half*.05),x+e*w*.38,h+half*.015,9.5);
+        put(new THREE.BoxGeometry(w*.09,h*.55,.08),x,h*.42,9.5-half*.026,true);
+        put(new THREE.BoxGeometry(w*1.1,half*.004,.08),x,h*.82,9.5-half*.034,true);
       }
     }
   }
   return mergeStatic(group);
 }
 
+export type SpanStyle = 'cantilever'|'hoops'|'portals'|'blades'|'vines';
+export const SPANS:Partial<Record<string,SpanStyle>>={
+  foundry:'portals',glacier:'blades',abyss:'vines',helios:'hoops',dominion:'portals',horizon:'hoops',
+  orbit:'hoops',rift:'blades',sundown:'vines',vault:'portals',umbra:'blades',aurora:'vines',
+  monsoon:'portals',canopy:'vines',chrono:'hoops',carnival:'hoops',
+};
+
 /** Streamlined paired cantilevers outside the road. Test against every
  * other part of the route so no post stands on a nearby hairpin. */
-export function raceSpans(t:Track,color:number) {
+export function raceSpans(t:Track,color:number,style:SpanStyle='cantilever') {
   const {group,mount}=foundry(color);
   const half=t.width*.5;
   const spacing=Math.max(55,t.length/24);
   for(let i=Math.round(32/t.step);i<t.n-6;i+=Math.ceil(spacing/t.step)){
     if(inFeature(t,i,'tunnel')||inFeature(t,i,'bridge')||Math.abs(t.curv[i])>.045) continue;
+    const feet:{x:number;y:number;z:number;s:number;yaw:number}[]=[];
     for(const s of [-1,1]){
       const d=(half+3.4)*s;
       const x=t.x[i]-t.tz[i]*d,z=t.z[i]+t.tx[i]*d;
@@ -141,13 +195,42 @@ export function raceSpans(t:Track,color:number) {
       if(!safe) continue;
       const y=t.y[i]+t.bank[i]*d;
       const yaw=Math.atan2(-t.tx[i],-t.tz[i]);
-      for(const lit of [false,true]){
+      if(style==='cantilever') for(const lit of [false,true]){
         const w=lit ? .075:.64;
         const g=fairing([-5,0,0,w,1.1],[3,0,0,w,1.3],[6,-s*1.7,0,w,.87],
           [7,-s*4,0,w*.7,.68],[7.2,-s*(half+2.3),0,w*.34,.3]);
         const m=mount(g,x,y,z,lit);
         m.rotation.set(-Math.PI/2,yaw,0,'YXZ');
         if(lit) m.translateY(.07);
+      }
+      else if(style==='blades') for(let k=0;k<3;k++){
+        // splinters leaning away from the road, taller every other time
+        const tall=(9+5*(i&1))*(1-.27*k), lean=-s*(.12+.13*k), px=x-t.tz[i]*s*k*.9, pz=z+t.tx[i]*s*k*.9;
+        for(const lit of [false,true]) {
+          const m=mount(new THREE.CylinderGeometry(lit ? .01:.06,lit ? .1:.95,tall+5,lit ? 4:5),px,y+tall/2-2.5,pz,lit);
+          m.rotation.set(0,yaw,0,'YXZ'); m.rotateZ(-lean); if(lit) m.translateX(s*.62);
+        }
+      }
+      else feet.push({x,y,z,s,yaw});
+    }
+    if(feet.length<2) continue;
+    // these reach right over the road, so they only go up where both sides are clear
+    const [a,b]=feet, yaw=a.yaw, mx=(a.x+b.x)/2, mz=(a.z+b.z)/2, reach=half+3.4, low=Math.min(a.y,b.y), top=Math.max(a.y,b.y);
+    const at=(g:THREE.BufferGeometry,px:number,py:number,lit=false,pz=0)=>{ const m=mount(g,mx+px*Math.cos(yaw)+pz*Math.sin(yaw),py,mz-px*Math.sin(yaw)+pz*Math.cos(yaw),lit); m.rotation.set(0,yaw,0,'YXZ'); return m; };
+    if(style==='hoops') {
+      at(new THREE.TorusGeometry(reach,.34,8,56,Math.PI),0,top); at(new THREE.TorusGeometry(reach-.42,.075,5,56,Math.PI),0,top,true);
+      at(new THREE.TorusGeometry(reach+1.1,.12,6,56,Math.PI),0,top,false,1.6);
+      for(const e of [-1,1]) at(new THREE.BoxGeometry(1.3,top-low+6,1.7),e*reach,(top+low)/2-3);
+    } else if(style==='portals') {
+      const h=9.5;
+      for(const e of [-1,1]) { at(new THREE.BoxGeometry(1.1,h+top-low+5,1.8),e*reach,(top+low+h-5)/2); at(new THREE.BoxGeometry(.09,h*.8,.12),e*(reach-.58),top+h*.48,true); at(new THREE.BoxGeometry(2.6,.5,1.4),e*(reach-1.1),top+h-1.2).rotateZ(e*.75); }
+      at(new THREE.BoxGeometry(reach*2+2.4,1.1,2.1),0,top+h+.4); at(new THREE.BoxGeometry(reach*1.86,.1,.14),0,top+h-.22,true); at(new THREE.BoxGeometry(reach*1.2,.28,.14),0,top+h+.45,true,-1.08);
+    } else {
+      // two stems that lean together and hang light over the lanes
+      for(const e of [-1,1]) {
+        const path=new THREE.CatmullRomCurve3([[e*reach,low-top-4,0],[e*reach*1.04,5,0],[e*reach*.72,10,0],[e*reach*.2,12.2,0]].map(([px,py,pz])=>new THREE.Vector3(px,py,pz)));
+        at(new THREE.TubeGeometry(path,20,.26,7),0,top); at(new THREE.TubeGeometry(path,20,.07,4),0,top-.27,true,-.12);
+        for(let k=0;k<4;k++) { const p=path.getPointAt(.52+k*.13), drop=1+(k%2)*.8; at(new THREE.CylinderGeometry(.02,.02,drop,4),p.x,top+p.y-drop/2); at(new THREE.SphereGeometry(.2,8,6),p.x,top+p.y-drop,true); }
       }
     }
   }

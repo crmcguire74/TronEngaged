@@ -1,7 +1,8 @@
+import { tauntLine } from '../../engine/acting';
 import { gridHazardView } from './gridHazardView';
 import { FootView, footEvent } from './footView';
 import { recoveryHint } from './view';
-import { district, arenaFins } from '../../engine/architecture';
+import { district, arenaFins, FINS } from '../../engine/architecture';
 import { breachPylon } from './structures';
 import { HandDisc, flightDiscs } from './handDisc';
 import { shutterView } from './shutterView';
@@ -20,6 +21,7 @@ import type { SimEvent } from '../../engine/events';
 import { Carrier, Drones, Patrol } from '../../engine/patrol';
 import { TONE, Crowd, boundaryWall, edgeBlock, gridFloor, lights, venueFor, arenaSky, theme, type Theme } from '../../engine/env';
 import { CITY_PANO } from '../../engine/assets';
+import { Wonder, ringSpots } from '../../engine/wonders';
 import { Ambient } from '../../engine/ambient';
 import { angleLerp, clamp, damp, lerp, smooth } from '../../engine/math';
 import { buildCombatConfig, combatRivalModels } from '../../progression/build';
@@ -63,11 +65,11 @@ export class CombatSession extends BaseSession {
     this.drawFlux = fluxView(sim.fields, W); this.hazardView = gridHazardView(sim.hazards, W, H);
     const sky = arenaSky(th, ctx.assets, venueFor(tier)); W.add(sky); this.timed.push(sky.material as THREE.ShaderMaterial); lights(W, th, ctx.settings.quality === 'high' && !ctx.xr.presenting, 70, ctx.xr.presenting);
     if (tier.environment==='classic-grid' || tier.modifiers.includes('breach')) {
-      const {bowl,audience}=grandstand(H*1.64,4);
+      const {bowl,audience}=grandstand(H*1.64,4,tier.id%8<4 ? undefined : th.accent);
       W.add(bowl); this.timed.push(audience);
     } else W.add(skyline(venueFor(tier),H*1.65));
     const city = district(H*1.8,th,tier.id,ctx.xr.presenting || ctx.settings.quality==='low');
-    W.add(city,arenaFins(H,th.accent));
+    W.add(city,arenaFins(H,th.accent,tier.id < 4 ? 'fins' : FINS[venueFor(tier)]));
     this.timed.push(city.material);
     // tiers whose floor closes in or opens up get one that really comes apart, over a well
     const cut = tier.modifiers.some((m) => m === 'shrink' || m === 'collapse') ? floorBreak(H) : undefined;
@@ -122,6 +124,7 @@ export class CombatSession extends BaseSession {
     }
     this.lines = new SpeedLines(th.accent); W.add(this.lines.mesh);
     this.ambient = new Ambient(th, { cx: 0, cz: 0, groundY: 0, rMin: H + 60, rMax: H + 230, hMin: 30, hMax: 110, seed: tier.id * 31, xr: ctx.xr.presenting, quality: ctx.settings.quality }); W.add(this.ambient.group);
+    this.wonder = new Wonder(venueFor(tier), th, { cx: 0, cz: 0, ground: 0, radius: H * 1.15, spots: ringSpots(8, H * 1.5, H * .16, H * .72, Math.PI / 8), seed: tier.id, lite: ctx.xr.presenting || ctx.settings.quality === 'low', calm: eng.reducedMotion }); W.add(this.wonder.group);
     for (const rp of sim.ramps) sets.add(this.rampMesh(rp.x, rp.z, rp.dir, rp.hw, rp.len, rp.dir !== undefined && sim.decks.length && sim.decks.some((d) => Math.abs(rp.x) < d.hx + 12 && Math.abs(rp.z) < d.hz + 12) ? 1.6 : 1.1));
     for (const ar of sim.arrows) sets.add(this.arrowStrip(ar.x, ar.z, ar.dir, ar.hw, ar.len));
     for (const d of sim.decks) sets.add(this.deckMesh(d.x, d.z, d.hx, d.hz));
@@ -254,7 +257,7 @@ export class CombatSession extends BaseSession {
         // a rival you trapped: a short, light slow-down while play goes on, with the camera left on the player. Only the
         // last rival, when the round is already won and nothing is left to steer round, gets the camera swing.
         if (!e.player && e.by === this.sim.player.id) { const last = this.sim.aliveRivals() === 0; if (last) { this.slowmo(this.xr ? 0.7 : 1.6, this.xr ? 0.5 : 0.18); this.killCam(e.x, 0, e.z, 1.7); } else this.slowmo(0.5, 0.6); xr.pulse('both', 0.8, 180); }
-        if (e.player) { this.lastCrash = e.kind; this.ownLine = e.by === e.id; hud.flash('hurt'); engine.hurt(1); audio.sfx('grunt'); xr.pulse('both', 1, 400); input.rumble(1, 1, 500); } else { this.crowd?.excite(1.2); audio.cheer(e.by === 1 ? 1 : 0.5); hud.toast(e.by === 1 && e.kind === 'trail' ? 'TRAPPED  +400' : 'RIVAL DOWN  +150', 'score'); }
+        if (e.player) { this.cv.forEach((v, i) => { if (i && this.sim.cycles[i].alive) v.gesture(i % 2 ? 'fist' : 'shrug', this.sim.time); }); this.lastCrash = e.kind; this.ownLine = e.by === e.id; hud.flash('hurt'); engine.hurt(1); audio.sfx('grunt'); xr.pulse('both', 1, 400); input.rumble(1, 1, 500); } else { this.crowd?.excite(1.2); audio.cheer(e.by === 1 ? 1 : 0.5); hud.toast(e.by === 1 && e.kind === 'trail' ? 'TRAPPED  +400' : 'RIVAL DOWN  +150', 'score'); }
         break;
       }
       case 'trap': speak(audio, 'wallKill'); break;
@@ -340,7 +343,7 @@ export class CombatSession extends BaseSession {
       audio.sfx('platformDown'); const E = sim.half, d = E - Math.max(Math.abs(P.x), Math.abs(P.z)); if (d < 22) { engine.addShake(0.12); xr.pulse('both', 0.25, 70); }
       if (!engine.reducedMotion) for (let i = 0; i < 6; i++) { const u = (Math.random() * 2 - 1) * E, s = i % 2 ? E : -E; vfx.sparks(i % 3 ? u : s, 0.2, i % 3 ? s : u, 0xff7a20, 8, 8, 0.7); }
     }
-    for (const m of this.timed) m.uniforms.uTime.value = t; this.ambient.update(t, this.phase === 'play' ? clamp(0.4 + this.sim.aliveRivals() * 0.1 + (this.sim.player.boosting ? 0.3 : 0), 0, 1) : 0.2);
+    for (const m of this.timed) m.uniforms.uTime.value = t; this.wonder.update(t, dt, this.ctx.engine.viewPos); this.ambient.update(t, this.phase === 'play' ? clamp(0.4 + this.sim.aliveRivals() * 0.1 + (this.sim.player.boosting ? 0.3 : 0), 0, 1) : 0.2);
     const pu = (this.floor.material as THREE.ShaderMaterial).uniforms.uPulse.value as THREE.Vector4; if (pu.w > 0.01) { pu.z += dt * 60; pu.w *= Math.exp(-1.6 * dt); }
     this.crowd?.update(dt, t); this.patrol.update(dt); vfx.update(dt);
     if (a.camera && !this.xr && this.phase !== 'intro') { this.cockpit = !this.cockpit; this.ctx.settings.cycleCamera = this.cockpit ? 'cockpit' : 'chase'; }
@@ -365,9 +368,9 @@ export class CombatSession extends BaseSession {
       const air = airHeight(c), pitch = c.airT > 0 ? -0.5 * (2 * (c.airT / c.airDur) - 1) * (c.airTo < c.airFrom ? 0.3 : 0.55) : 0;
       if (c.alive) { v.pose(x, air, z, yawOf(c.dir), dt, c.speed / (sim.cfg.speed * 1.5), true, pitch); (v.glow.material as THREE.MeshBasicMaterial).opacity = c.boosting ? 0.6 : c.phaseT > 0 ? 0.1 + 0.3 * Math.abs(Math.sin(t * 30)) : 0.28; v.body.visible = c.phaseT <= 0 || Math.sin(t * 40) > 0; if (c.boosting && Math.random() < 0.6) vfx.sparks(x - dx * 1.3, 0.4, z - dz * 1.3, this.colors[i], 2, 4, 0.3, { x: -dx, y: 0.3, z: -dz }, 2, 0.35); if (c.grind && Math.random() < 0.5) vfx.sparks(x, 0.15, z, 0xffffff, 1, 3, 0.2, undefined, 6, 0.3); if (!c.isPlayer) hums.push({ x, y: 0.8, z, pitch: 70 + c.speed * 2.2, gain: 0.06 }); }
       v.hideWalker = c.isPlayer && footFirst; v.recover(c.fallen,dt);
-      if (c.alive && !c.isPlayer && P.alive && this.phase==='play' && v.reactToPlayer(P.x,P.z,sim.time,sim.time>=this.nextTaunt)) {
-        this.nextTaunt=sim.time+12;
-        hud.toast('RIVAL  /  '+['KEEP UP.','TOO SLOW.','TRY TO PASS.'][this.tauntIndex++%3],'info');
+      if (c.alive && !c.isPlayer && (this.phase === 'countdown' || this.phase === 'play' || this.phase === 'outro')) {
+        const g = v.reactToPlayer(P.x, P.z, sim.time, dt, this.phase === 'play' && P.alive && c.airT <= 0 && sim.time >= this.nextTaunt);
+        if (g) { this.nextTaunt = sim.time + 8; hud.toast('RIVAL  /  ' + tauntLine(g, this.tauntIndex++), 'info'); }
       }
       // no wall exists until the machines are released
       tr.mesh.visible = (this.phase === 'play' || this.phase === 'outro' || this.phase === 'done') && (!c.trailGone || tr.mat.uniforms.uOpacity.value > 0.02); tr.mat.uniforms.uOpacity.value = damp(tr.mat.uniforms.uOpacity.value, c.alive ? 1 : c.trailGone ? 0 : 0.5 + 0.5 * Math.sin(t * 40), c.trailGone ? 6 : 30, dt);
@@ -523,6 +526,6 @@ export class CombatSession extends BaseSession {
     const lining = sim.cycles.flatMap((c): DiscThreat[] => (c.aimT && c.alive ? [{ x: c.x, y: 1, z: c.z, dist: Math.hypot(c.x - P.x, c.z - P.z), eta: Infinity, aiming: true }] : []));
     const line = this.alarm.update(dt, [...inbound, ...lining], { x: P.x, y: 0, z: P.z, h: yawOf(P.dir) }, 'TURN OFF ITS LINE', sim.discGuard); if (line) this.ctx.hud.coach(line);
   }
-  private radarFn: (() => any) | null = null; private ambient!: Ambient;
+  private radarFn: (() => any) | null = null; private ambient!: Ambient; private wonder!: Wonder;
   dispose() { this.ctx.xr.discGesture = false; this.handDisc.dispose(); const { audio, engine } = this.ctx; if (this.seatDirty) this.ctx.store.save(); engine.fadeTo(0); this.ctx.xr.showHands = true; this.ctx.hud.vrSeat = null; audio.engine(false); audio.hums([]); engine.vignetteAmount = 0; engine.camera.fov = 62; engine.camera.updateProjectionMatrix(); this.world.remove(this.ctx.vfx.group); }
 }

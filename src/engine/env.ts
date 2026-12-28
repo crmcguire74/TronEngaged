@@ -33,8 +33,13 @@ export const THEMES: Record<string, Theme> = {
   helios: T('Helios Array', 0x040302, 0x33260c, 0xffdf94, 0xff6a3c, 0x070502, 0.0024, 0),
   'crimson-dominion': T('Crimson Dominion', 0x070102, 0x3c070c, 0xff4a4a, 0xffc27a, 0x0b0203, 0.0036, 0),
   'event-horizon': T('Event Horizon', 0x030208, 0x1c1238, 0xc9b4ff, 0xff9a5a, 0x05040c, 0.0026, 0),
+  // the four far regions past tier 120
+  monsoon: T('Monsoon Quarter', 0x05020c, 0x24103c, 0xff5fc0, 0x45d6ff, 0x080512, 0.0036, 0),
+  canopy: T('The Canopy', 0x01070a, 0x0a3230, 0x6dffb8, 0xc08cff, 0x030c0c, 0.0034, 0),
+  chronoworks: T('Chronoworks', 0x060403, 0x36220e, 0xffc070, 0x59f0dc, 0x0a0705, 0.0028, 0),
+  'midnight-carnival': T('Midnight Carnival', 0x040209, 0x2a0f34, 0xffc83c, 0xff4fa8, 0x07040e, 0.0024, 0),
 };
-for (const [id, sides, taper, glass] of [['ember-foundry', 4, 0.6, 0.5], ['glacier', 5, 0.12, 0.12], ['abyss', 8, 0.92, 0.6], ['helios', 6, 0.3, 0.35], ['crimson-dominion', 4, 0.42, 0.45], ['event-horizon', 3, 0.5, 0.25], ['outlands', 5, 0.2, 0.2], ['corruption-zone', 4, 0.45, 0.6], ['red-sector', 4, 0.5, 0.7], ['fractured-lattice', 3, 0.6, 0.6], ['fractured-grid', 3, 0.6, 0.6], ['null-sector', 6, 0.55, 0.5]] as const) THEMES[id].form = { sides, taper, glass };
+for (const [id, sides, taper, glass] of [['ember-foundry', 4, 0.6, 0.5], ['glacier', 5, 0.12, 0.12], ['abyss', 8, 0.92, 0.6], ['helios', 6, 0.3, 0.35], ['crimson-dominion', 4, 0.42, 0.45], ['event-horizon', 3, 0.5, 0.25], ['monsoon', 4, 0.9, 1.1], ['canopy', 7, 0.35, 0.3], ['chronoworks', 8, 0.72, 0.55], ['midnight-carnival', 6, 0.55, 0.9], ['outlands', 5, 0.2, 0.2], ['corruption-zone', 4, 0.45, 0.6], ['red-sector', 4, 0.5, 0.7], ['fractured-lattice', 3, 0.6, 0.6], ['fractured-grid', 3, 0.6, 0.6], ['null-sector', 6, 0.55, 0.5]] as const) THEMES[id].form = { sides, taper, glass };
 export const theme = (id: string) => THEMES[id] ?? THEMES['classic-grid'];
 
 /** Procedural sky dome: gradient, stars, horizon glow, far skyline silhouettes, with an optional equirect panorama blend. */
@@ -91,7 +96,7 @@ export function suppliedSky(th: Theme, assets: { envPano(env: string): string | 
 }
 
 /** Regions with a sky of their own (panoramas/city/<venue>.webp). */
-export const REGIONS = { 'ember-foundry': 'foundry', glacier: 'glacier', abyss: 'abyss', helios: 'helios', 'crimson-dominion': 'dominion', 'event-horizon': 'horizon' } as const;
+export const REGIONS = { 'ember-foundry': 'foundry', glacier: 'glacier', abyss: 'abyss', helios: 'helios', 'crimson-dominion': 'dominion', 'event-horizon': 'horizon', monsoon: 'monsoon', canopy: 'canopy', chronoworks: 'chrono', 'midnight-carnival': 'carnival' } as const;
 export function venueFor(t: { id:number; environment:string; mode:string }) {
   if (t.environment in REGIONS) return REGIONS[t.environment as keyof typeof REGIONS];
   const venues = ['tempest', 'orbit', 'rift', 'sundown', 'spire'] as const;
@@ -125,7 +130,8 @@ export function arenaSky(th: Theme, assets: { texture(path: string): THREE.Textu
   const mat = sky.material as THREE.ShaderMaterial;
   const hues = { aurora:0x67ffcc, orbit:0x9dcaff, rift:0xff5040, spire:0x98dfff,
     sundown:0xffad81, tempest:0x689bff, umbra:0xff8c46, vault:0xe07dff,
-    foundry:0xff8a3c, glacier:0xb8ecff, abyss:0x38e8c4, helios:0xffd58a, dominion:0xff4444, horizon:0xb79cff };
+    foundry:0xff8a3c, glacier:0xb8ecff, abyss:0x38e8c4, helios:0xffd58a, dominion:0xff4444, horizon:0xb79cff,
+    monsoon:0xd070ff, canopy:0x6affc0, chrono:0xffbe78, carnival:0xff86c8 };
   const angle = turn * 2 * Math.PI + Object.keys(hues).indexOf(venue) * 1.37;
   mat.uniforms.uZenith = { value: assets.texture('panoramas/city/zenith.webp') };
   mat.uniforms.uHue = { value: new THREE.Color(hues[venue]) };

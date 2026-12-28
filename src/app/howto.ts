@@ -64,11 +64,11 @@ export function howToScreen(app: App, tier: TierDefinition): Screen {
     const foes = [tier.enemies, ...(tier.waves ?? [])].flat().map((e) => e.type), foe = (...k: string[]) => foes.some((t) => k.includes(t));
     if (has('focus')) know.push(['Focus', `Parries, close dodges and hits fill the meter. When it is full, ${pick('press R with every disc in hand', 'press RB with every disc in hand', 'hold the shield up and squeeze your empty hand')}: rivals, discs and shells slow down for three seconds and you do not.`]);
     if (has('nova')) know.push(['Nova', 'A parry clears every shell, tether and side shard near you and staggers rivals in the middle of a throw.']);
-    if (foe('bombard', 'boss-marshal', 'boss-chorus', 'boss-helion')) know.push(['Shells', 'A ring on your deck marks the landing. Leave it, and stay off the fire it leaves behind. Hitting the shell in the air scores and fills Focus.']);
-    if (foe('weaver', 'boss-loom', 'boss-helion')) know.push(['Tethers', 'A beam between two weights skims your deck. Jump it, or cut the beam with a disc.']);
-    if (foe('hive', 'boss-loom', 'boss-chorus')) know.push(['Swarm', 'Three small seekers at once. Put cover between you or dodge across their path.']);
-    if (foe('flicker', 'boss-mirage')) know.push(['Blink', 'Light gathers on the deck where it will reappear. Throw there.']);
-    if (foe('bastion', 'boss-keystone')) know.push(['Bastion', 'While it stands, its allies take less than half damage. Red lines lead back to it.']);
+    if (foe('bombard', 'boss-marshal', 'boss-chorus', 'boss-helion', 'boss-meridian', 'boss-ringmaster')) know.push(['Shells', 'A ring on your deck marks the landing. Leave it, and stay off the fire it leaves behind. Hitting the shell in the air scores and fills Focus.']);
+    if (foe('weaver', 'boss-loom', 'boss-helion', 'boss-undertide', 'boss-ringmaster')) know.push(['Tethers', 'A beam between two weights skims your deck. Jump it, or cut the beam with a disc.']);
+    if (foe('hive', 'boss-loom', 'boss-chorus', 'boss-undertide', 'boss-verdance')) know.push(['Swarm', 'Three small seekers at once. Put cover between you or dodge across their path.']);
+    if (foe('flicker', 'boss-mirage', 'boss-ringmaster')) know.push(['Blink', 'Light gathers on the deck where it will reappear. Throw there.']);
+    if (foe('bastion', 'boss-keystone', 'boss-verdance')) know.push(['Bastion', 'While it stands, its allies take less than half damage. Red lines lead back to it.']);
     if (has('pulsar')) know.push(['Pendulum', 'A blade of light swings across your side at knee height. Jump as it reaches you.']);
     if (has('carousel')) know.push(['Carousel', 'The rival decks turn about a hub. Lead the throw.']);
     know.push(['Taking a hit', 'You hear the impact and a grunt, the screen edge flashes toward the thrower and the disc is shown striking you. Falling off a deck is a different death: a long fall, and a scream.']);

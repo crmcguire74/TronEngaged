@@ -1,3 +1,4 @@
+import { Actor, type Gesture } from '../../engine/acting';
 import { bladeCluster, cockpitKit, dashSkin, GAUGE_X, hasKit } from './cockpitKit';
 import type { FallenRider } from './recovery';
 import { hatch, fracture } from './cockpitFx';
@@ -11,9 +12,10 @@ import { angleLerp, clamp, damp, smooth } from '../../engine/math';
 import { revealMaterials } from '../discs/session';
 import { cosmetic } from '../../progression/rewards';
 import { GloveHand } from '../../engine/hands';
+import { coachwork } from '../../engine/finish';
 import { HoloGauge, holoFrame } from './holo';
 
-export const CYCLE_COLORS: Record<string, number> = { monolith: 0xff9a2e, blade: 0x4fe3ff, azure: 0x4fe3ff, ember: 0xff5a36, jade: 0x45ff9a, violet: 0xb56bff, wraith: 0xffd23c, bulwark: 0xff4fa0, argon: 0x5affd8, moto: 0xff8a3c, agile: 0xc8ff3c, flynn: 0xff2f4f, halberd: 0xff8a2c, solstice: 0xffe08a };
+export const CYCLE_COLORS: Record<string, number> = { monolith: 0xff9a2e, blade: 0x4fe3ff, azure: 0x4fe3ff, ember: 0xff5a36, jade: 0x45ff9a, violet: 0xb56bff, wraith: 0xffd23c, bulwark: 0xff4fa0, argon: 0x5affd8, moto: 0xff8a3c, agile: 0xc8ff3c, flynn: 0xff2f4f, halberd: 0xff8a2c, solstice: 0xffe08a, chronos: 0xffb04a, carousel: 0xff4fa0 };
 /** Every rival model, in the order riders are assigned them. */
 export const RIVAL_MODELS = ['ember', 'monolith', 'wraith', 'jade', 'bulwark', 'violet', 'argon', 'moto', 'agile', 'flynn'];
 export const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -28,18 +30,18 @@ const FIT: Record<string, { s: number; y: number; turn: number; x?: number; z?: 
   // TRON: Uprising ArgonCity cycle: already in metres and already nose-down -Z, so only a half-turn is needed
   argon: { s: 1.06, y: 0, turn: Math.PI },
   // Moto de Tron: eleven metres long down +X, origin off to one side and a metre above the floor
-  moto: { s: 0.31, y: -0.05, turn: Math.PI / 2, x: 2.91, z: -3.0 },
+  moto: { s: 0.31, y: -0.05, turn: Math.PI / 2, x: 0, z: -0.3 },
   // TE:BG Agile and Flynn's: both already sit on the floor and are centred, they just arrive very small
   agile: { s: 10.4, y: 0, turn: Math.PI },
   flynn: { s: 8.97, y: 0, turn: Math.PI },
 };
 /** Where the seated rider sits on a machine whose seat differs from the supplied models' (metres, machine space). */
-const SEAT: Record<string, [number, number, number]> = { blade: [0, -0.11, -0.16], ember: [0, 0.1, -0.3], moto: [0, 0.1, -0.55], monolith: [0, 0.18, 0.18], halberd: [0, -0.06, -0.3], solstice: [0, -0.08, -0.05] };
+const SEAT: Record<string, [number, number, number]> = { blade: [0, -0.11, -0.16], ember: [0, 0.1, -0.3], moto: [0, 0.1, -0.55], monolith: [0, 0.18, 0.18], halberd: [0, 0.03, -0.24], solstice: [0, -0.08, -0.05], chronos: [0, 0.04, -0.2], carousel: [0, -0.05, -0.2] };
 /** Rider for each machine. The one-wheel 'bulwark' is a sealed pod and runs without a visible rider. */
-const RIDER: Record<string, string> = { monolith: 'char:crimson', blade: 'char:azure', azure: 'char:azure', violet: 'char:cobalt', jade: 'char:ivory', ember: 'char:crimson', wraith: 'char:cobalt', argon: 'char:ivory', moto: 'char:crimson', agile: 'char:ivory', flynn: 'char:cobalt', halberd: 'char:crimson', solstice: 'char:ivory' };
+const RIDER: Record<string, string> = { monolith: 'char:crimson', blade: 'char:azure', azure: 'char:azure', violet: 'char:cobalt', jade: 'char:ivory', ember: 'char:crimson', wraith: 'char:cobalt', argon: 'char:ivory', moto: 'char:crimson', agile: 'char:ivory', flynn: 'char:cobalt', halberd: 'char:crimson', solstice: 'char:ivory', chronos: 'char:crimson', carousel: 'char:cobalt' };
 // rivals bring their light copies (machine and rider); the player's own machine never needs one
 export const cycleAssets = (models: string[], skin: string) => [...new Set(models.flatMap((m, i) => ['cycle:' + m, RIDER[m], ...(i > 0 ? ['lod:' + m, RIDER[m] && 'lod' + RIDER[m], RIDER[m] && 'lod2' + RIDER[m]] : [])]).concat(['char:' + skin, COCKPIT, 'hands']).filter((k): k is string => !!k && (!k.startsWith('lod:') || LOD_MODELS.has(k.slice(4)))))];
-const LOD_MODELS = new Set(['ember', 'jade', 'wraith', 'argon', 'moto', 'agile', 'flynn', 'azure', 'violet', 'monolith', 'halberd', 'solstice']);
+const LOD_MODELS = new Set(['ember', 'jade', 'wraith', 'argon', 'moto', 'agile', 'flynn', 'azure', 'violet', 'monolith', 'halberd', 'solstice', 'chronos', 'carousel']);
 /** The cockpit model the first-person view is built from (scripts/blender/build_cockpit_v5.py). */
 const COCKPIT = 'cockpit5';
 /** Rider eye point relative to the cycle origin (metres): x right-handed, y up, z forward. */
@@ -124,6 +126,8 @@ export function baton(color: number): THREE.Group {
 export class CycleView {
   readonly root = new THREE.Group(); readonly body = new THREE.Group(); readonly reveal = { value: 50 }; private inst: Instance; private rider: Instance | null = null; lean = 0; private yaw = 0; glow: THREE.Mesh; private cockpit: THREE.Object3D | null = null; private fp = false; private wheels: { o: THREE.Object3D; r: number }[] = []; private lastX = 0; private lastZ = 0; private placed = false; private trims: THREE.MeshStandardMaterial[] = []; private fireT = 0; private power = { value: 1 }; private riderKey = ''; private walker: Instance | null = null; private walkReveal = { value: -1 }; private walkT = 0; private wFrom = new THREE.Vector3(); private wTo = new THREE.Vector3();
   private riderDetail?: (distance:number,scale:number)=>void;
+  /** The same switch for the rider on foot: running to the machine, or thrown from it. */ private footDetail?: (distance:number,scale:number)=>void;
+  private stepFoot(o: THREE.Object3D) { const v = o.getWorldPosition(this.tv), e = this.ctx.engine; this.footDetail?.(v.distanceTo(e.viewPos), e.lodScale * (this.ctx.xr.presenting ? XR_NEAR : 1)); }
   private cockpitBuildRadius = { value: BUILT };
   private yoke: THREE.Object3D | null = null; private canopy: THREE.Object3D | null = null; private canopyK = 0; private canopyTarget = 0; private sealAt = -9; private canopyMoving = false; private lamps: THREE.MeshBasicMaterial[] = []; private lampCol = new THREE.Color();
   private gauges: HoloGauge[] = []; private gaugeT = 0; private gaugeNext = 0; private dialV = [0, 0]; private rings: THREE.Object3D[] = [];
@@ -154,6 +158,7 @@ export class CycleView {
     }
     if (!this.inst.missing) {
       if (model !== 'blade') tailKit(this.inst.root,color);
+      if (!FIT[model]) coachwork(this.inst.root, new THREE.Color(color), 1, .58, (color % 97) / 97);
       revealMaterials(this.inst.root, this.reveal, new THREE.Color(color).multiplyScalar(.9), .34);
     }
     this.body.add(this.inst.root); this.inst.play('Drive', 0);
@@ -245,8 +250,10 @@ export class CycleView {
         const prop=w.root.getObjectByName(name);
         if (prop) prop.visible=false;
       }
+      if (this.riderDetail) this.footDetail=this.ctx.assets.detailFor(w.root,this.riderKey);
       this.root.add(w.root);
     }
+    this.stepFoot(this.recovery.root);
     this.mounted=false;
     this.syncRider();
     const w=this.recovery, t=f.age;
@@ -291,6 +298,7 @@ export class CycleView {
     if (!this.rider || !this.riderKey || this.walker) return; this.mounted = false; this.syncRider();
     const w = (this.walker = this.ctx.assets.instance(this.riderKey, { cloneMaterials: true })); equipArmor(w.root,this.color,"rider",this.riderKey==="char:ivory"); revealMaterials(w.root, this.walkReveal, new THREE.Color(this.color));
     for (const n of ['PropDiscMesh', 'PropShieldMesh']) { const o = w.root.getObjectByName(n); if (o) o.visible = false; }
+    if (this.riderDetail) this.footDetail = this.ctx.assets.detailFor(w.root, this.riderKey);
     const p = this.root.position, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), lx = fz * side, lz = -fx * side;
     // the rider jogs onto the empty mark where the machine will form, baton in hand
     this.wFrom.set(p.x + lx * 4.6 + fx * 1.2, p.y, p.z + lz * 4.6 + fz * 1.2); this.wTo.set(p.x, p.y, p.z);
@@ -300,7 +308,7 @@ export class CycleView {
   }
   /** Advances the walk to the machine (k: 0..1). Returns true on the frame the rider mounts. */
   walk(k: number, dt: number): boolean {
-    const w = this.walker; if (!w || this.mounted) return false; if (!w.root.parent) this.root.parent?.add(w.root);
+    const w = this.walker; if (!w || this.mounted) return false; if (!w.root.parent) this.root.parent?.add(w.root); this.stepFoot(w.root);
     this.walkT += dt; this.walkReveal.value = this.walkT > 0.6 ? 50 : this.wFrom.y - 0.2 + (this.walkT / 0.6) * 2.4;
     // a sprint onto the mark (easing in only, so it arrives at speed), then a leap: the machine ignites at the top of it
     if (this.leapT < 0) {
@@ -575,34 +583,23 @@ export class CycleView {
     }
   }
 
-  private glance?: {bone:THREE.Object3D, rest:THREE.Quaternion, weight:number}[];
-  private glanceAt=-100;
-  private turn=0;
-  reactToPlayer(x:number,z:number,time:number,canTaunt:boolean) {
-    if (!this.rider) return false;
-    const dx=x-this.root.position.x,dz=z-this.root.position.z;
-    const side=dx*Math.cos(this.yaw)-dz*Math.sin(this.yaw);
-    const ahead=dx*Math.sin(this.yaw)+dz*Math.cos(this.yaw);
-    const start=canTaunt && time-this.glanceAt>9 && Math.abs(side)>1 && ahead<4 && dx*dx+dz*dz<121;
-    if(start) {
-      this.glance??=['Head','Neck','Spine2'].flatMap((name,i)=>{
-        const bone=this.rider!.root.getObjectByName(name);
-        return bone ? [{bone,rest:bone.quaternion.clone(),weight:[.84,.32,.22][i]}] : [];
-      });
-      if (!this.glance.length) return false;
-      this.glanceAt=time;
-      this.turn=Math.sign(side);
-    }
-    if (!this.glance || !this.turn) return false;
-    const t=time-this.glanceAt, k=Math.max(0,Math.min(1,t*3.6,(1.55-t)*2.5));
-    for (const {bone,rest,weight} of this.glance) {
-      bone.quaternion.copy(rest);
-      bone.rotateY(this.turn*weight*k*k*(3-2*k));
-      if (!this.ctx.engine.reducedMotion) bone.rotateX(.2*weight*k*Math.sin(t*12));
-    }
-    if (t>=1.55) this.turn=0;
-    return start;
+  private actor: Actor | null = null; private tauntAt = -100;
+  /**
+   * 🎭 Rider body language. Every few seconds a nearby rider looks across at the player; when `canTaunt` allows, one that
+   * is close enough adds a taunt, which is returned on the frame it starts so the session can caption it.
+   */
+  reactToPlayer(x: number, z: number, time: number, dt: number, canTaunt: boolean): Gesture | null {
+    if (!this.rider || !this.mounted || this.recovery?.root.visible) { this.actor?.stop(); return null; }
+    const dx = x - this.root.position.x, dz = z - this.root.position.z, d2 = dx * dx + dz * dz;
+    if (this.riderFar || d2 > 70 * 70) { this.actor?.stop(); return null; }
+    this.actor ??= new Actor([this.rider, this.riderLo].flatMap((r) => (r ? [{ root: r.root, open: r.actions.TPose?.getClip() ?? this.rider!.actions.TPose?.getClip() }] : [])));
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), look = Math.atan2(dx * c - dz * s, dx * s + dz * c);
+    let began: Gesture | null = null;
+    if (canTaunt && time - this.tauntAt > 11 && d2 < 24 * 24 && (!this.actor.playing || this.actor.playing === 'glance')) { this.tauntAt = time; began = this.actor.pick(look); this.actor.start(began); }
+    this.actor.update(dt, look, d2 < 38 * 38, this.ctx.engine.reducedMotion); return began;
   }
+  /** Plays one gesture now: a rider who has just gone past, or just been passed. */
+  gesture(g: Gesture, time: number) { if (this.actor && this.rider && !this.riderFar) { this.tauntAt = time; this.actor.start(g); } }
   /** yaw: heading (0 = +z). snap=true applies heading instantly (classic 90° turns). */
   pose(x: number, y: number, z: number, yaw: number, dt: number, speed01: number, snap = false, pitch = 0) {
     if (this.wheels.length) { const d = this.placed ? Math.min(3, Math.hypot(x - this.lastX, z - this.lastZ)) : 0; for (const w of this.wheels) w.o.rotation.x += d / w.r; this.lastX = x; this.lastZ = z; this.placed = true; }

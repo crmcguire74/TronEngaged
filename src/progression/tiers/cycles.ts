@@ -28,7 +28,7 @@ function combat(name: string, brief: string, enemies: EnemySpawn[], modifiers: s
     brief = 'Shoot the orange pillars to open a route and refill boost. ' + brief;
   }
   if (n >= 5 && (n - 1) % 6 === 4 && !['two-level', 'decks', 'pits'].some((m) => modifiers.includes(m))) { modifiers = [...modifiers, 'freight']; brief = 'A freight line crosses the arena. When the horn sounds, clear the rails: the train cuts every wall in its way. ' + brief; }
-  if ([15, 27, 41, 53, 69, 73, 87, 95, 101, 109, 115].includes(n) && !modifiers.includes('survival') && !modifiers.includes('relay')) { modifiers = [...modifiers, 'bounty']; brief = 'One rider carries the core, lit gold. Derez it and the event is over. ' + brief; }
+  if ([15, 27, 41, 53, 69, 73, 87, 95, 101, 109, 115, 123, 133, 143].includes(n) && !modifiers.includes('survival') && !modifiers.includes('relay')) { modifiers = [...modifiers, 'bounty']; brief = 'One rider carries the core, lit gold. Derez it and the event is over. ' + brief; }
   return { id: n, mode: 'cycle-combat', name, brief, environment: env, enemies, modifiers, objective: modifiers.includes('survival') ? 'survival' : 'last-rider-standing', unlocks, params: { half: 70, speed: 24, pillars: 0, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 function race(name: string, brief: string, rivals: number, skill: number, modifiers: string[], params: P, env: string, unlocks: string[] = []): TierDefinition {
@@ -44,21 +44,21 @@ function race(name: string, brief: string, rivals: number, skill: number, modifi
     if (!modifiers.includes('charge-gates')) modifiers.push('charge-gates');
     brief += ' Vault two different gates in 15 seconds for four seconds of free boost.';
   }
-  if ([4,8,12,16,22,26,30,34,38,42,44,48,52,56,60,64,68,72,76,80,84,86,92,98,104,106,110,116,120].includes(n)) {
+  if ([4,8,12,16,22,26,30,34,38,42,44,48,52,56,60,64,68,72,76,80,84,86,92,98,104,106,110,116,120,122,132,140].includes(n)) {
     modifiers.push('slalom');
     brief = 'Thread three cyan arches in a row for free boost. ' + brief;
   }
   if (n > 2 && (n / 2) % 3 !== 1 && !['timetrial', 'gauntlet'].includes(String(params.format)) && !modifiers.includes('interceptor')) { modifiers = [...modifiers, 'gunship']; brief = 'A gunship strafes the road: when lanes light up red, get into the dark one. ' + brief; }
-  if ([4, 26, 48, 62, 88, 104].includes(n)) { modifiers = [...modifiers, 'breakaway']; brief = 'The road is falling away behind you. Keep your speed up or go down with it. ' + brief; }
-  if ([8, 14, 20, 28, 38, 44, 58, 70, 78, 94, 110].includes(n)) { modifiers = [...modifiers, 'crumble']; brief = 'Slabs of road shake, then drop for good, so the lap gets narrower as you go. ' + brief; }
+  if ([4, 26, 48, 62, 88, 104, 138].includes(n)) { modifiers = [...modifiers, 'breakaway']; brief = 'The road is falling away behind you. Keep your speed up or go down with it. ' + brief; }
+  if ([8, 14, 20, 28, 38, 44, 58, 70, 78, 94, 110, 126, 134].includes(n)) { modifiers = [...modifiers, 'crumble']; brief = 'Slabs of road shake, then drop for good, so the lap gets narrower as you go. ' + brief; }
   if (n >= 6 && (n / 2) % 5 === 3 && !modifiers.includes('town')) { modifiers = [...modifiers, 'crossing']; brief = 'Freight trains cross the road. Read the countdown: beat the train or let it pass. ' + brief; }
   const format = String(params.format ?? 'circuit');
-  if ([18, 32, 46, 54, 66, 74, 82, 90, 100, 108, 118].includes(n) && !modifiers.includes('town') && !modifiers.includes('storm')) { modifiers = [...modifiers, 'gusts']; brief = 'Crosswinds hit the open road. The arrow shows which way you will be pushed: steer into it. ' + brief; }
-  if ([22, 36, 50, 60, 72, 86, 94, 106, 114].includes(n) && ['circuit', 'sprint'].includes(format) && !modifiers.includes('breakaway')) { modifiers = [...modifiers, 'rush']; brief = 'Checkpoint rush: the clock runs down, and each gate buys more time. Run dry and the race is over. ' + brief; }
+  if ([18, 32, 46, 54, 66, 74, 82, 90, 100, 108, 118, 128, 130, 142].includes(n) && !modifiers.includes('town') && !modifiers.includes('storm')) { modifiers = [...modifiers, 'gusts']; brief = 'Crosswinds hit the open road. The arrow shows which way you will be pushed: steer into it. ' + brief; }
+  if ([22, 36, 50, 60, 72, 86, 94, 106, 114, 122].includes(n) && ['circuit', 'sprint'].includes(format) && !modifiers.includes('breakaway')) { modifiers = [...modifiers, 'rush']; brief = 'Checkpoint rush: the clock runs down, and each gate buys more time. Run dry and the race is over. ' + brief; }
   return { id: n, mode: 'cycle-race', name, brief, environment: env, enemies: [r('racer', rivals, skill)], modifiers, objective: format, unlocks, params: { format: 'circuit', laps: 2, radius: 190, wobble: 0.3, elevation: 0, width: 16, knots: 9, hazards: 0, pads: 3, passPlace: 3, stages: 1, seed: 1000 + n * 37, ...params }, scoreMul: 1 + (n - 1) * 0.08 };
 }
 
-/** 120 Cycle tiers alternating Combat and Racing. Combat and Racing also keep independent unlock progress. */
+/** 144 Cycle tiers alternating Combat and Racing. Combat and Racing also keep independent unlock progress. */
 export const CYCLE_TIERS: readonly TierDefinition[] = [
   combat('First Circuit', 'One rival. Turn at right angles to trap it with your trail. Leave room to escape.', [r('evader', 1, 0.06)], [], { half: 72, speed: 15 }, 'classic-grid'),
   race('Skyline Rush', 'Finish in the top two. Boost through the gold hoops to go airborne and recharge your light wall.', 2, 0.3, ['vault', 'charge-gates', 'charge-gates-4', 'launch-gate'], { laps: 2, wobble: 0.22, width: 18, passPlace: 2, lobes: 2, depth: 0.26, hills: 3.5, hillCount: 2, bank: 0.05, canyons: 1 }, 'neon-circuit'),
@@ -202,6 +202,35 @@ export const CYCLE_TIERS: readonly TierDefinition[] = [
   run('Singularity Cup', 'event-horizon', 'circuit', 'vault series bores haulers phase-road discs', 'Three stages. The last is the longest road in the ladder.'),
   duel('Final Lattice', 'event-horizon', 'two-level shrink seekers grid-wipe discs', 'Every rider here is a champion. Survive the pulse, then strike first.'),
   run('The Infinite Mile', 'event-horizon', 'elimination', 'vault bores spans haulers phase-road interceptor aggressive discs', 'The last race. Cuts, freight, panels, bores and the widest gaps on the grid.', ['trail:singularity']),
+
+  // ---------------------------------------------------------------- The far regions, 121-144
+  duel('Red Light District', 'monsoon', 'portals ion-lanes discs', 'Wet floors, bright gates. Leave by the twin before the pack reads the sign.'),
+  run('Rainline', 'monsoon', 'circuit', 'vault phase-road storm discs', 'Rain on the visor and panels that blink in it. Trust the count, not your eyes.'),
+  duel('Blackout', 'monsoon', 'grid-wipe seekers power-ups', 'Every sign goes dark on the pulse, and every wall with it. Be moving when they come back.'),
+  run('Night Courier', 'monsoon', 'pursuit', 'town discs haulers', 'One runner, wet streets and late freight. Cut the corners it cannot.'),
+  duel('Rooftops', 'monsoon', 'decks ramps discs seekers', 'The mines own the street. Take the roofs and drop your walls from above.'),
+  run('Monsoon Grand Prix', 'monsoon', 'elimination', 'vault bores sweepers aggressive discs', 'Flooded tunnels, sweepers at the mouth. Last place goes at every cut.', ['trail:monsoon']),
+
+  duel('Root Maze', 'canopy', 'collapse ion-lanes power-ups discs', 'The forest floor gives way in rings. Ride the lit roots and keep to the middle.'),
+  run('Lightfall', 'canopy', 'sprint', 'vault spans haulers', 'A long drop through the branches. Every gap is wider than it looks.'),
+  duel('Fireflies', 'canopy', 'seekers survival portals', 'Small lights that follow you. Take a gate and they take the next.'),
+  run('Canopy Run', 'canopy', 'timetrial', 'vault spans sweepers', 'No rivals, only the clock and the high road.'),
+  duel('Overgrowth', 'canopy', 'two-level shrink ramps discs', 'The ground closes in, the branches do not. Know when to climb.'),
+  run('Heartwood Series', 'canopy', 'circuit', 'vault series spans phase-road discs', 'Three stages, each deeper in. Win early and coast the roots.', ['trail:canopy']),
+
+  duel('Counterweight', 'chronoworks', 'grid-wipe ramps discs power-ups', 'The clock strikes, the walls clear. Be in the air when it does.'),
+  run('Second Hand', 'chronoworks', 'circuit', 'vault sweepers phase-road discs', 'Arms sweep and panels turn on one clock. Learn a lap and ride the next one flat out.'),
+  duel('Clockwork Hunt', 'chronoworks', 'seekers portals shrink', 'Mines, gates and a closing ring, all to the same beat.'),
+  run('Iron Schedule', 'chronoworks', 'gauntlet', 'vault haulers bores sweepers', 'Freight runs to the minute. So must you.'),
+  duel('Tension Wheel', 'chronoworks', 'two-level collapse discs seekers', 'The lower ring drops out tooth by tooth. The upper one is crowded.'),
+  run('Twelve Bells', 'chronoworks', 'circuit', 'vault endurance haulers phase-road aggressive', 'Five laps under the great wheel. Save a boost for the last bell.', ['skin:chrono']),
+
+  duel('House Rules', 'midnight-carnival', 'power-ups ramps portals discs', 'Everything on the floor is a prize or a trick. Take the prizes.'),
+  run('Ghost Coaster', 'midnight-carnival', 'sprint', 'vault bores spans discs', 'Through the mountain, over the drop, no brakes. Hold on.'),
+  duel('Wheel of Fortune', 'midnight-carnival', 'grid-wipe portals survival ion-lanes', 'Round and round until the pulse stops it. Outlast the crowd.'),
+  run('Parade Route', 'midnight-carnival', 'elimination', 'town haulers sweepers discs', 'Floats in the street and one place fewer every lap.'),
+  duel('Last Ride', 'midnight-carnival', 'decks shrink seekers discs power-ups', 'A field of champions, one ring, and it is closing time.'),
+  run('The Grand Finale', 'midnight-carnival', 'circuit', 'vault series spans bores haulers phase-road interceptor aggressive discs', 'Three stages and every trick in the show. Take a bow.', ['cycle:carousel']),
 ];
 export const COMBAT_TIERS = CYCLE_TIERS.filter((t) => t.mode === 'cycle-combat');
 export const RACE_TIERS = CYCLE_TIERS.filter((t) => t.mode === 'cycle-race');
@@ -227,7 +256,7 @@ function run(name: string, env: string, format: string, rules: string, brief: st
   if (!solo) mods.push('lightwalls');
   return race(name, brief, rivals, late ? 0.82 : 0.76 + sector * 0.028, mods, {
     // Course variants selected during the Apprentice playthrough.
-    seed: 1000 + (n + 1) * 37 + ([48, 62, 82].includes(n + 1) ? 1 : 0),
+    seed: 1000 + (n + 1) * 37 + ([48, 62, 82, 132].includes(n + 1) ? 1 : 0),
     format, laps: mods.includes('endurance') ? 5 : format === 'elimination' ? 4 : format === 'sprint' ? 1 : 2 + k % 2,
     stages: mods.includes('series') ? (sector < 4 ? 2 : 3) : 1,
     width: 16 - k % 3, radius: 186 + 4 * (k % 8), length: 1900 + span * 32,

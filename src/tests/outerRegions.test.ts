@@ -22,10 +22,10 @@ const mute = (s: DiscSim) => { for (const f of s.fighters) if (f.team === 1) f.s
 const seen = (s: { events: any[] }, type: string) => s.events.some((e) => e.type === type);
 
 describe('outer regions: ladders', () => {
-  it('every new arena and circuit is valid, and each of the six regions appears in all three disciplines', () => {
+  it('every new arena and circuit is valid, and each of the ten regions appears in all three disciplines', () => {
     for (const t of DISC_TIERS.slice(84)) expect(validateArena(buildDiscArena(t, 1)), `disc ${t.id}`).toEqual([]);
     for (const t of RACE_TIERS.filter((r) => r.id > 84)) expect(validateTrack(buildRaceConfig(t, 'standard', 'blade').track), `race ${t.id}`).toEqual([]);
-    for (const env of ['ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon']) for (const list of [DISC_TIERS, COMBAT_TIERS, RACE_TIERS]) expect(list.some((t) => t.id > 84 && t.environment === env), env).toBe(true);
+    for (const env of ['ember-foundry', 'glacier', 'abyss', 'helios', 'crimson-dominion', 'event-horizon', 'monsoon', 'canopy', 'chronoworks', 'midnight-carnival']) for (const list of [DISC_TIERS, COMBAT_TIERS, RACE_TIERS]) expect(list.some((t) => t.id > 84 && t.environment === env), env).toBe(true);
   });
   it('the race ladder past tier 84 has jumps on every open circuit', () => {
     for (const t of RACE_TIERS.filter((r) => r.id > 84 && !r.modifiers.includes('town'))) expect(buildRaceConfig(t, 'standard', 'blade').track.gaps.length, `race ${t.id}`).toBeGreaterThan(0);
@@ -102,7 +102,7 @@ describe('combat hazards', () => {
 
 describe('playtests', () => {
   it('a competent player beats each region boss on Apprentice', () => {
-    for (const id of [90, 96, 102, 108, 114, 120]) { let won = false; for (let s = 0; s < 4 && !won; s++) won = runDiscBot(disc(id, 'apprentice', s), 240) === 'won'; expect(won, `boss ${id}`).toBe(true); }
+    for (const id of [90, 96, 102, 108, 114, 120, 126, 132, 138, 144]) { let won = false; for (let s = 0; s < 4 && !won; s++) won = runDiscBot(disc(id, 'apprentice', s), 240) === 'won'; expect(won, `boss ${id}`).toBe(true); }
   }, 120_000);
   it('the new combat tiers all reach a result', () => {
     for (const t of COMBAT_TIERS.filter((c) => c.id > 84)) { const s = new CombatSim(buildCombatConfig(t, 'standard')); expect(runCombatBot(s, 420), `combat ${t.id}`).not.toBe('active'); }

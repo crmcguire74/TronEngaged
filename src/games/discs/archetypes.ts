@@ -217,6 +217,42 @@ ARCHETYPES['boss-keystone'] = {
     { hpAbove: 0, name: 'Cornerstone', over: { weapon: 'mortar', burst: 2, cooldown: [2.4, 3] }, onEnter: ['summon:lancer:1', 'orbit:1', 'surge:on'] },
   ] },
 };
+// The far regions: each boss is built on the place it lives in.
+ARCHETYPES['boss-undertide'] = {
+  ...court, label: 'Undertide', model: 'crimson', disc: 'crimson', tint: 0xff5fc0, hp: 470, scale: 1.42, speed: 4.4, dodgeUse: 0.35,
+  boss: { title: 'UNDERTIDE', phases: [
+    { hpAbove: 0.7, name: 'First Rain', over: { weapon: 'tether', throwSpeed: 13.5, windup: 0.95 }, onEnter: [] },
+    { hpAbove: 0.4, name: 'Flash Flood', over: { fan: true, windup: 1 }, onEnter: ['summon:weaver:1', 'shift'] },
+    { hpAbove: 0, name: 'Eye of the Storm', over: { weapon: 'swarm', throwSpeed: 15.5, burst: 2, cooldown: [2.3, 2.9] }, onEnter: ['surge:on', 'orbit:1'] },
+  ] },
+};
+ARCHETYPES['boss-verdance'] = {
+  ...court, label: 'Verdance', tint: 0x7dffb0, hp: 400, scale: 1.5, speed: 3.2, special: 'ward', shieldUse: 0.3, dodgeUse: 0.12,
+  boss: { title: 'VERDANCE', phases: [
+    { hpAbove: 0.72, name: 'Seedfall', over: { weapon: 'swarm', throwSpeed: 14.5, windup: 1 }, onEnter: [] },
+    { hpAbove: 0.4, name: 'Bramble', over: { bankShot: 0.8, burst: 2 }, onEnter: ['summon:hive:1', 'orbit:1'] },
+    { hpAbove: 0, name: 'Overgrowth', over: { weapon: 'arc', burst: 2, cooldown: [2.3, 2.9] }, onEnter: ['summon:striker:1', 'collapse:on'] },
+  ] },
+};
+ARCHETYPES['boss-meridian'] = {
+  ...court, label: 'Meridian', model: 'crimson', disc: 'crimson', tint: 0xffc070, hp: 510, scale: 1.5, speed: 3.6, aimError: 0.04,
+  boss: { title: 'MERIDIAN', phases: [
+    { hpAbove: 0.76, name: 'First Hand', over: { weapon: 'lance', bankShot: 0, windup: 1.05 }, onEnter: [] },
+    { hpAbove: 0.52, name: 'Second Hand', over: { weapon: 'arc', burst: 2 }, onEnter: ['orbit:1'] },
+    { hpAbove: 0.26, name: 'Alarm', over: { weapon: 'mortar', burst: 2 }, onEnter: ['summon:striker:1', 'interfere'] },
+    { hpAbove: 0, name: 'Midnight', over: { burst: 3, homing: 0.7, cooldown: [2, 2.5] }, onEnter: ['shift', 'surge:on'] },
+  ] },
+};
+ARCHETYPES['boss-ringmaster'] = {
+  ...court, label: 'Ringmaster', model: 'crimson', disc: 'crimson', tint: 0xffc83c, hp: 590, scale: 1.55, speed: 4.4, special: 'command', aimError: 0.038,
+  boss: { title: 'RINGMASTER', phases: [
+    { hpAbove: 0.82, name: 'Overture', over: {}, onEnter: ['summon:striker:1'] },
+    { hpAbove: 0.62, name: 'The Knives', over: { fan: true, windup: 1 }, onEnter: ['orbit:1'] },
+    { hpAbove: 0.42, name: 'The Cannon', over: { weapon: 'mortar', burst: 2 }, onEnter: ['summon:flicker:1', 'shift'] },
+    { hpAbove: 0.2, name: 'The High Wire', over: { weapon: 'tether', throwSpeed: 15, burst: 2 }, onEnter: ['interfere', 'surge:on'] },
+    { hpAbove: 0, name: 'Grand Finale', over: { special: 'blink', fan: true, burst: 2, cooldown: [2.1, 2.6], windup: 0.95 }, onEnter: ['orbit:1', 'collapse:on', 'shift'] },
+  ] },
+};
 ARCHETYPES['boss-helion'] = {
   ...court, label: 'Helion', tint: 0xd9c4ff, hp: 560, scale: 1.55, speed: 4.4, aimError: 0.038,
   boss: { title: 'HELION', phases: [

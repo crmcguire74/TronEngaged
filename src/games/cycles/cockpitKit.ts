@@ -325,6 +325,37 @@ const KITS: Readonly<Record<string, Kit>> = {
     });
     for (let i = -4; i <= 4; i++) { const a = i * .2; b.rod(i % 2 ? 'accent' : 'light', [Math.sin(a) * .1, 1.047 - Math.abs(i) * .003, .62 + Math.cos(a) * .1], [Math.sin(a) * .24, 1.04 - Math.abs(i) * .008, .62 + Math.cos(a) * .24], .006, .004); }
   }, roof: (b) => { const arc = (r: number, w: number, m: Mat, z: number) => b.ring(m, [0, -.35, z], r, w, [-.18, 0, .32], .4, 60); arc(.98, .03, 'shell', .28); arc(.945, .006, 'light', .26); arc(1.02, .005, 'accent', .27); } },
+  // ⏱️ chronos: a watch with the back off. Brass plates, meshing wheels at each side and hour marks round the nose
+  chronos: { paint: 0x4a3217, accent: 0x59f0dc, metalness: .85, roughness: .28, dial: { sides: 48, r: .06, style: 'needle' }, wheel: 1, build: (b) => {
+    core(b, 'spine', { knees: 'metal' });
+    b.loft('shell', [.42, 0, .9, .28, .06], [.72, 0, .95, .24, .07], [1.05, 0, .9, .15, .06], [1.5, 0, .76, .06, .04]);
+    for (let i = -5; i <= 5; i++) { const a = i * .24, long = i % 5 === 0; b.rod(long ? 'accent' : 'light', [Math.sin(a) * .3, .985 - Math.abs(i) * .004, .62 + Math.cos(a) * .3], [Math.sin(a) * (long ? .375 : .35), .98 - Math.abs(i) * .005, .62 + Math.cos(a) * (long ? .375 : .35)], long ? .009 : .005, .004); }
+    const wheel = (s: 1 | -1, x: number, y: number, z: number, r: number, teeth: number, mat: Mat) => b.inside([s * x, y, z], [-1.25, s * -.3, 0], () => {
+      b.ring(mat, [0, 0, 0], r * .86, r * .1, [0, 0, 0], 1, 36); b.ring('light', [0, 0, -r * .11], r * .74, .003, [0, 0, 0], 1, 36, 5); b.ring('metal', [0, 0, 0], r * .2, r * .07, [0, 0, 0], 1, 20);
+      for (let i = 0; i < teeth; i++) { const a = i / teeth * Math.PI * 2; b.add(mat, new THREE.BoxGeometry(r * .12, r * .14, r * .17), [Math.cos(a) * r, Math.sin(a) * r, 0], [0, 0, a]); }
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; b.rod('metal', [Math.cos(a) * r * .2, Math.sin(a) * r * .2, 0], [Math.cos(a) * r * .8, Math.sin(a) * r * .8, 0], r * .08); }
+    });
+    b.both((s) => {
+      wheel(s, .5, .87, .62, .145, 20, 'metal'); wheel(s, .37, .9, .87, .085, 13, 'shell'); wheel(s, .56, .72, .3, .1, 15, 'shell');
+      b.loft('shell', [-.5, s * .46, .58, .06, .1], [.05, s * .58, .66, .05, .1], [.7, s * .6, .76, .045, .07], [1.4, s * .36, .72, .03, .05], [1.9, s * .16, .66, .01, .02]);
+      b.tube('light', [[s * .49, .69, -.5], [s * .615, .77, .05], [s * .635, .835, .7], [s * .385, .78, 1.4], [s * .17, .69, 1.9]], .006); b.tube('metal', [[s * .3, .86, .4], [s * .28, .86, .95], [s * .16, .8, 1.45]], .016, 8);
+    });
+  } },
+  // 🎠 carousel: painted scrollwork, a string of bulbs down each side and a striped awning overhead
+  carousel: { paint: 0x5a1238, accent: 0xffc83c, metalness: .45, roughness: .24, dial: { sides: 8, r: .058, style: 'arc' }, wheel: .9, build: (b) => {
+    core(b, 'keys');
+    b.loft('shell', [.42, 0, .91, .3, .07], [.7, 0, .965, .27, .075], [1.0, 0, .92, .18, .07], [1.3, 0, .82, .08, .05]);
+    const bulbs = (pts: readonly P3[], n: number, r: number) => new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))).getSpacedPoints(n).forEach((p, i) => b.add(i % 2 ? 'accent' : 'light', new THREE.IcosahedronGeometry(r, 1), [p.x, p.y, p.z]));
+    b.both((s) => {
+      const rail: P3[] = [[s * .46, .72, -.4], [s * .6, .86, .1], [s * .58, .97, .65], [s * .4, .96, 1.15], [s * .3, .8, 1.6], [s * .38, .66, 1.95]];
+      b.tube('shell', rail, .032, 10); bulbs(rail.map(([x, y, z]) => [x, y + .036, z] as P3), 22, .0095);
+      b.ring('accent', [s * .47, .87, .9], .085, .008, [-1.2, s * -.35, 0], .8, 36); b.ring('light', [s * .47, .872, .9], .05, .005, [-1.2, s * -.35, 1], .8, 30);
+      b.tube('accent', [[s * .24, 1.0, .5], [s * .22, 1.02, .75], [s * .13, .97, 1.05], [s * .05, .86, 1.3]], .006);
+    });
+  }, roof: (b) => {
+    const n = 14; for (let i = 0; i <= n; i++) { const a = -.95 + (i / n) * 1.9; b.rod(i % 2 ? 'accent' : 'shell', [Math.sin(a) * .3, Math.cos(a) * .22 + .02, -.5], [Math.sin(a) * .95, Math.cos(a) * .62 - .36, .3], i % 2 ? .01 : .035, .008); }
+    for (let i = 0; i < n; i++) { const a = -.95 + ((i + .5) / n) * 1.9; b.add('accent', new THREE.IcosahedronGeometry(.013, 1), [Math.sin(a) * .97, Math.cos(a) * .63 - .385, .31]); }
+  } },
 };
 
 export const hasKit = (model: string) => model in KITS;

@@ -63,11 +63,19 @@ export function breachPylon(hx:number,hz:number) {
 
 /** A bank of suspended lights follows the racing line. No supports enter
  * the roadway, even on the inside of a switchback or above a jump. */
-export function lightGallery(t:Track) {
+export type GalleryStyle = 'canopy'|'halo'|'fins'|'strings';
+/** Overhead light on the road, a different fitting for each kind of place. */
+export const GALLERY:Partial<Record<string,GalleryStyle>>={
+  foundry:'fins',glacier:'halo',abyss:'strings',helios:'halo',dominion:'fins',horizon:'halo',orbit:'halo',rift:'fins',sundown:'strings',
+  aurora:'halo',umbra:'fins',canopy:'strings',chrono:'canopy',carnival:'strings',
+};
+
+export function lightGallery(t:Track, style:GalleryStyle='canopy', tint=0xace7ff) {
   const group=new THREE.Group();
   const steel=new THREE.MeshStandardMaterial({color:0x19293c,metalness:.64,roughness:.25});
-  const trim=new THREE.MeshBasicMaterial({color:0xace7ff});
-  const lamp=new THREE.MeshBasicMaterial({color:new THREE.Color(.8,1.04,1.24)});
+  const white=new THREE.Color(1,1,1), ink=new THREE.Color(tint);
+  const trim=new THREE.MeshBasicMaterial({color:ink.clone().lerp(white,.3)});
+  const lamp=new THREE.MeshBasicMaterial({color:ink.clone().lerp(white,.55).multiplyScalar(1.2)});
   const step=Math.max(1,Math.round(17/t.step));
   for(let i=step;i<t.n;i+=step) {
     if(t.features.some(f=>i>=f.i0-step && i<=f.i1+step)) continue;
@@ -78,6 +86,25 @@ export function lightGallery(t:Track) {
     span.rotation.y=Math.atan2(t.tx[i],t.tz[i]);
     group.add(span);
     const hw=t.width/2;
+    if(style==='halo') {
+      // a slim lit hoop over every lane block, no roof
+      const hoop=new THREE.Mesh(new THREE.TorusGeometry(hw*1.18,.2,6,48,2.2),steel); hoop.rotation.z=.47; hoop.position.y=-hw*.72;
+      const glow=new THREE.Mesh(new THREE.TorusGeometry(hw*1.15,.055,5,48,2.2),k%2 ? trim:lamp); glow.rotation.z=.47; glow.position.y=-hw*.72;
+      span.add(hoop,glow); continue;
+    }
+    if(style==='fins') {
+      // raked blades on alternate sides, each with one hard edge of light
+      const side=k%2 ? 1:-1, blade=new THREE.Mesh(new THREE.BoxGeometry(hw*1.35,.5,2.2),steel), edge=new THREE.Mesh(new THREE.BoxGeometry(hw*1.3,.07,.1),lamp);
+      for(const [m,y] of [[blade,0],[edge,-.3]] as const) { m.position.set(side*hw*.72,y+1.1,0); m.rotation.set(0,side*.34,side*.3,'YXZ'); span.add(m); }
+      continue;
+    }
+    if(style==='strings') {
+      // bulbs strung from side to side, sagging in the middle
+      for(let j=-6;j<=6;j++) { const x=j/6*hw*1.15, y=1.7*(j*j/36)-.9; const bulb=new THREE.Mesh(new THREE.OctahedronGeometry(.2),j%2 ? trim:lamp); bulb.position.set(x,y,0); span.add(bulb);
+        if(j<6) { const x2=(j+1)/6*hw*1.15, y2=1.7*((j+1)**2/36)-.9, wire=new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(x2-x,y2-y),.035,.035),steel); wire.position.set((x+x2)/2,(y+y2)/2+.16,0); wire.rotation.z=Math.atan2(y2-y,x2-x); span.add(wire); } }
+      for(const e of [-1,1]) { const post=new THREE.Mesh(new THREE.CylinderGeometry(.11,.17,13,7),steel); post.position.set(e*(hw*1.15+.3),-5.6,0); span.add(post); }
+      continue;
+    }
     for(const side of [-1,1]){
       const arm = new THREE.Group();
       arm.position.x=side*(hw+.6);

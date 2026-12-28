@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { coachwork } from './finish';
 import type { Assets } from './assets';
 
 let beamTex: THREE.Texture | null = null, poolTex: THREE.Texture | null = null;
@@ -23,7 +24,7 @@ export class Patrol {
     beamTex ??= grad(false); poolTex ??= grad(true);
     const geo = new THREE.CylinderGeometry(0.04, 1, 1, 24, 1, true); geo.translate(0, -0.5, 0);
     for (let i = 0; i < o.count; i++) {
-      const root = assets.instance('craft', { cloneMaterials: true }).root, nav: Craft['nav'] = [];
+      const root = assets.instance('craft', { cloneMaterials: true }).root, nav: Craft['nav'] = []; coachwork(root, new THREE.Color(o.color), 1, 1.4, i * .37);
       root.traverse((m: any) => {
         if (!m.isMesh) return; m.castShadow = false; const n = m.material?.name;
         if (n === 'Trim') m.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(o.color).multiplyScalar(1.3) });

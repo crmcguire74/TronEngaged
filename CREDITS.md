@@ -50,6 +50,8 @@ Per-file provenance (source file, hashes, modifications) is in `assets/audio/voi
   Nano Banana 2, converted to JPEG.
 - Outer region skies (`public/game-assets/panoramas/city/{foundry,glacier,abyss,helios,dominion,horizon}.webp`):
   AI-generated for this game with Google's Nano Banana, through the owner's ElevenLabs account. The scenes are original.
+- Far region skies (`public/game-assets/panoramas/city/{monsoon,canopy,chrono,carnival}.webp`): original scenes, modelled and
+  rendered in Blender by `scripts/blender/build_far_skies.py`.
 - Street furniture, reactor, tram, cargo pod, weapon pod and the rest of `public/game-assets/environments/props/`, the
   staff, lance, cleaver, launcher and trident in `weapons/`, and the gunship `vehicles/air/gunship.glb`: original designs, modelled
   in Blender by `scripts/blender/build_props.py`.
@@ -58,7 +60,7 @@ Per-file provenance (source file, hashes, modifications) is in `assets/audio/voi
 - Takes of player grunts and hurts, light-wall crashes, match starts, staff, street quake, train, tower and lightning
   sounds, and the added announcer lines (`.mp3` files in `assets/audio/`): generated for this game with ElevenLabs,
   through the owner's account. The newest announcer lines use the library voice "Xavier".
-- Machines `cycle-halberd.glb` and `cycle-solstice.glb`: original designs, modelled in code by
+- Machines `cycle-halberd.glb`, `cycle-solstice.glb`, `cycle-chronos.glb` and `cycle-carousel.glb`: original designs, modelled in code by
   `scripts/build-machines.mjs`.
 - Effects and music loops (`audio/sfx_*.mp3`, `audio/mus_*.m4a`): generated for the author's earlier project and reused
   here. Everything else is synthesised at runtime, and the synthesiser is the fallback if a clip fails to load.

@@ -9,7 +9,7 @@ and in VR (WebXR):
 - **Light Cycles — Racing** — fluid steering, drifting, boost and checkpoints over hills, through bores, across
   suspension spans and down tower canyons; seven race formats and an air interceptor.
 
-**240 campaign tiers** across Disc Arena (120) and Light Cycles (60 combat arenas and 60 races). Combat and Racing share their tier records with the alternating Cycle Campaign. Endless still opens after the original 42 Disc tiers or the original 21 events in each cycle discipline. Existing saves keep their progress.
+**288 campaign tiers** across Disc Arena (144) and Light Cycles (72 combat arenas and 72 races). Combat and Racing share their tier records with the alternating Cycle Campaign. Endless still opens after the original 42 Disc tiers or the original 21 events in each cycle discipline. Existing saves keep their progress.
 
 ### The outer regions (tiers 85-120)
 
@@ -35,6 +35,19 @@ Horizon. Each has its own sky, skyline and palette, and each Disc region ends in
   circuits with a live countdown. **Leap** is a power that jumps a light wall.
 - **Disc alarm** on cycles: rivals call a throw 0.85 s early, with a directional sound, haptics and a red overhead map.
 - **Machines**: Halberd and Solstice, built by `node scripts/build-machines.mjs`.
+
+### The far regions (tiers 121-144)
+
+Four more regions close both ladders: Monsoon Grid, Data Canopy, the Chronoworks and the Midnight Carnival. Their Disc
+bosses are Undertide, Verdance, Meridian and the Ringmaster. The Chronos and Carousel cycles join the grid here.
+
+- **Every venue is alive** (`src/engine/wonders.ts`): each of the eighteen has its own large moving scenery and weather,
+  from freight serpents and molten falls to fireworks and a black hole. Stands, boundary walls, road galleries and bridge
+  spans change style with the venue too (`grandstand.ts`, `architecture.ts`, `cycles/structures.ts`).
+- **Rivals act** (`src/engine/acting.ts`): riders and disc fighters glance at you, look back when they lead, and taunt with
+  eight gestures. The poses are laid over whatever the body is doing, so they need no animation files.
+- **Coachwork** (`src/engine/finish.ts`): shut lines, satin panels and a travelling light on every machine, drawn in the
+  machine's own shader at no extra draw call.
 
 The simulation for all of this lives in `src/games/discs/ordnance.ts`, `src/games/discs/monoliths.ts`, `src/games/discs/melee.ts`,
 `src/games/cycles/gridHazards.ts`, `src/games/cycles/freight.ts` and `src/games/cycles/obstacles.ts`. The desktop image has a final colour grade (`src/engine/engine.ts`). That pass must

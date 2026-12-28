@@ -2,6 +2,7 @@ import { angularOverlay } from './stereo';
 import { TextureUploads } from './uploads';
 import { installNeonTone, toneFor } from './neonTone';
 import * as THREE from 'three';
+import { finishClock } from './finish';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -163,7 +164,7 @@ export class Engine {
   reducedFlashes = false;
 
   render(dt: number) {
-    this.elapsed += dt; this.stats.calls = this.renderer.info.render.calls; this.stats.triangles = this.renderer.info.render.triangles; this.renderer.info.reset();
+    this.elapsed += dt; if (!this.reducedMotion) finishClock.value = this.elapsed; this.stats.calls = this.renderer.info.render.calls; this.stats.triangles = this.renderer.info.render.triangles; this.renderer.info.reset();
     this.fade += Math.sign(this.fadeTarget - this.fade) * Math.min(Math.abs(this.fadeTarget - this.fade), dt * this.fadeSpeed);
     (this.fadeMesh.material as THREE.MeshBasicMaterial).opacity = this.fade; this.fadeMesh.visible = this.fade > 0.003;
     this.derez += Math.sign(this.derezTarget - this.derez) * Math.min(Math.abs(this.derezTarget - this.derez), dt * this.derezSpeed);

@@ -32,6 +32,8 @@ export const VEHICLES: Record<string, VehicleStats & { label: string; blurb: str
   flynn: { label: "Flynn's", blurb: 'Big top end, heavy steering and a slow build', top: 64.5, accel: 23.5, handling: 0.88 },
   halberd: { label: 'Halberd', blurb: 'Strong launch and a high top end, wide in tight bends', top: 65, accel: 27, handling: 0.89 },
   solstice: { label: 'Solstice', blurb: 'Settled at speed, sharp to turn, gentle off the line', top: 62.5, accel: 23, handling: 1.13 },
+  chronos: { label: 'Chronos', blurb: 'Even in every way: exact steering, an honest top end, no surprises', top: 62, accel: 26, handling: 1.05 },
+  carousel: { label: 'Carousel', blurb: 'Leaps off the line and swings through bends, short of breath on a long straight', top: 58.5, accel: 28.5, handling: 1.12 },
 };
 export interface RaceIntent extends FootInput { steer: number; accel: number; brake: number; boost: boolean; ability: boolean; /** rivals only: fire a stun pulse */ pulse?: boolean; /** disc tiers: hurl a disc at the rider ahead */ disc?: boolean }
 /**

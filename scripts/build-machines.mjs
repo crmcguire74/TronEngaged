@@ -1,6 +1,8 @@
-// Builds the two machines of the outer regions straight to runtime GLB, no Blender needed:
+// Builds the machines of the outer and far regions straight to runtime GLB, no Blender needed:
 //   Halberd   an axe-nosed two-wheeler, open spine, twin splitter blades ahead of an enclosed front wheel
 //   Solstice  a low body slung through one oversized hubless ring at the back, small ring in front
+//   Chronos   exposed clockwork: a toothed escape wheel turned round each tyre, a glazed spine and a mainspring at the flank
+//   Carousel  a fairground racer: crested tail, big-wheel spokes, sweeping scroll fenders and bulbs along every edge
 // Original designs. Nose is +Z, metres, tyres on y = 0. Material and node names (Trim, WheelF, WheelR) are the ones the game looks up.
 //   node scripts/build-machines.mjs
 import path from 'node:path';
@@ -9,7 +11,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import { Document, NodeIO } from '@gltf-transform/core';
 import { weld } from '@gltf-transform/functions';
 
-const OUT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'public/game-assets/vehicles/enemies');
+const OUT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/%20/g, ' ')), '..', 'public/game-assets/vehicles/enemies');
 const SEG = 20;
 /** Smooth loft: sections are [z, x, y, halfWidth, halfHeight, squareness 0..1], tail to nose, interpolated with a spline. */
 function hull(sections, steps = 44) {
@@ -71,6 +73,72 @@ function solstice() {
   ];
   return { parts: { Body, Satin, Trim }, wheels: [wheel('WheelF', RF, 0.15, ZF), wheel('WheelR', RR, 0.2, ZR)] };
 }
+/** Flat toothed annulus standing in the wheel's plane, axis along x. */
+const cog = (r, inner, teeth, t) => {
+  const p = []; for (let i = 0; i < teeth; i++) for (const [f, k] of [[0.05, 0], [0.2, 1], [0.45, 1], [0.6, 0]]) { const a = ((i + f) / teeth) * Math.PI * 2, q = r * (k ? 1 : 0.9); p.push(new THREE.Vector2(Math.cos(a) * q, Math.sin(a) * q)); }
+  const s = new THREE.Shape(p); s.holes.push(new THREE.Path(new THREE.EllipseCurve(0, 0, inner, inner, 0, Math.PI * 2, true).getPoints(48)));
+  const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 1, curveSegments: 1 }); g.translate(0, 0, -t / 2); g.rotateY(Math.PI / 2); return toCreasedNormals(g, 0.5);
+};
+const ball = (r, x, y, z) => move(new THREE.IcosahedronGeometry(r, 1), x, y, z);
+const along = (pts, n) => new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))).getSpacedPoints(n);
+
+function chronos() {
+  const RF = 0.55, RR = 0.62, ZF = 1.42, ZR = -1.2;
+  const coil = (s) => Array.from({ length: 60 }, (_, i) => { const a = i * 0.36, r = 0.05 + i * 0.0029; return [s * 0.4, 0.5 + Math.sin(a) * r, 0.02 + Math.cos(a) * r]; });
+  const spokes = (x, r0, r1, n, y, z) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return tube([[x, y + Math.sin(a) * r0, z + Math.cos(a) * r0], [x, y + Math.sin(a) * r1, z + Math.cos(a) * r1]], 0.016, 2); });
+  const Body = [
+    hull([[-1.95, 0, 1.02, 0.02, 0.02, 0.2], [-1.6, 0, 0.99, 0.13, 0.08, 0.5], [-1.0, 0, 0.86, 0.21, 0.14, 0.6], [-0.4, 0, 0.64, 0.27, 0.2, 0.6], [0.25, 0, 0.66, 0.3, 0.23, 0.5], [0.85, 0, 0.86, 0.24, 0.2, 0.4], [1.4, 0, 1.0, 0.15, 0.11, 0.3], [1.95, 0, 0.9, 0.05, 0.05, 0.2]]),
+    ...both((s) => [hull([[-1.75, s * 0.24, 0.78, 0.01, 0.02, 0.3], [-1.2, s * 0.32, 0.86, 0.035, 0.07, 0.4], [-0.5, s * 0.36, 0.74, 0.045, 0.06, 0.4], [0.3, s * 0.36, 0.78, 0.045, 0.06, 0.4], [1.0, s * 0.29, 0.9, 0.035, 0.06, 0.4], [1.6, s * 0.21, 0.86, 0.01, 0.02, 0.3]], 30)]),
+    // twin clock-hand blades ahead of the front wheel
+    ...both((s) => [move(plate([[1.55, 0.98], [2.0, 0.93], [2.42, 0.6], [2.5, 0.46], [2.3, 0.56], [1.95, 0.78], [1.55, 0.86]], 0.03), s * 0.17, 0, 0)]),
+  ];
+  const Satin = [
+    hull([[-0.75, 0, 0.32, 0.1, 0.04, 0.5], [-0.35, 0, 0.33, 0.24, 0.12, 0.6], [0.4, 0, 0.33, 0.24, 0.12, 0.6], [0.8, 0, 0.38, 0.1, 0.05, 0.5]], 24),
+    // the works, turned out where you can see them
+    ...both((s) => [move(cog(0.3, 0.245, 24, 0.035), s * 0.375, 0.5, 0.02), ...spokes(s * 0.375, 0.05, 0.25, 5, 0.5, 0.02), move(cog(0.17, 0.12, 14, 0.03), s * 0.36, 0.62, -0.42), ...spokes(s * 0.36, 0.02, 0.13, 4, 0.62, -0.42), move(cog(0.13, 0.085, 11, 0.03), s * 0.35, 0.6, 0.42),
+      tube([[s * 0.21, RR, ZR], [s * 0.3, 0.66, -0.85], [s * 0.28, 0.6, -0.5]], 0.045), tube([[s * 0.2, RF, ZF], [s * 0.25, 0.76, 1.22], [s * 0.21, 0.92, 0.95]], 0.042)]),
+    tube([[-0.35, 1.0, 0.64], [-0.19, 1.02, 0.78], [0, 1.01, 0.82], [0.19, 1.02, 0.78], [0.35, 1.0, 0.64]], 0.026),
+    hull([[-1.05, 0, 1.01, 0.05, 0.02, 0.3], [-0.75, 0, 0.94, 0.17, 0.05, 0.4], [-0.3, 0, 0.85, 0.18, 0.05, 0.4], [0.05, 0, 0.88, 0.08, 0.03, 0.3]], 20),
+  ];
+  const Trim = [
+    ...both((s) => [tube(coil(s), 0.007, 150), move(ring(0.318, 0.007), s * 0.4, 0.5, 0.02), ball(0.035, s * 0.4, 0.5, 0.02),
+      tube([[s * 0.255, 0.8, -1.7], [s * 0.365, 0.87, -1.2], [s * 0.415, 0.76, -0.5], [s * 0.415, 0.8, 0.3], [s * 0.335, 0.92, 1.0], [s * 0.225, 0.88, 1.58]], 0.011),
+      tube([[s * 0.2, 0.99, 1.56], [s * 0.2, 0.94, 2.0], [s * 0.2, 0.61, 2.42]], 0.011)]),
+    tube([[-0.1, 1.02, -1.86], [0, 1.03, -1.92], [0.1, 1.02, -1.86]], 0.02),
+  ];
+  // the escape wheels ride on the rims, so they turn with the tyres
+  const wf = wheel('WheelF', RF, 0.16, ZF), wr = wheel('WheelR', RR, 0.21, ZR);
+  for (const [w, r, x] of [[wf, RF, 0.08], [wr, RR, 0.105]]) w.parts.Satin.push(...both((s) => [move(cog(r - 0.13, r - 0.22, 30, 0.02), s * x, 0, 0)]), ...spokes(0, 0.09, r - 0.2, 6, 0, 0), ring(0.09, 0.022, 1.6));
+  return { parts: { Body, Satin, Trim }, wheels: [wf, wr] };
+}
+function carousel() {
+  const RF = 0.5, RR = 0.66, ZF = 1.44, ZR = -1.14;
+  const crest = (s) => [[s * 0.27, 0.5, 2.0], [s * 0.31, 0.96, 1.86], [s * 0.31, 1.14, 1.42], [s * 0.32, 0.98, 0.9], [s * 0.4, 0.62, 0.45], [s * 0.45, 0.42, -0.05], [s * 0.42, 0.52, -0.5], [s * 0.36, 0.98, -0.72], [s * 0.34, 1.36, -1.1], [s * 0.32, 1.36, -1.6], [s * 0.3, 1.08, -1.95]];
+  const Body = [
+    hull([[-1.7, 0, 1.12, 0.05, 0.04, 0.3], [-1.2, 0, 1.0, 0.16, 0.1, 0.4], [-0.7, 0, 0.78, 0.25, 0.18, 0.5], [-0.1, 0, 0.6, 0.3, 0.22, 0.5], [0.45, 0, 0.68, 0.3, 0.23, 0.4], [0.95, 0, 0.88, 0.24, 0.19, 0.3], [1.45, 0, 0.98, 0.17, 0.13, 0.2], [1.95, 0, 0.84, 0.09, 0.1, 0.2], [2.2, 0, 0.7, 0.03, 0.04, 0.2]]),
+    // the tail: a broad shell over the rear wheel, drawn up into a ringmaster's crest
+    hull([[-2.12, 0, 1.16, 0.03, 0.02, 0.3], [-1.9, 0, 1.36, 0.13, 0.05, 0.6], [-1.5, 0, 1.52, 0.19, 0.06, 0.7], [-1.1, 0, 1.5, 0.2, 0.07, 0.7], [-0.75, 0, 1.3, 0.17, 0.09, 0.6], [-0.5, 0, 1.02, 0.12, 0.09, 0.5], [-0.35, 0, 0.84, 0.06, 0.05, 0.4]], 40),
+    // scroll fenders: one long S from the nose, down past the knee and up into the tail
+    ...both((s) => [tube(crest(s), 0.05, 90)]),
+  ];
+  const Satin = [
+    hull([[-0.65, 0, 0.32, 0.1, 0.04, 0.5], [-0.25, 0, 0.32, 0.25, 0.12, 0.6], [0.45, 0, 0.32, 0.25, 0.12, 0.6], [0.85, 0, 0.38, 0.1, 0.05, 0.5]], 24),
+    ...both((s) => [tube([[s * 0.21, RR, ZR], [s * 0.3, 0.62, -0.75], [s * 0.28, 0.52, -0.4]], 0.045), tube([[s * 0.19, RF, ZF], [s * 0.24, 0.72, 1.22], [s * 0.2, 0.86, 0.95]], 0.042)]),
+    tube([[-0.36, 1.0, 0.64], [-0.19, 1.01, 0.78], [0, 0.99, 0.82], [0.19, 1.01, 0.78], [0.36, 1.0, 0.64]], 0.026),
+    hull([[-0.95, 0, 1.08, 0.06, 0.03, 0.3], [-0.65, 0, 0.98, 0.18, 0.05, 0.4], [-0.25, 0, 0.87, 0.19, 0.05, 0.4], [0.1, 0, 0.87, 0.08, 0.03, 0.3]], 20),
+  ];
+  const Trim = [
+    // a bulb every hand's breadth along the scrolls, and a crown of them over the tail
+    ...both((s) => along(crest(s), 34).map((p) => ball(0.02, p.x + s * 0.05, p.y, p.z))),
+    ...along([[0, 1.2, -2.12], [0, 1.43, -1.9], [0, 1.6, -1.5], [0, 1.59, -1.1], [0, 1.41, -0.75]], 11).map((p) => ball(0.024, p.x, p.y, p.z)),
+    ...both((s) => [tube([[s * 0.12, 0.96, 1.95], [s * 0.2, 1.06, 1.45], [s * 0.27, 0.98, 0.95], [s * 0.33, 0.76, 0.45]], 0.011), move(ring(0.13, 0.01), s * 0.33, 0.6, 0.05), move(ring(0.075, 0.008), s * 0.335, 0.6, 0.05)]),
+  ];
+  // big-wheel spokes, each with a lit bar, on a hub the forks can hold
+  const wf = wheel('WheelF', RF, 0.16, ZF), wr = wheel('WheelR', RR, 0.22, ZR);
+  for (const [w, r] of [[wf, RF], [wr, RR]]) { const arm = (x, r0, r1, t) => Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return tube([[x, Math.sin(a) * r0, Math.cos(a) * r0], [x, Math.sin(a) * r1, Math.cos(a) * r1]], t, 2); });
+    w.parts.Satin.push(...both((s) => arm(s * 0.06, 0.07, r - 0.16, 0.012)), ring(0.075, 0.03, 2.6)); w.parts.Trim.push(...both((s) => arm(s * 0.075, r * 0.42, r * 0.62, 0.007)), ...both((s) => [move(ring(0.06, 0.008), s * 0.1, 0, 0)])); }
+  return { parts: { Body, Satin, Trim }, wheels: [wf, wr] };
+}
 /** Hubless: a broad tyre, a machined inner rim and a light band down each shoulder. */
 const wheel = (name, r, w, z) => ({ name, r, z, parts: {
   Tyre: [ring(r - 0.075, 0.075, w / 0.15), ...Array.from({ length: 24 }, (_, i) => { const b = new THREE.BoxGeometry(w * 1.02, 0.02, 0.035); b.translate(0, r - 0.007, 0); b.rotateX((i / 24) * Math.PI * 2); return b.toNonIndexed(); })],
@@ -89,3 +157,5 @@ async function save(file, m, glow) {
 }
 await save('cycle-halberd.glb', halberd(), [1, 0.45, 0.12]);
 await save('cycle-solstice.glb', solstice(), [1, 0.86, 0.45]);
+await save('cycle-chronos.glb', chronos(), [1, 0.69, 0.29]);
+await save('cycle-carousel.glb', carousel(), [1, 0.78, 0.24]);

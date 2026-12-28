@@ -448,6 +448,8 @@ button.chip { color: var(--text); transition: border-color 0.15s, color 0.15s, b
   border-block:1px solid #57dfff70;
   box-shadow:0 8px 24px #01051155;
 }
+/* the start call has the middle of the screen to itself: the title and the first prompt wait for it to clear */
+.hud:has(.hud-count.go.pop) :is(.hud-banner, .hud-coach) { opacity:0; transition-duration:.12s; animation:none; }
 .hud-banner.on ~ .hud-sub, .hud-count.pop ~ .hud-sub { top:60%; transition-delay:0s; }
 .hud-sub { transition:opacity .25s, top 0s .4s; max-width:92vw; white-space:normal; text-align:center; }
 @media (max-height:520px) {

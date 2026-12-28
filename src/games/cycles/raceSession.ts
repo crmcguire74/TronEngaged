@@ -1,13 +1,14 @@
+import { tauntLine } from '../../engine/acting';
 import { FootView, footEvent } from './footView';
 import { GunshipView, strafeEvent } from './gunshipView';
 import { recoveryHint } from './view';
-import { district, raceSpans } from '../../engine/architecture';
+import { district, raceSpans, SPANS } from '../../engine/architecture';
 import { fitInterceptor, InterceptorFlight } from './interceptorView';
 import { JET_WALL, raceWallColor, raceWallMarkers } from './raceWalls';
 import { hazardView } from './hazardView';
 import { haulerView, jumpView, panelView } from './jumpView';
 import { grandstand } from '../../engine/grandstand';
-import { lightGallery, slalomView } from './structures';
+import { lightGallery, GALLERY, slalomView } from './structures';
 import { HandDisc, flightDiscs } from './handDisc';
 import { shutterView } from './shutterView';
 import { freightView } from './freightView';
@@ -16,6 +17,7 @@ import { skyline } from '../../engine/skyline';
 import { fluxView } from './fluxView';
 import { eventLabel } from '../../progression/types';
 import * as THREE from 'three';
+import { coachwork } from '../../engine/finish';
 import { stepSeat, type SeatState } from '../../engine/seat';
 import { BaseSession, ctl, fmtTime, type Ctx, type SessionResult } from '../../app/context';
 import type { Actions } from '../../input/input';
@@ -23,6 +25,7 @@ import type { SimEvent } from '../../engine/events';
 import { CITY_PANO, tuneEmissive } from '../../engine/assets';
 import { CITY_REFLECTION, TONE, edgeBlock, gridFloor, hardlight, lights, venueFor, arenaSky, theme, type Theme } from '../../engine/env';
 import { Ribbon } from '../../engine/vfx';
+import { Wonder, roadSpots } from '../../engine/wonders';
 import { Ambient } from '../../engine/ambient';
 import { Carrier, Drones, Patrol } from '../../engine/patrol';
 import { angleLerp, clamp, damp, lerp, smooth, wrapAngle } from '../../engine/math';
@@ -69,7 +72,13 @@ function accentTintJet(root: THREE.Object3D, color: number) {
 export class RaceSession extends BaseSession {
   private breakRoad?: BreakRoad; private roadNow = { value: 0 }; private eaten: THREE.BufferGeometry[] = []; private rumbleAt = 0;
   private onFootDeath=false; private foot!: FootView; private guns?: GunshipView;
-  private nextTaunt=3;
+  private nextTaunt=3; private wasPlace = 0; private passAt = -9;
+  /** A rider who goes past waves; one who has just been passed shakes a fist. */
+  private passing(place: number) {
+    const was = this.wasPlace, sim = this.sim, P = sim.player; this.wasPlace = place; if (!was || place === was || this.phase !== 'play' || P.downT > 0 || sim.time < 4 || sim.time - this.passAt < 5) return;
+    let best = -1, near = 14; sim.racers.forEach((r, i) => { if (r.isPlayer || r.out || r.downT > 0) return; const d = (r.progress - P.progress) * sim.track.step * (place > was ? 1 : -1); if (d > 0 && d < near) { near = d; best = i; } });
+    if (best >= 0) { this.passAt = sim.time; this.cv[best].gesture(place > was ? 'wave' : 'fist', sim.time); }
+  }
   private tauntIndex=0;
   readonly mode = 'cycle-race' as const; sim: RaceSim; private th: Theme; private intent: RaceIntent = { steer: 0, accel: 0, brake: 0, boost: false, ability: false };
   private cv: CycleView[] = []; private tails: Ribbon[] = []; private colors: number[] = []; private drawHazards: () => void; private drawPanels: (time: number) => void; private drawHaulers: (time: number) => void; private cameraSpeed = 0; private eyeFloor?: number; private timed: THREE.ShaderMaterial[] = []; private lines: SpeedLines; private fog: THREE.FogExp2;
@@ -92,14 +101,14 @@ export class RaceSession extends BaseSession {
     if (t.closed && (tier.environment==='neon-circuit' || tier.environment==='championship')) {
       let outer=0;
       for(let i=0;i<t.n;i++) outer=Math.max(outer,Math.hypot(t.x[i]-cx,t.z[i]-cz));
-      const {bowl,audience}=grandstand((outer+t.width+18)/.94,3);
+      const {bowl,audience}=grandstand((outer+t.width+18)/.94,3,tier.id%8<4 ? undefined : th.accent);
       bowl.position.set(cx,minY,cz);
       W.add(bowl); this.timed.push(audience);
     }
-    if (!t.spec.town) W.add(lightGallery(t));
+    if (!t.spec.town) W.add(lightGallery(t,GALLERY[venueFor(tier)],tier.id < 5 ? undefined : th.accent));
     const city = district(R*1.65+t.width,th,tier.id,ctx.xr.presenting || ctx.settings.quality==='low');
     city.position.set(cx,minY,cz);
-    W.add(city,raceSpans(t,th.accent));
+    W.add(city,raceSpans(t,th.accent,tier.id < 5 ? 'cantilever' : SPANS[venueFor(tier)]));
     this.timed.push(city.material);
     const towers=skyline(venueFor(tier),R*1.65);
     towers.position.set(cx,minY,cz); W.add(towers);
@@ -167,7 +176,7 @@ export class RaceSession extends BaseSession {
     // checkpoint gates and the start gantry
     const gates = new THREE.Group();
     // start and finish: the Blender gantry (scripts/blender/build_start_gantry.py), scaled to the road; its lamps run the countdown
-    const gantry = (i: number) => { const inst = ctx.assets.instance('gantry'); const lamp = (this.lamps ??= new THREE.MeshBasicMaterial({ color: 0x220806 })), trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.5) });
+    const gantry = (i: number) => { const inst = ctx.assets.instance('gantry'); coachwork(inst.root, new THREE.Color(th.accent2), 1, 1.8); const lamp = (this.lamps ??= new THREE.MeshBasicMaterial({ color: 0x220806 })), trim = new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.5) });
       inst.root.traverse((o: any) => { if (!o.isMesh) return; const n = o.material?.name; if (n === 'Lamps') o.material = lamp; else if (n === 'Trim') o.material = trim; });
       inst.root.scale.setScalar((t.width + 2) / 18); inst.root.position.set(t.x[i], t.y[i], t.z[i]); inst.root.rotation.y = Math.atan2(t.tx[i], t.tz[i]); W.add(inst.root); };
     const gate = (i: number, col: number, big: boolean) => { if (big && ctx.assets.has('gantry')) return gantry(i); const g = new THREE.Group(), hgt = big ? 8 : 6; for (const s of [-1, 1]) { const p = edgeBlock(0.7, hgt, 0.7, col); p.position.set(s * (hw + 1), hgt / 2, 0); g.add(p); } const top = edgeBlock(t.width + 2.7, big ? 1.6 : 0.6, 0.7, col); top.position.y = hgt; g.add(top); g.position.set(t.x[i], t.y[i], t.z[i]); g.rotation.y = Math.atan2(t.tx[i], t.tz[i]); gates.add(g); };
@@ -209,6 +218,8 @@ export class RaceSession extends BaseSession {
     const jumps = jumpView(t, th.accent, GATE); W.add(jumps.group); this.timed.push(...jumps.timed);
     for (const s of sim.slows) { const mid = wrapIdx(t, Math.round((s.i0 + s.i1) / 2)), len = (s.i1 - s.i0) * t.step; const box = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshBasicMaterial({ color: 0x8a5cff, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); box.scale.set(len * 0.55, 12, len * 0.55); box.position.set(t.x[mid], t.y[mid] + 3, t.z[mid]); W.add(box); }
     if (ctx.assets.has('city') && ['metropolis', 'neon-circuit'].includes(tier.environment) && t.closed) { const c = ctx.assets.instance('city').root; let rmin = 1e9; for (let i = 0; i < t.n; i++) rmin = Math.min(rmin, Math.hypot(t.x[i] - cx, t.z[i] - cz)); const box = new THREE.Box3().setFromObject(c), half = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 || 50, k = Math.max(0, rmin - hw - 16) / half; c.visible = k * half > 40; c.scale.setScalar(k); c.position.set(cx - ((box.min.x + box.max.x) / 2) * k, groundY + 8.4 * k, cz - ((box.min.z + box.max.z) / 2) * k); c.traverse((o: any) => { if (o.isMesh) o.castShadow = false; }); W.add(c); }
+    // the set piece stands on the best free ground round the road, often inside a bend, where riders look anyway
+    this.wonder = new Wonder(venueFor(tier), th, { cx, cz, ground: minY - 3, radius: R, spots: roadSpots(t, cx, cz, R, 26, 74, 7), seed: tier.id + stage, lite: ctx.xr.presenting || ctx.settings.quality === 'low', calm: eng.reducedMotion }); W.add(this.wonder.group);
     this.ambient = new Ambient(th, { cx, cz, groundY, rMin: R + 40, rMax: R + 240, hMin: 40, hMax: 150, seed: tier.id * 31 + stage, xr: ctx.xr.presenting, quality: ctx.settings.quality }); W.add(this.ambient.group);
     sim.racers.forEach((r) => { const col = r.isPlayer ? playerTrail(ctx) : r.id === 1 ? 0xff1ab9 : CYCLE_COLORS[r.model] ?? 0xff5a36; this.colors.push(col); const v = new CycleView(ctx, r.model, col, r.isPlayer ? 'char:' + ctx.settings.skin : undefined); v.reveal.value = r.y - 1; v.parked = true; W.add(v.root); this.cv.push(v); const tail = new Ribbon(col, 16, 0.22); (tail.mesh.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.45; tail.reset(r.x, r.y + 0.5, r.z); W.add(tail.mesh); this.tails.push(tail); });
     if (sim.jet && ctx.assets.has('jet')) {
@@ -469,7 +480,7 @@ export class RaceSession extends BaseSession {
       const head = c.head(sim.time), eta = c.eta(sim.time), warn = eta < CROSS.warn; this.trains[i](t, head, warn);
       if (warn !== !!this.belled[i]) { this.belled[i] = warn; if (warn && this.phase === 'play' && Math.hypot(P.x - c.x, P.z - c.z) < 210) { audio.sfx('trainHorn', c); audio.sfx('trainPass', c); } }
     });
-    for (const m of this.timed) m.uniforms.uTime.value = t; this.patrol.update(dt); this.ambient.update(t, this.phase === 'play' ? clamp(this.sim.player.speed / this.sim.player.veh.top, 0, 1) : 0.2); vfx.update(dt); this.padT -= dt;
+    for (const m of this.timed) m.uniforms.uTime.value = t; this.patrol.update(dt); this.wonder.update(t, dt, this.ctx.engine.viewPos); this.ambient.update(t, this.phase === 'play' ? clamp(this.sim.player.speed / this.sim.player.veh.top, 0, 1) : 0.2); vfx.update(dt); this.padT -= dt;
     for (let i = 0; i < this.gv.length; i++) {
       const mesh = this.gv[i], flash = sim.gates[i].flash / .6;
       mesh.visible = mesh.position.distanceToSquared(engine.viewPos) < 250 * 250;
@@ -506,9 +517,9 @@ export class RaceSession extends BaseSession {
         v.body.rotation.x += Math.abs(r.discKick) * .014;
         if (Math.random() < dt*30) vfx.sparks(x,y+.55,z,0xffae52,4,6,.32);
       }
-      if (!r.isPlayer && !P.out && P.downT<=0 && this.phase==='play' && v.reactToPlayer(P.x,P.z,sim.time,r.stun<=0 && sim.time>=this.nextTaunt)) {
-        this.nextTaunt=sim.time+12;
-        hud.toast('RIVAL  /  '+['KEEP UP.','TOO SLOW.','TRY TO PASS.'][this.tauntIndex++%3],'info');
+      if (!r.isPlayer && (this.phase === 'countdown' || this.phase === 'play' || this.phase === 'outro')) {
+        const g = v.reactToPlayer(P.x, P.z, sim.time, dt, this.phase === 'play' && !P.out && P.downT <= 0 && r.stun <= 0 && r.shoveT <= 0 && !r.drifting && sim.time >= this.nextTaunt);
+        if (g) { this.nextTaunt = sim.time + 8; hud.toast('RIVAL  /  ' + tauntLine(g, this.tauntIndex++), 'info'); }
       }
       if (r.downT > 0) { this.tails[i].mesh.visible = false; return; }
       (v.glow.material as THREE.MeshBasicMaterial).opacity = r.stun > 0 ? .1 : r.boosting ? .65 : .25;
@@ -522,6 +533,7 @@ export class RaceSession extends BaseSession {
       }
       if (!r.isPlayer) hums.push({ x, y: y + 0.8, z, pitch: 60 + r.speed * 1.8, gain: 0.06 });
     });
+    this.passing(P.place);
     hums.sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z)); audio.hums(hums.slice(0, 3));
     if (this.breakRoad) {
       this.roadNow.value = sim.time; const gone = this.breakRoad.update(), R = sim.rout;
@@ -660,7 +672,7 @@ export class RaceSession extends BaseSession {
     if (this.format === 'gauntlet') data.integrity = P.integrity; if (this.format === 'elimination' && this.phase === 'play') data.elim = sim.elimT; if (this.format === 'pursuit' && !tgt.out) data.gap = Math.max(0, Math.round((tgt.progress - P.progress) * T.step));
     hud.update(data); hud.drawVR(dt); this.viewDiscs(dt, t); this.applyKillCam(dt);
   }
-  private radarFn: (() => any) | null = null; private ambient!: Ambient;
+  private radarFn: (() => any) | null = null; private ambient!: Ambient; private wonder!: Wonder;
   // ---------------------------------------------------------------- race discs (view)
   private discBatch?: ReturnType<typeof flightDiscs>;
   private discReadyShown = true; private discTip = 0; private alarm = new DiscAlarm(this.ctx);

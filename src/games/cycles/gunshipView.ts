@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { coachwork } from '../../engine/finish';
 import { clamp, damp, smooth, wrapAngle } from '../../engine/math';
 import type { Ctx } from '../../app/context';
 import { strafeFront, type Strafe } from './gunship';
@@ -9,7 +10,7 @@ export class GunshipView {
   private readonly ship = new THREE.Group(); private readonly lanes: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; beams: THREE.Mesh[] }[]; private seen = -1;
   private readonly a = new THREE.Vector3(); private readonly b = new THREE.Vector3(); private readonly up = new THREE.Vector3(0, 1, 0); private readonly eye = new THREE.Vector3(); private bank = 0; private shot = 0;
   constructor(private readonly ctx: Ctx, world: THREE.Object3D, private readonly height: number) {
-    this.ship.add(ctx.assets.instance('gunship').root); this.ship.visible = false; world.add(this.ship);
+    const hull = ctx.assets.instance('gunship').root; coachwork(hull, new THREE.Color(0xff8a3c), 1, 1.6); this.ship.add(hull); this.ship.visible = false; world.add(this.ship);
     const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.75, 0.18), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
     this.lanes = [0, 1].map(() => {
       const g = new THREE.BufferGeometry(), uv = new Float32Array((SEGS + 1) * 4), idx: number[] = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((SEGS + 1) * 6), 3));

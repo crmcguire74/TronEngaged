@@ -86,10 +86,12 @@ export function buildDiscConfig(t: TierDefinition, diff: DifficultyId, seedSalt 
 
 /** The outer regions field the new machines first. */
 const OUTER = ['halberd', 'solstice', 'monolith', 'wraith', 'bulwark', 'agile', 'argon', 'moto', 'violet', 'flynn', 'ember'];
+/** The far regions, past tier 120, put their own two on the grid ahead of those. */
+const FAR = ['chronos', 'carousel', ...OUTER];
 const MODELS = ['ember', 'monolith', 'wraith', 'jade', 'bulwark', 'violet', 'agile', 'argon', 'flynn', 'moto'];
 /** Machines a Combat tier fields, in the order riders are assigned them. */
 export function combatRivalModels(t: TierDefinition): string[] {
-  const pool = t.id > 84 ? OUTER : MODELS, out: string[] = []; for (const e of t.enemies) for (let i = 0; i < e.count; i++) out.push(pool[out.length % pool.length]);
+  const pool = t.id > 120 ? FAR : t.id > 84 ? OUTER : MODELS, out: string[] = []; for (const e of t.enemies) for (let i = 0; i < e.count; i++) out.push(pool[out.length % pool.length]);
   return out;
 }
 const RACE_POOL = ['ember', 'monolith', 'agile', 'argon', 'wraith', 'flynn', 'moto', 'jade', 'bulwark', 'violet', 'azure'];
@@ -98,7 +100,7 @@ const RACE_POOL = ['ember', 'monolith', 'agile', 'argon', 'wraith', 'flynn', 'mo
  * tens of megabytes, so the sessions ask for exactly the models that will be on the grid.
  */
 export function raceRivalModels(t: TierDefinition, playerModel: string): string[] {
-  const e = t.enemies[0], others = (t.id > 84 ? OUTER : RACE_POOL).filter((m) => m !== playerModel), out: string[] = [];
+  const e = t.enemies[0], others = (t.id > 120 ? FAR : t.id > 84 ? OUTER : RACE_POOL).filter((m) => m !== playerModel), out: string[] = [];
   for (let i = 0; i < (e?.count ?? 0); i++) out.push(others[i % others.length]);
   return out;
 }

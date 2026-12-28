@@ -72,6 +72,14 @@ function layout(env: string, floor: number, rng: Rng, xr: boolean): Slot[] {
     case 'abyss': for (let i = 0; i < n(16); i++) { const a = (i / n(16)) * 6.283, r = 35 + (i % 2) * 10, x = Math.cos(a) * r, z = Math.sin(a) * r; out.push({ x, y: floor + 2 + (i % 4) * 3, z, yaw: facing(x, z), tiltX: 0, tiltZ: rng.range(-0.2, 0.2), s: 1.1, bob: { amp: 1.6, speed: 0.35, phase: i * 1.3 } }); } break;
     case 'helios': for (let r = 0; r < 2; r++) { const cnt = n(12); for (let i = 0; i < cnt; i++) out.push({ x: 0, y: floor + 6 + r * 9, z: 0, yaw: 0, tiltX: 0, tiltZ: 0, s: 1.25, spin: { ring: r, speed: (r ? -1 : 1) * 0.06, r: 38 + r * 7, a0: (i / cnt) * 6.283, tilt: 0.35 } }); } break;
     case 'crimson-dominion': for (const side of [-1, 1]) for (let i = 0; i < n(9); i++) { const z = (i - (n(9) - 1) / 2) * 9, x = side * 36; out.push({ x, y: floor, z, yaw: facing(x, 0), tiltX: 0, tiltZ: 0, s: 1.7 + (i % 2) * 0.5 }); } break;
+    // towers in uneven rows, like blocks seen across a flooded street
+    case 'monsoon': for (let i = 0; i < n(16); i++) { const a = (i / n(16)) * 6.283, r = 35 + (i % 3) * 8, x = Math.cos(a) * r, z = Math.sin(a) * r; out.push({ x, y: floor - 2 + (i % 4) * 4, z, yaw: facing(x, z), tiltX: 0, tiltZ: 0, s: 1.1 + (i % 3) * 0.45 }); } break;
+    // a leaning grove
+    case 'canopy': for (let i = 0; i < n(14); i++) { const a = (i / n(14)) * 6.283 + rng.range(-0.12, 0.12), r = 34 + (i % 2) * 11, x = Math.cos(a) * r, z = Math.sin(a) * r; out.push({ x, y: floor - 1 + (i % 3) * 3, z, yaw: facing(x, z), tiltX: rng.range(0.08, 0.3), tiltZ: rng.range(-0.22, 0.22), s: 1.2 + (i % 2) * 0.6 }); } break;
+    // two wheels meshing: the inner one turns against the outer
+    case 'chronoworks': for (let r = 0; r < 2; r++) { const cnt = n(r ? 16 : 12); for (let i = 0; i < cnt; i++) out.push({ x: 0, y: floor + 1 + r * 8, z: 0, yaw: 0, tiltX: r * 0.2, tiltZ: 0, s: 1.2 + r * 0.3, spin: { ring: r, speed: r ? -0.045 : 0.06, r: 35 + r * 12, a0: (i / cnt) * 6.283, tilt: 0 } }); } break;
+    // a slow carousel under a fixed ring
+    case 'midnight-carnival': { const cnt = n(12); for (let i = 0; i < cnt; i++) out.push({ x: 0, y: floor + 2 + (i % 2) * 4, z: 0, yaw: 0, tiltX: 0, tiltZ: 0, s: 1.3, spin: { ring: 0, speed: 0.09, r: 36, a0: (i / cnt) * 6.283, tilt: 0 } }); ring(n(10), 48, floor - 1, 1.6, 0.13); break; }
     case 'event-horizon': for (let r = 0; r < 3; r++) { const cnt = n(9); for (let i = 0; i < cnt; i++) out.push({ x: 0, y: floor + 3 + r * 5, z: 0, yaw: 0, tiltX: 0, tiltZ: 0, s: 1.35 - r * 0.25, spin: { ring: r, speed: 0.05 + r * 0.05, r: 50 - r * 7, a0: (i / cnt) * 6.283, tilt: 0.6 } }); } break;
     default: ring(n(12), 34, floor, 1);
   }

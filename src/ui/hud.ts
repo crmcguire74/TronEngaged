@@ -13,7 +13,7 @@ const POWER_ICON: Record<string, string> = { phase: '◇ PHASE', purge: '⌫ PUR
 /** Gameplay HUD. Reads a plain state object each frame; never owns game rules. Also renders a compact canvas version for VR. */
 export class Hud implements HudApi {
   readonly root = el('div', 'hud'); mode: 'discs' | 'combat' | 'race' | null = null; data: Record<string, any> = {};
-  private cache = new Map<string, string>(); private q: Record<string, HTMLElement> = {}; private toasts = el('div', 'hud-toasts'); private bannerEl = el('div', 'hud-banner'); private countEl = el('div', 'hud-count'); private subEl = el('div', 'hud-sub'); private flashEl = el('div', 'hud-flash'); private coachEl = el('div', 'hud-coach'); private coachText = '';
+  private cache = new Map<string, string>(); private q: Record<string, HTMLElement> = {}; private toasts = el('div', 'hud-toasts'); private bannerEl = el('div', 'hud-banner'); private countEl = el('div', 'hud-count'); private goTimer: ReturnType<typeof setTimeout> | undefined; private subEl = el('div', 'hud-sub'); private flashEl = el('div', 'hud-flash'); private coachEl = el('div', 'hud-coach'); private coachText = '';
   /** Canvas HUD shared by the cockpit dash screen and the in-headset panel. */ readonly vrTexture: THREE.CanvasTexture; vrMode: 'belt' | 'dash' = 'belt';
   /** Aerial map (arena / track) as a texture for the in-headset side panel, and the seated head position it hangs beside. */ readonly mapTexture: THREE.CanvasTexture; vrSeat: HeadPose | null = null; private _mapPlace = 'left';
   /** Overhead map position: drives the headset panel and the desktop corner. */ get mapPlace() { return this._mapPlace; } set mapPlace(v: string) { this._mapPlace = v; this.root.dataset.map = v; }
@@ -169,7 +169,7 @@ export class Hud implements HudApi {
     const t = el('div', 'toast ' + kind); t.textContent = text; this.toasts.prepend(t); while (this.toasts.children.length > 4) this.toasts.lastChild!.remove(); setTimeout(() => t.classList.add('out'), 1300); setTimeout(() => t.remove(), 1750);
   }
   banner(title: string, sub = '', ms = 2600) { this.bannerText = title; this.bannerEl.innerHTML = `<b></b><span></span>`; this.bannerEl.children[0].textContent = title; this.bannerEl.children[1].textContent = sub; this.bannerEl.classList.add('on'); clearTimeout(this.bannerTimer); this.bannerTimer = setTimeout(() => { this.bannerEl.classList.remove('on'); this.bannerText = ''; }, ms); }
-  count(text: string | null) { this.countText = text ?? ''; this.countEl.textContent = text ?? ''; this.countEl.classList.remove('pop'); if (text) { void this.countEl.offsetWidth; this.countEl.classList.add('pop'); } }
+  count(text: string | null) { this.countText = text ?? ''; this.countEl.textContent = text ?? ''; this.countEl.classList.remove('pop'); this.countEl.classList.toggle('go', text === 'GO'); if (text) { void this.countEl.offsetWidth; this.countEl.classList.add('pop'); clearTimeout(this.goTimer); this.goTimer = setTimeout(() => this.countEl.classList.remove('go'), 760); } }
   flash(kind: 'hurt' | 'good' | 'warn') { this.flashEl.className = 'hud-flash'; void this.flashEl.offsetWidth; this.flashEl.className = 'hud-flash ' + kind; }
   subtitle(text: string) { if (!this.subtitles) return; this.subEl.textContent = '◈ ' + text; this.subEl.classList.add('on'); clearTimeout(this.subTimer); this.subTimer = setTimeout(() => this.subEl.classList.remove('on'), 2600); }
 
