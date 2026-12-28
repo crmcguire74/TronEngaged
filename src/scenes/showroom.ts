@@ -3,7 +3,7 @@ import type { Ctx } from '../app/context';
 import { disposeTree } from '../engine/engine';
 import { equipArmor, suitLight } from '../engine/regalia';
 import { CycleView, playerTrail, WallTrail } from '../games/cycles/view';
-import { fitDisc } from '../games/discs/discModel';
+import { dressDisc, fitDisc } from '../games/discs/discModel';
 
 /** A single preview in the menu world. Load only the inspected equipment and
  * never attach an asynchronously loaded model after the selection changed. */
@@ -62,7 +62,7 @@ export class Showroom {
         this.mixer?.update(.3);
         model.add(runner.root);
       } else if (focus===2) {
-        const disc=fitDisc(assets.instance(key,{cloneMaterials:true}).root,1);
+        const disc=fitDisc(dressDisc(assets.instance(key,{cloneMaterials:true}).root,key.slice(5)),1);
         disc.rotation.x=1.13;
         model.add(disc);
       } else {

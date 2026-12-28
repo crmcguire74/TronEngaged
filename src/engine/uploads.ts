@@ -33,7 +33,7 @@ export class TextureUploads {
   constructor(private renderer: Pick<THREE.WebGLRenderer, 'initTexture'>) {}
   private send = (t: THREE.Texture) => {
     // render targets are written by the GPU itself, and version 0 means the picture has not arrived yet
-    if (t.version === 0 || t.isRenderTargetTexture || this.sent.get(t) === t.version) return;
+    if (t.version === 0 || t.isRenderTargetTexture || t.source.data == null || this.sent.get(t) === t.version) return;
     this.sent.set(t, t.version); this.renderer.initTexture(t);
   };
   /** Everything visible that changed since the last call. Run it after the scene is sorted and before the first eye. */

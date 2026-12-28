@@ -59,6 +59,41 @@ function towerMaterial(th: Theme, seed: number): THREE.ShaderMaterial {
   });
 }
 
+/** 🪶 A curved blade: broad at the foot, a hand wide at the tip, bowing over the kerb. `uv` runs edge-to-back and foot-to-tip. */
+export function mastGeometry(height = 4.7, steps = 7): THREE.BufferGeometry {
+  const ring = (k: number) => {
+    const h = k / steps, half = .05 + .25 * (1 - h) ** 1.6, lean = -.62 * h ** 2.4, thick = .055 * (1 - .55 * h), y = h * height;
+    return [[lean - half, y, thick * .35], [lean + half, y, thick], [lean + half, y, -thick], [lean - half, y, -thick * .35]] as const;
+  };
+  // faces of the section, each with the edge-to-back coordinate of its two rails: the 0-0 face is the light itself
+  const faces = [[0, 1, 0, 1], [1, 2, 1, 1], [2, 3, 1, 0], [3, 0, 0, 0]] as const;
+  const pos: number[] = [], uv: number[] = [];
+  for (let k = 0; k < steps; k++) {
+    const a = ring(k), b = ring(k + 1), v0 = k / steps, v1 = (k + 1) / steps;
+    for (const [i, j, ui, uj] of faces) { pos.push(...a[i], ...a[j], ...b[j], ...a[i], ...b[j], ...b[i]); uv.push(ui, v0, uj, v0, uj, v1, ui, v0, uj, v1, ui, v1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
+}
+
+/** Dark satin blade with a filament down its leading edge. The filament spills onto the metal, and a charge runs up it as the field passes. */
+function mastMaterial(th: Theme): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uAcc: { value: new THREE.Color(th.accent) }, uAcc2: { value: new THREE.Color(th.accent2) }, uTime: { value: 0 } },
+    vertexShader: `varying vec2 vUv; varying vec3 vW, vN; varying float vP; void main(){ vUv = uv; mat4 m = modelMatrix * instanceMatrix; vec4 w = m * vec4(position,1.); vW = w.xyz; vN = normalize(mat3(m) * normal); vP = fract(dot(m[3].xz, vec2(.013,.021))); gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uAcc, uAcc2; uniform float uTime; varying vec2 vUv; varying vec3 vW, vN; varying float vP;
+      void main(){
+        vec3 eye = cameraPosition - vW; float dist = length(eye), rim = pow(1. - abs(dot(eye / max(dist, .001), normalize(vN))), 2.);
+        float aa = fwidth(vUv.x) + .001, u = vUv.x, h = vUv.y;
+        float wire = 1. - smoothstep(.05, .05 + aa, u), spill = exp(-u * 5.5), charge = pow(.5 + .5 * sin(h * 3.4 - uTime * 2.4 + vP * 6.28), 5.);
+        float seam = 1. - smoothstep(.006, .006 + aa, abs(u - .62)), foot = 1. - smoothstep(.0, .09, h);
+        vec3 col = vec3(.012, .017, .026) + (uAcc * .10 + vec3(.05, .07, .10)) * rim;
+        col += uAcc2 * spill * (.13 + .22 * charge) + uAcc2 * seam * .22 + uAcc * foot * .10;
+        col += (uAcc2 * .95 + vec3(.32) * charge) * wire * smoothstep(.02, .06, h);
+        col *= .45 + .55 / (1. + dist * .012);
+        gl_FragColor = vec4(col, 1.); ${TONE} }`,
+  });
+}
+
 /** Tunnel shell: a dark arch over the ribbon with lit ribs and a strip running the length of the crown. */
 function tunnelShell(t: Track, f: TrackFeature, th: Theme, timed: THREE.ShaderMaterial[]): THREE.Object3D {
   const g = new THREE.Group(), hw = t.width / 2, R = hw * 1.42, H = 7.4;
@@ -88,22 +123,31 @@ function tunnelShell(t: Track, f: TrackFeature, th: Theme, timed: THREE.ShaderMa
         float along = vUv.y, round = vUv.x;
         // ribs every six metres, a crown strip, and a pulse that runs away down the bore
         float rib = 1.0 - smoothstep(0.08, 0.26, abs(fract(along / 6.0) - 0.5) * 6.0);
-        float crown = 1.0 - smoothstep(0.02, 0.09, abs(round - 0.5));
-        float haunch = (1.0 - smoothstep(0.015, 0.06, abs(round - 0.17))) + (1.0 - smoothstep(0.015, 0.06, abs(round - 0.83)));
+        float ra = fwidth(round), crown = 1.0 - smoothstep(0.014, 0.018 + ra, abs(round - 0.5));
+        float haunch = 1.0 - smoothstep(0.007, 0.010 + ra, abs(abs(round - 0.5) - 0.33)); // a hard-edged tube; its spill is added with the plates
         float run = smoothstep(0.86, 1.0, sin(along * 0.14 - uTime * 2.6) * 0.5 + 0.5);
-        vec3 col = vec3(0.006, 0.009, 0.015);
+        // plated wall: staggered panels with their own tone, a dark joint, and a lit bevel on the side that faces the nearest strip
+        float lane = floor(round * 12.0); vec2 cell = vec2(along / 3.0 + 0.5 * mod(lane, 2.0), round * 12.0), pf = fract(cell), pid = floor(cell);
+        float tone = fract(sin(dot(pid, vec2(12.99, 78.2))) * 43758.5), near = 1.0 - smoothstep(0.02, 0.22, fwidth(cell.x));
+        vec2 e2 = min(pf, 1.0 - pf) * vec2(3.0, 1.5); float joint = smoothstep(0.03, 0.07, min(e2.x, e2.y)), bevel = joint * (1.0 - smoothstep(0.07, 0.13, min(e2.x, e2.y)));
+        float strips = exp(-abs(round - 0.5) * 9.0) + 0.8 * (exp(-abs(round - 0.17) * 11.0) + exp(-abs(round - 0.83) * 11.0));
+        float louvre = step(0.8, tone) * smoothstep(0.35, 0.5, abs(fract(pf.x * 9.0) - 0.5) * 2.0) * step(0.25, pf.y) * step(pf.y, 0.75);
+        vec3 plate = vec3(0.016, 0.022, 0.033) * (0.6 + 0.8 * tone) * (1.0 - 0.7 * louvre * near) + uAcc * 0.05 * bevel * near;
+        vec3 col = plate * mix(1.0, joint, near) + (uAcc * 0.12 + vec3(0.012)) * strips * (0.55 + 0.45 * tone) * mix(1.0, joint, near);
         #if LINING == 0
-        float panel = step(0.06, fract(along / 6.0 + 0.5)) * step(0.05, fract(round * 9.0)); col *= 0.6 + 0.9 * panel;
-        col += uAcc * (rib * 0.6 + crown * 0.42 + haunch * 0.5) + uAcc2 * crown * run * 1.5;
+        col += uAcc * (rib * 0.5 + crown * 0.7 + haunch * 0.85) + uAcc2 * crown * run * 1.5;
         #elif LINING == 1
         vec2 h = vec2(along * 0.42, round * 11.0), s = vec2(1.0, 1.732), a = mod(h, s) - s * 0.5, b = mod(h - s * 0.5, s) - s * 0.5, c = dot(a, a) < dot(b, b) ? a : b; vec2 id = h - c;
         float d = max(abs(c.x), dot(abs(c), vec2(0.5, 0.866))), line = smoothstep(0.43, 0.49, d), seed = fract(sin(dot(floor(id * 7.0), vec2(12.99, 78.2))) * 43758.5);
         float lit = smoothstep(0.72, 1.0, sin(uTime * 0.9 + seed * 6.28 + along * 0.05) * 0.5 + 0.5) * step(0.55, seed);
-        col += uAcc * line * 0.42 + mix(uAcc, uAcc2, step(0.85, seed)) * lit * 0.34 * (1.0 - line) + uAcc2 * crown * run * 1.2;
+        col = mix(plate * 1.2, uAcc * 0.42, line) + mix(uAcc, uAcc2, step(0.85, seed)) * lit * 0.34 * (1.0 - line) * smoothstep(0.0, 0.4, d) + uAcc2 * crown * run * 1.2;
         #else
-        float sp = fract(along / 26.0 + round * 1.5 - uTime * 0.22), sw = fract(along / 26.0 - round * 1.5 + uTime * 0.12);
-        float coil = smoothstep(0.1, 0.0, abs(sp - 0.5)), back = smoothstep(0.035, 0.0, abs(sw - 0.5));
-        col += uAcc * (coil * 0.62 + haunch * 0.3) + uAcc2 * back * 0.8 + uAcc * rib * 0.1;
+        // rifled bore: paired hairline conduits wind down the tube, each lighting the plate beside it as a charge passes
+        float sp = fract(along / 20.0 + round * 1.5) - 0.5, wide = fwidth(along / 20.0 + round * 1.5) + 0.0004, gap = abs(abs(sp) - 0.022);
+        float wire = (1.0 - smoothstep(0.0035, 0.0035 + wide, gap)) * min(1.0, 0.007 / wide + 0.35), glow = exp(-abs(sp) * 26.0);
+        float charge = pow(0.5 + 0.5 * sin(along * 0.11 - uTime * 3.0), 6.0);
+        float bs = fract(along / 20.0 - round * 1.5) - 0.5, back = (1.0 - smoothstep(0.004, 0.004 + wide, abs(bs))) * step(0.35, fract(along * 0.5));
+        col += uAcc * (wire * 0.85 + glow * (0.05 + 0.16 * charge) + haunch * 0.7) + uAcc2 * (back * 0.4 + crown * (0.25 + run)) + vec3(0.5) * wire * charge;
         #endif
         float fade = 1.0 - smoothstep(90.0, 320.0, length(vW - cameraPosition)); col *= 0.3 + 0.7 * fade;
         gl_FragColor = vec4(col, 1.0); ${TONE} }`,
@@ -227,12 +271,14 @@ export function buildScenery(t: Track, th: Theme, opts: SceneryOpts): { group: T
   const every = 9, slots: number[] = [];
   for (let i = 0; i < t.n; i += every) if (!inFeature(t, i, 'tunnel') && !inFeature(t, i, 'bridge') && !over(i)) slots.push(i);
   if (slots.length) {
-    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 1, 0.16), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.accent2).multiplyScalar(1.5) }), slots.length * 2);
+    const light = mastMaterial(th); timed.push(light);
+    const posts = new THREE.InstancedMesh(mastGeometry(), light, slots.length * 2);
     slots.forEach((i, k) => {
-      const yaw = Math.atan2(t.tx[i], t.tz[i]); q.setFromEuler(e.set(0, yaw, 0));
+      const yaw = Math.atan2(t.tx[i], t.tz[i]), lead = k % 4 === 0 ? 1.35 : 1; // every fourth pair stands taller, which sets the rhythm of the road
       for (const s of [-1, 1]) {
-        v.set(t.x[i] - t.tz[i] * s * (hw + 0.9), surfaceY(t, i, s * hw) + 2.2, t.z[i] + t.tx[i] * s * (hw + 0.9));
-        posts.setMatrixAt(k * 2 + (s > 0 ? 1 : 0), mx.compose(v, q, sc.set(1, 4.4, 1)));
+        q.setFromEuler(e.set(0, s > 0 ? yaw + Math.PI : yaw, 0)); // the light faces the road on both sides
+        v.set(t.x[i] - t.tz[i] * s * (hw + 0.95), surfaceY(t, i, s * hw) - 0.1, t.z[i] + t.tx[i] * s * (hw + 0.95));
+        posts.setMatrixAt(k * 2 + (s > 0 ? 1 : 0), mx.compose(v, q, sc.set(1, lead, 1)));
       }
     });
     posts.frustumCulled = false; G.add(posts);

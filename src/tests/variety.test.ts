@@ -60,3 +60,14 @@ describe('dressing stays inside the headset budget', () => { // 🥽
   });
   it('every dash layout is ridden by some machine', () => { expect(new Set(['blade', 'azure', 'jade', 'ember', 'violet', 'monolith', 'wraith', 'bulwark', 'argon', 'moto', 'agile', 'flynn', 'halberd', 'solstice'].map((m) => dashSkin(m, 0x5fe6ff).style)).size).toBe(4); });
 });
+
+describe('🧬 the ladder does not repeat itself', () => {
+  const ALWAYS = ['clean-run', 'close-call', 'adaptive', 'elite', 'charge-gates', 'charge-gates-4', 'lightwalls'];
+  const rules = (t: { modifiers: readonly string[]; params: Readonly<Record<string, unknown>> }) => new Set([...t.modifiers.filter((m) => !ALWAYS.includes(m)), String(t.params.format)]);
+  const alike = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x)).length / new Set([...a, ...b]).size;
+  it('gives each race past tier 42 a different set of rules from the three before it', () => {
+    const late = RACE_TIERS.filter((t) => t.id > 42);
+    late.forEach((t, i) => late.slice(Math.max(0, i - 3), i).forEach((q) => expect(alike(rules(t), rules(q)), `${q.id} ${q.name} / ${t.id} ${t.name}`).toBeLessThan(0.7)));
+  });
+  it('puts freight on the Freight Line', () => { expect(RACE_TIERS.find((t) => t.name === 'Freight Line')!.modifiers).toContain('haulers'); });
+});

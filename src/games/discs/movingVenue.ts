@@ -71,7 +71,7 @@ export function expressVenue(A: ArenaDef, th: Theme, assets: Assets, lite: boole
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vHole; uniform vec3 uHole;').replace('void main() {', 'void main() {\n if (distance(vHole, uHole.xy) < uHole.z) discard;');
   };
   const floor = new THREE.Mesh(clad(320, .2, 76, 14, 14), bed.mat); floor.position.set(0, A.floor - .1, -4); group.add(floor);
-  for (const [z, h] of [[58, 64], [-70, 92]] as const) { const w = new THREE.Mesh(clad(360, h, 2, 22, 22), side.mat); w.position.set(0, h / 2 - 14, z); group.add(w); }
+  for (const [z, h] of [[58, 64], [-70, 92]] as const) { const w = new THREE.Mesh(clad(360, h, 2, 42, 42), side.mat); w.position.set(0, h / 2 - 14, z); group.add(w); }
   const rails = new THREE.Group(); for (const z of [2.6, -.6, -3.8]) box(rails, F.Light, 0, A.floor + .08, z, 320, .1, .16); mergeStatic(rails); group.add(rails);
   const N = 7, GAP = 46, arch = new THREE.Group();
   for (const s of [-1, 1]) { box(arch, F.Body, 0, 6, s * 42 - 5, 2.2, 44, 2.6); box(arch, F.Light, -1.2, 6, s * 40.6 - 5, .12, 40, .3); box(arch, F.Body, 0, 27, s * 21 - 5, 2.2, 2, 44, 0); }

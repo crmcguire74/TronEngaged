@@ -21,7 +21,7 @@ import { PLUNGE } from './turbulence';
 import { descentVenue, expressVenue, type MovingVenue } from './movingVenue';
 import { ARMS, BLAST, SLAM_REACH, WELL, STAFF_HITS, WAVE_COST } from './melee';
 import { CONTACT } from './arena';
-import { fitDisc, poseHeldDisc } from './discModel';
+import { discClock, dressDisc, fitDisc, poseHeldDisc } from './discModel';
 import { eventLabel } from '../../progression/types';
 import { DiscHands } from './discHands';
 import { mergeStatic } from '../../engine/merge';
@@ -375,7 +375,7 @@ export class DiscSession extends BaseSession {
     for (const f of this.sim.fighters) this.addFighter(f);
     // VR: the held disc sits in the tracked throwing hand
     const equipped = 'disc:' + ctx.settings.disc;
-    this.vrDisc = fitDisc(ctx.assets.instance(ctx.assets.has(equipped) ? equipped : 'disc:azure').root); this.vrDisc.visible = false; this.vrDisc.userData.shared = true;
+    { const key = ctx.assets.has(equipped) ? equipped : 'disc:azure'; this.vrDisc = fitDisc(dressDisc(ctx.assets.instance(key).root, key.slice(5))); } this.vrDisc.visible = false; this.vrDisc.userData.shared = true;
     this.hands = new DiscHands(ctx.assets, ctx.settings.disc);
     W.add(this.hands.root);
     this.weapons = new WeaponsView(ctx.assets, W, this.sim, suitLight(ctx.settings.skin));
@@ -559,7 +559,7 @@ export class DiscSession extends BaseSession {
     } else {
       // the player throws whichever disc is equipped; rivals keep their own kind
       const key = 'disc:' + (f.isPlayer ? this.ctx.settings.disc || d.kind : d.kind);
-      model = fitDisc(this.ctx.assets.instance(this.ctx.assets.has(key) ? key : 'disc:' + d.kind).root);
+      const have = this.ctx.assets.has(key) ? key : 'disc:' + d.kind; model = fitDisc(dressDisc(this.ctx.assets.instance(have).root, have.slice(5)));
     }
     root.add(model);
     // Rivals can re-arm mid-fight, so each projectile carries all three bodies and shows whichever is in flight: the
@@ -1200,7 +1200,7 @@ export class DiscSession extends BaseSession {
     if (this.xr) {
       xr.showRays = false;
       // the held disc sits in the glove, edge-forward. A throw empties the hand; the next disc is drawn a beat later.
-      const palm = xr.handAnchor(xr.dominant), vd = this.vrDisc!; if (vd.parent !== palm) palm.add(vd); this.drawT += dt;
+      discClock.value = t; const palm = xr.handAnchor(xr.dominant), vd = this.vrDisc!; if (vd.parent !== palm) palm.add(vd); this.drawT += dt;
       const draw = clamp((this.drawT - 0.55) / 0.22, 0, 1); vd.visible = sim.heldDiscs(P) > 0 && draw > 0 && !this.tool; this.weapons.update(dt, t, cam, true, this.tool, sim.heldDiscs(P) > 0 ? draw : 0, clamp(this.waveT / WAVE_HOLD, 0, 1), palm); xr.swapTap = !!P.staff;
       poseHeldDisc(vd, xr.dominant, draw, P.winding ? t * 24 : 0); xr.showHands = true;
       if (this.recentred !== xr.originMoves) { const h = xr.headPose(); if (h) { if (this.recentred < 0) engine.rig.rotation.set(0, 0, 0); this.recentred = xr.originMoves; this.offset.set(h.x, 0, h.z); } }
